@@ -389,13 +389,17 @@ function evalItem(id, budget, C, forceQ) {
       if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
     const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
+    const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
+    const sigma = s24 || ref * 0.005;
+    // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
+    const upHi = rhv ? Math.min(L.high, rh / rhv) : 0;
     const prices = (Q) => {
       const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
       const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
       // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
       const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
       // listing: if buyers are paying more than our limit price right now, list most of the way up to them
-      const sell = L.high > isell ? Math.max(isell, Math.min(L.high - 1, Math.round(isell + 0.75 * (L.high - isell)))) : isell;
+      const sell = upHi > isell ? Math.max(isell, Math.min(L.high - 1, isell + 2 * sigma, Math.round(isell + 0.75 * (upHi - isell)))) : isell;
       return { wb, ws, ibuy, isell, buy, sell };
     };
     // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
@@ -413,8 +417,6 @@ function evalItem(id, budget, C, forceQ) {
     const margin = sell - buy, roi = (isell - ibuy) / ibuy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
     const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
-    const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
-    const sigma = s24 || ref * 0.005;
     const margin24 = sv && lv ? sh / sv - lh / lv : null;
     const medHi = median(highs), sdHi = sd(highs);
     const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
@@ -434,7 +436,7 @@ function evalItem(id, budget, C, forceQ) {
     if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
     if (lo.length < 6 || hi.length < 6) why.push("Traded in too few 5-minute windows (" + Math.min(lo.length, hi.length) + " of 48)");
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
-    if (roi > 0.4) why.push("Limit ROI over 40%, usually stale or manipulated");
+    if (roi > 0.4 || margin / buy > 0.4) why.push("Margin over 40%, usually stale or manipulated");
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
     if (age >= 3 * 3600) why.push("One side hasn't traded in 3h");
     if (VH / VL < 0.25 || VH / VL > 4) why.push("Volume too one-sided");
