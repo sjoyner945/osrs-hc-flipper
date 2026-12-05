@@ -1,6 +1,6 @@
-# OSRS HC Value Screener
+# OSRS GE Value Screener
 
-A semi-AFK Grand Exchange flipping screener for the Old School RuneScape Hardcore worlds. It runs entirely in the
+A semi-AFK Grand Exchange flipping screener for Old School RuneScape, with a toggle between the Hardcore worlds and the main game (main-game margins are after the 2% GE tax). It runs entirely in the
 browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v2/osrs-hc/`, with the main game's
 `/api/v2/osrs/` for comparison) and is hosted with GitHub Pages. Settings and weights are kept in local storage.
 
