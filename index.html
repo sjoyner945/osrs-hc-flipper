@@ -520,13 +520,14 @@ function analyse() {
 function makePlan() {
   const C = ctx(), picks = []; let left = C.cash;
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
-  // each slot takes the highest-scoring item that still passes every filter at the cash it would get
+  // each slot takes the item with the best score × profit at the cash it would get: with a small stack that is
+  // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
   const pool = rows.filter((r) => !r.spike && !r.jump), used = new Set();
   while (picks.length < C.slots && left >= 1) {
     const budget = left / (C.slots - picks.length); let best = null;
     for (const c of pool) { if (used.has(c.id)) continue;
       const r = evalItem(c.id, budget, C); if (!r || !r.ok) continue;
-      const val = c.score; if (!best || val > best.val) best = { c, r, val }; }
+      const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
     if (!best) break;
     used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
   }
