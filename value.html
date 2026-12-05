@@ -160,6 +160,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
       <div class="field"><label for="buySlots">Buy slots</label><select id="buySlots"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span class="hint">Rest of your 8 hold sells</span></div>
       <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
       <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
+      <div class="field"><label for="minQty">Min quantity per buy</label><input id="minQty" type="number" min="1" max="1000" step="1" value="3"><span class="hint">Skips one-off big-ticket buys</span></div>
+      <div class="field"><label for="minVol">Min traded each side (4h)</label><input id="minVol" type="number" min="0" max="100000" step="5" value="20"><span class="hint">Units bought and sold</span></div>
       <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
     </div>
     <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
@@ -192,11 +194,24 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 </details>
 
 <details class="panel more">
+  <summary>Item sets</summary>
+  <div class="inner">
+    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
+    <input id="ssearch" class="filter" type="search" placeholder="Filter sets…" aria-label="Filter sets"></div>
+    <div class="tbl"><table>
+      <thead><tr id="shead"></tr></thead>
+      <tbody id="sbody"><tr><td colspan="9" style="color:var(--muted)">Loading set list…</td></tr></tbody>
+    </table></div>
+  </div>
+</details>
+
+<details class="panel more">
   <summary>How the prices work</summary>
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
   <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then pulled back to the market now: the buy is never below the lower of the latest instant-sell and the past hour's average, and the sell never above the higher of the latest instant-buy and the past hour's average. That stops a price that fell during the 4 hours from showing a margin that no longer exists (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
+  <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item must have at least the minimum units traded on each side over 4 hours, trades in at least 6 of the 48 five-minute windows on each side (so one burst can't set the price), and room for the minimum quantity in your cash per slot. Both minimums are in Settings.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Over the 4 hours, instant-buys (people buying, which fills your listings) are compared with instant-sells (people dumping, which fills your buys). Items more than 4:1 one way are dropped; a lopsided market usually means the price is about to move, or you'll fill one side and sit on the other. Within that, closer to even scores better (<i>Balanced volume</i> weight), and items past 2:1 get a tag.</p>
   <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (fill quantity × limit margin) · limit ROI · current ROI · margin ÷ hourly std dev · current price below your buy price · 24h margin holding up vs the 4h one · cheap vs 7-day history · cheap vs main game · fill speed. Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
@@ -214,7 +229,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 {
 const HC = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
 const $ = (id) => document.getElementById(id);
-const INPUTS = ["cash", "buySlots", "share", "maxFill", "members"];
+const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "members"];
 const FACTORS = [
   ["profit", "Profit per 4h cycle", 25, "Fill quantity × limit margin"],
   ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
@@ -230,7 +245,7 @@ const FACTORS = [
 const DEPTH = 0.25;
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
-let rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
+let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
 
 // ---- saved settings ----
 try {
@@ -261,6 +276,20 @@ async function get(url, ms) {
 }
 async function pool(jobs, n, onDone) { let i = 0, done = 0; const run = async () => { while (i < jobs.length) { const j = jobs[i++]; try { await j(); } catch (e) {} done++; onDone && onDone(done, jobs.length); } }; await Promise.all(Array.from({ length: n }, run)); }
 
+// set compositions, read from the wiki's Item set page (cached for a week)
+async function loadSets() {
+  try { const c = JSON.parse(localStorage.getItem("hcvalue.sets") || "null"); if (c && Date.now() - c.at < 7 * 864e5) { D.sets = c.s; return; } } catch (e) {}
+  const j = await get("https://oldschool.runescape.wiki/api.php?action=parse&page=Item_set&prop=wikitext&format=json&formatversion=2&origin=*", 20000);
+  const S = {};
+  for (const sg of j.parse.wikitext.split("{{#vardefineecho:set").slice(1)) {
+    const m = sg.match(/GEP\|([^}|]+)/); if (!m) continue;
+    const pi = sg.indexOf("vardefineecho:pieces"), pe = sg.indexOf("vardefineecho:profit"); if (pi < 0) continue;
+    const parts = [...sg.slice(pi, pe > pi ? pe : undefined).matchAll(/\{\{GEP\|([^}|]+)\}\}/g)].map((x) => x[1].trim());
+    if (parts.length) S[m[1].trim()] = parts;
+  }
+  D.sets = S;
+  try { localStorage.setItem("hcvalue.sets", JSON.stringify({ at: Date.now(), s: S })); } catch (e) {}
+}
 async function loadMapping() {
   try { const c = JSON.parse(localStorage.getItem("hcvalue.map") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
   const m = await get(HC + "mapping", 20000); D.map = {};
@@ -309,6 +338,7 @@ function walk(pts, need, asc) {
 function analyse() {
   const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4;
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100));
+  const minQty = Math.max(1, +$("minQty").value || 1), minVol = Math.max(0, +$("minVol").value || 0);
   const maxFill = +$("maxFill").value || 4, f2p = $("members").value === "f2p";
   const per = cash / slots, now = Date.now() / 1000;
   const fiveE = [...D.five.entries()], lastFive = Math.max(...D.five.keys()), fives = fiveE.map((x) => x[1]);
@@ -362,6 +392,9 @@ function analyse() {
     if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; continue; }
     const why = r.why = [];
     if (Q < 1) why.push("One costs more than your cash per slot");
+    else if (Q < minQty) why.push("Only " + Q + " fit your cash per slot (min " + minQty + ")");
+    if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
+    if (lo.length < 6 || hi.length < 6) why.push("Traded in too few 5-minute windows (" + Math.min(lo.length, hi.length) + " of 48)");
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
     if (roi > 0.4) why.push("Limit ROI over 40%, usually stale or manipulated");
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
@@ -564,6 +597,53 @@ function renderTable() {
   tb.appendChild(frag);
 }
 const DCOLS = [["base", "Potion"], ["buyLbl", "Buy"], ["sellLbl", "Decant & sell"], ["each", "Profit / dose"], ["roi", "ROI"], ["doses", "Doses / 4h"], ["p4h", "Profit / 4h"], ["cost", "Cash needed"]];
+function itemSets() {
+  if (!D.sets) return [];
+  const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4, per = cash / slots;
+  const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100)), f2p = $("members").value === "f2p";
+  if (!D.byName) { D.byName = {}; for (const id in D.map) D.byName[D.map[id].n.toLowerCase()] = id; }
+  const out = [];
+  for (const name in D.sets) {
+    const set = all[D.byName[name.toLowerCase()]];
+    const pieces = D.sets[name].map((n) => all[D.byName[n.toLowerCase()]]);
+    if (!set || pieces.some((x) => !x) || (f2p && (set.members || pieces.some((x) => x.members)))) continue;
+    if (set.age > 3 * 3600 || pieces.some((x) => x.age > 3 * 3600)) continue;
+    const opts = [];
+    // pack: buy every piece, sell the set
+    { const cost = pieces.reduce((s, x) => s + x.buy, 0), each = set.sell - cost, used = Math.min(pieces.length, slots);
+      const n = Math.floor(Math.min(...pieces.map((x) => Math.min(x.limit || Infinity, share * x.VL)), share * set.VH, per * used / cost));
+      if (each > 0 && n >= 1 && pieces.length <= slots) opts.push({ dir: "Pieces → set", cost, gets: set.sell, each, n, slotsUsed: pieces.length }); }
+    // unpack: buy the set, sell every piece
+    { const gets = pieces.reduce((s, x) => s + x.sell, 0), each = gets - set.buy;
+      const n = Math.floor(Math.min(set.limit || Infinity, share * set.VL, ...pieces.map((x) => share * x.VH), per / set.buy));
+      if (each > 0 && n >= 1) opts.push({ dir: "Set → pieces", cost: set.buy, gets, each, n, slotsUsed: 1 }); }
+    for (const o of opts) out.push(Object.assign(o, { id: set.id, name, set, pieces, roi: o.each / o.cost, p4h: o.n * o.each }));
+  }
+  return out;
+}
+const SCOLS = [["name", "Set"], ["dir", "Do"], ["cost", "Cost each"], ["gets", "Sells for"], ["each", "Profit each"], ["roi", "ROI"], ["n", "Sets / 4h"], ["p4h", "Profit / 4h"], ["slotsUsed", "Buy slots"]];
+function renderSets() {
+  head($("shead"), SCOLS, ssort, renderSets);
+  const q = $("ssearch").value.trim().toLowerCase(), tb = $("sbody");
+  const list = setRows.filter((r) => !q || r.name.toLowerCase().includes(q)).sort(cmp(ssort)).slice(0, 80);
+  tb.innerHTML = "";
+  if (!D.sets) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--muted)">Couldn\'t load the set list from the wiki. Press Refresh to retry.</td></tr>'; return; }
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--muted)">No profitable sets right now.</td></tr>'; return; }
+  const frag = document.createDocumentFragment();
+  for (const r of list) {
+    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.appendChild(nameBtn({ id: r.id, name: r.name }, "tname"));
+    const sub = document.createElement("div"); sub.className = "note"; sub.style.fontSize = ".72rem";
+    sub.textContent = r.dir === "Pieces → set" ? "Buy " + r.pieces.map((x) => x.name + " @ " + full(x.buy)).join(", ") + "; list set @ " + full(r.set.sell)
+      : "Buy set @ " + full(r.set.buy) + "; list " + r.pieces.map((x) => x.name + " @ " + full(x.sell)).join(", ");
+    td0.appendChild(sub);
+    if (r.roi > 0.5) { const c = document.createElement("div"); c.className = "chips"; c.innerHTML = '<span class="chip warn">thin, check in game</span>'; td0.appendChild(c); }
+    tr.appendChild(td0);
+    [[r.dir], [full(r.cost)], [full(r.gets)], [full(r.each), "pos"], [pct(r.roi, 1)], [full(r.n)], [gp(r.p4h), "pos"], [String(r.slotsUsed)]]
+      .forEach(([t, c]) => { const td = document.createElement("td"); td.textContent = t; if (c) td.className = c; tr.appendChild(td); });
+    frag.appendChild(tr);
+  }
+  tb.appendChild(frag);
+}
 function renderDecant() {
   head($("dhead"), DCOLS, dsort, renderDecant);
   const q = $("dsearch").value.trim().toLowerCase();
@@ -584,7 +664,7 @@ function renderDecant() {
 }
 function renderAll() {
   $("setSum").textContent = "Settings · " + gp(+$("cash").value || 0) + " cash · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
-  if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); renderPicks(); renderLookup(); renderTable(); renderDecant(); }
+  if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); setRows = itemSets(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -602,6 +682,7 @@ async function load(first) {
   if (busy) return; busy = true; $("refreshBtn").disabled = true;
   try {
     if (!D.map) { status("Loading items…"); await loadMapping(); }
+    if (!D.sets) loadSets().then(() => { if (rows.length) { setRows = itemSets(); renderSets(); } }).catch(() => {});
     await loadWindows(first);
     renderAll();
     status("Loading 30-day history…", "live");
@@ -624,6 +705,7 @@ $("lookup").addEventListener("input", renderLookup);
 $("dClose").addEventListener("click", () => $("dlg").close());
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
 $("dsearch").addEventListener("input", renderDecant);
+$("ssearch").addEventListener("input", renderSets);
 $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
