@@ -492,6 +492,8 @@ function evalItem(id, budget, C, forceQ) {
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
     if (age >= 3600) why.push("One side hasn't traded in the last hour");
+    // a margin far wider than the item's typical spread over the day is usually a spike or a dead market
+    if (r.cons != null && r.cons < 0.5) why.push("Margin is over twice its 24h average spread (" + full(margin24) + " gp), likely a spike");
     if (jump) why.push("Price moved sharply in the last hour, wait for it to settle");
     r.ok = !why.length;
     return r;
