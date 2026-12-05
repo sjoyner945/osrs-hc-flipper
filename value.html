@@ -196,11 +196,11 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <details class="panel more">
   <summary>Item sets</summary>
   <div class="inner">
-    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
+    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. HC set markets are thin, so this uses prices up to 24h old where needed (see <i>Oldest price</i>). Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
     <input id="ssearch" class="filter" type="search" placeholder="Filter sets…" aria-label="Filter sets"></div>
     <div class="tbl"><table>
       <thead><tr id="shead"></tr></thead>
-      <tbody id="sbody"><tr><td colspan="9" style="color:var(--muted)">Loading set list…</td></tr></tbody>
+      <tbody id="sbody"><tr><td colspan="10" style="color:var(--muted)">Loading set list…</td></tr></tbody>
     </table></div>
   </div>
 </details>
@@ -597,6 +597,16 @@ function renderTable() {
   tb.appendChild(frag);
 }
 const DCOLS = [["base", "Potion"], ["buyLbl", "Buy"], ["sellLbl", "Decant & sell"], ["each", "Profit / dose"], ["roi", "ROI"], ["doses", "Doses / 4h"], ["p4h", "Profit / 4h"], ["cost", "Cash needed"]];
+// HC set markets are thin, so sets fall back to 24h data: the 4h offer price where the item passes, else the latest
+// trade on the side we need (up to 24h old), with volume taken as a sixth of the last 24h
+function sidePx(id, side) {
+  const r = all[id], L = D.latest[id], now = Date.now() / 1000; if (!L) return null;
+  let v24 = 0; for (const b of D.hour.values()) { const x = b[id]; if (x) v24 += (side === "buy" ? x.lowPriceVolume : x.highPriceVolume) || 0; }
+  if (r && r.age < 3 * 3600) return { p: side === "buy" ? r.buy : r.sell, vol: side === "buy" ? r.VL : r.VH, age: now - (side === "buy" ? L.lowTime : L.highTime), limit: r.limit, name: r.name };
+  const p = side === "buy" ? L.low : L.high, t = side === "buy" ? L.lowTime : L.highTime;
+  if (!p || now - t > 86400) return null;
+  return { p, vol: v24 / 6, age: now - t, limit: D.map[id].l, name: D.map[id].n };
+}
 function itemSets() {
   if (!D.sets) return [];
   const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4, per = cash / slots;
@@ -604,24 +614,27 @@ function itemSets() {
   if (!D.byName) { D.byName = {}; for (const id in D.map) D.byName[D.map[id].n.toLowerCase()] = id; }
   const out = [];
   for (const name in D.sets) {
-    const set = all[D.byName[name.toLowerCase()]];
-    const pieces = D.sets[name].map((n) => all[D.byName[n.toLowerCase()]]);
-    if (!set || pieces.some((x) => !x) || (f2p && (set.members || pieces.some((x) => x.members)))) continue;
-    if (set.age > 3 * 3600 || pieces.some((x) => x.age > 3 * 3600)) continue;
-    const opts = [];
+    const sid = D.byName[name.toLowerCase()], pids = D.sets[name].map((n) => D.byName[n.toLowerCase()]);
+    if (!sid || pids.some((x) => !x) || (f2p && [sid, ...pids].some((x) => D.map[x].m))) continue;
     // pack: buy every piece, sell the set
-    { const cost = pieces.reduce((s, x) => s + x.buy, 0), each = set.sell - cost, used = Math.min(pieces.length, slots);
-      const n = Math.floor(Math.min(...pieces.map((x) => Math.min(x.limit || Infinity, share * x.VL)), share * set.VH, per * used / cost));
-      if (each > 0 && n >= 1 && pieces.length <= slots) opts.push({ dir: "Pieces → set", cost, gets: set.sell, each, n, slotsUsed: pieces.length }); }
+    { const pcs = pids.map((x) => sidePx(x, "buy")), st = sidePx(sid, "sell");
+      if (st && pcs.every((x) => x) && pids.length <= slots) {
+        const cost = pcs.reduce((s, x) => s + x.p, 0), each = st.p - cost;
+        const n = Math.floor(Math.min(...pcs.map((x) => Math.min(x.limit || Infinity, share * x.vol)), share * st.vol, per * pids.length / cost));
+        if (each > 0 && n >= 1) out.push({ name, dir: "Pieces → set", cost, gets: st.p, each, n, slotsUsed: pids.length, age: Math.max(st.age, ...pcs.map((x) => x.age)),
+          how: "Buy " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") + "; list set @ " + full(st.p) }); } }
     // unpack: buy the set, sell every piece
-    { const gets = pieces.reduce((s, x) => s + x.sell, 0), each = gets - set.buy;
-      const n = Math.floor(Math.min(set.limit || Infinity, share * set.VL, ...pieces.map((x) => share * x.VH), per / set.buy));
-      if (each > 0 && n >= 1) opts.push({ dir: "Set → pieces", cost: set.buy, gets, each, n, slotsUsed: 1 }); }
-    for (const o of opts) out.push(Object.assign(o, { id: set.id, name, set, pieces, roi: o.each / o.cost, p4h: o.n * o.each }));
+    { const st = sidePx(sid, "buy"), pcs = pids.map((x) => sidePx(x, "sell"));
+      if (st && pcs.every((x) => x)) {
+        const gets = pcs.reduce((s, x) => s + x.p, 0), each = gets - st.p;
+        const n = Math.floor(Math.min(st.limit || Infinity, share * st.vol, ...pcs.map((x) => share * x.vol), per / st.p));
+        if (each > 0 && n >= 1) out.push({ name, dir: "Set → pieces", cost: st.p, gets, each, n, slotsUsed: 1, age: Math.max(st.age, ...pcs.map((x) => x.age)),
+          how: "Buy set @ " + full(st.p) + "; list " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") }); } }
   }
+  out.forEach((o) => { o.roi = o.each / o.cost; o.p4h = o.n * o.each; });
   return out;
 }
-const SCOLS = [["name", "Set"], ["dir", "Do"], ["cost", "Cost each"], ["gets", "Sells for"], ["each", "Profit each"], ["roi", "ROI"], ["n", "Sets / 4h"], ["p4h", "Profit / 4h"], ["slotsUsed", "Buy slots"]];
+const SCOLS = [["name", "Set"], ["dir", "Do"], ["cost", "Cost each"], ["gets", "Sells for"], ["each", "Profit each"], ["roi", "ROI"], ["n", "Sets / 4h"], ["p4h", "Profit / 4h"], ["slotsUsed", "Buy slots"], ["age", "Oldest price"]];
 function renderSets() {
   head($("shead"), SCOLS, ssort, renderSets);
   const q = $("ssearch").value.trim().toLowerCase(), tb = $("sbody");
@@ -631,14 +644,13 @@ function renderSets() {
   if (!list.length) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--muted)">No profitable sets right now.</td></tr>'; return; }
   const frag = document.createDocumentFragment();
   for (const r of list) {
-    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.appendChild(nameBtn({ id: r.id, name: r.name }, "tname"));
+    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.appendChild(nameBtn({ id: D.byName[r.name.toLowerCase()], name: r.name }, "tname"));
     const sub = document.createElement("div"); sub.className = "note"; sub.style.fontSize = ".72rem";
-    sub.textContent = r.dir === "Pieces → set" ? "Buy " + r.pieces.map((x) => x.name + " @ " + full(x.buy)).join(", ") + "; list set @ " + full(r.set.sell)
-      : "Buy set @ " + full(r.set.buy) + "; list " + r.pieces.map((x) => x.name + " @ " + full(x.sell)).join(", ");
+    sub.textContent = r.how;
     td0.appendChild(sub);
-    if (r.roi > 0.5) { const c = document.createElement("div"); c.className = "chips"; c.innerHTML = '<span class="chip warn">thin, check in game</span>'; td0.appendChild(c); }
+    if (r.roi > 0.5 || r.age > 3 * 3600) { const c = document.createElement("div"); c.className = "chips"; c.innerHTML = '<span class="chip warn">thin, check in game</span>'; td0.appendChild(c); }
     tr.appendChild(td0);
-    [[r.dir], [full(r.cost)], [full(r.gets)], [full(r.each), "pos"], [pct(r.roi, 1)], [full(r.n)], [gp(r.p4h), "pos"], [String(r.slotsUsed)]]
+    [[r.dir], [full(r.cost)], [full(r.gets)], [full(r.each), "pos"], [pct(r.roi, 1)], [full(r.n)], [gp(r.p4h), "pos"], [String(r.slotsUsed)], [hrs(r.age / 3600) + " ago", r.age > 3 * 3600 ? "neg" : ""]]
       .forEach(([t, c]) => { const td = document.createElement("td"); td.textContent = t; if (c) td.className = c; tr.appendChild(td); });
     frag.appendChild(tr);
   }
