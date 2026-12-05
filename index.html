@@ -110,6 +110,9 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .meta { grid-row: 2; }
 .price:hover .v { text-decoration: underline dotted; }
 .empty { padding: 16px; color: var(--muted); font-size: .85rem; }
+.lookbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.lookbar #lookup { flex: 1 1 240px; }
+#lookQty { font: 16px var(--mono); padding: 8px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 9.5em; flex: 0 0 auto; text-align: right; }
 #lookup { font: 16px var(--body); padding: 8px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 100%; max-width: 480px; }
 details.more > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; min-height: 44px; list-style-position: inside; }
 details.more[open] > summary { border-bottom: 1px solid var(--line); }
@@ -160,7 +163,10 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 
 <section style="display:grid;gap:10px" aria-labelledby="lookH">
   <h2 id="lookH">Look up an item</h2>
-  <input id="lookup" type="search" placeholder="Item name, e.g. rune scimitar" autocomplete="off" aria-label="Look up an item">
+  <div class="lookbar">
+    <input id="lookup" type="search" placeholder="Item name, e.g. rune scimitar" autocomplete="off" aria-label="Look up an item">
+    <input id="lookQty" type="text" inputmode="decimal" placeholder="Qty to sell" autocomplete="off" aria-label="Quantity you want to sell (optional)">
+  </div>
   <div class="panel list" id="lookRes" hidden></div>
 </section>
 
@@ -259,8 +265,9 @@ const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {},
 let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
 
 // cash accepts 250000, 250,000, 250k, 1.5m
-function cashVal() {
-  const t = String($("cash").value).trim().toLowerCase().replace(/[,\s]/g, ""), m = t.match(/^(\d*\.?\d+)([kmb]?)$/);
+function cashVal() { return amount($("cash").value); }
+function amount(v) {
+  const t = String(v).trim().toLowerCase().replace(/[,\s]/g, ""), m = t.match(/^(\d*\.?\d+)([kmb]?)$/);
   if (!m) return 0; return Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]] || 1));
 }
 // ---- saved settings ----
@@ -362,7 +369,7 @@ function ctx() {
   return { cash, slots, share, minQty, minVol, maxFill, f2p, per, now, fives, recent, hours };
 }
 // everything about one item, sized for a given cash budget
-function evalItem(id, budget, C) {
+function evalItem(id, budget, C, forceQ) {
     const { share, minQty, minVol, maxFill, f2p, now, fives, recent, hours } = C;
     const it = D.map[id], L = D.latest[id]; if (!it || !L || !L.high || !L.low) return null;
     const lo = [], hi = []; let VL = 0, VH = 0;
@@ -394,9 +401,13 @@ function evalItem(id, budget, C) {
     // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
     const fillCap = share * Math.min(VL, VH) * maxFill / 4;
     const sizeQ = (price) => Math.floor(Math.min(it.l || Infinity, budget / price, fillCap));
-    let Q = sizeQ(ref), P = prices(Q);
-    const Q2 = sizeQ(P.buy); if (Q2 !== Q) { Q = Q2; P = prices(Q); }
-    Q = Math.max(0, Math.min(Q, Math.floor(budget / P.buy)));
+    let Q, P;
+    if (forceQ) { Q = forceQ; P = prices(Q); }   // a quantity you already hold: price for exactly that many
+    else {
+      Q = sizeQ(ref); P = prices(Q);
+      const Q2 = sizeQ(P.buy); if (Q2 !== Q) { Q = Q2; P = prices(Q); }
+      Q = Math.max(0, Math.min(Q, Math.floor(budget / P.buy)));
+    }
     const { wb, ws, ibuy, isell, buy, sell } = P;
     const anchored = wb < nowLo || ws > nowHi;
     const margin = sell - buy, roi = (isell - ibuy) / ibuy;
@@ -609,10 +620,15 @@ function renderLookup() {
       return (nb.startsWith(q) - na.startsWith(q)) || (!!D.latest[b] - !!D.latest[a]) || (na.length - nb.length); }).slice(0, 8);
   box.innerHTML = ""; box.hidden = false;
   if (!hits.length) { box.innerHTML = '<div class="empty">No item matches.</div>'; return; }
+  const qty = amount($("lookQty").value), C = ctx();
   for (const id of hits) {
     const it = D.map[id], L = D.latest[id], r = all[id], item = { id, name: it.n };
-    if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
-    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    const seen = L ? " · last traded " + full(L.low) + " / " + full(L.high) + ", " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0)) : "";
+    if (r && qty) {
+      const q = evalItem(id, Infinity, C, qty), h = qty / (C.share * q.VH / 4);
+      box.appendChild(rowEl(item, qty, q.buy, q.sell, "Selling " + full(qty) + ": about " + hrs(h) + " to sell at your " + Math.round(C.share * 100) + "% share" + (h > 24 ? " (over a day, consider listing lower or in batches)" : "") + seen));
+    } else if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, qty || null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
     else box.appendChild(rowEl(item, null, null, null, "No trades on the Hardcore worlds yet"));
   }
 }
@@ -763,6 +779,7 @@ $("wReset").addEventListener("click", () => { FACTORS.forEach(([k, , d]) => W[k]
 INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
 $("lookup").addEventListener("input", renderLookup);
+$("lookQty").addEventListener("input", renderLookup);
 $("dClose").addEventListener("click", () => $("dlg").close());
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
 $("dsearch").addEventListener("input", renderDecant);
