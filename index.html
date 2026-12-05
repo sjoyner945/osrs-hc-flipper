@@ -186,6 +186,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
       <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
       <div class="field"><label for="minQty">Min quantity per buy</label><input id="minQty" type="number" min="1" max="1000" step="1" value="1"><span class="hint">Raise to skip one-off big-ticket buys</span></div>
       <div class="field"><label for="minVol">Min traded each side (4h)</label><input id="minVol" type="number" min="0" max="100000" step="1" value="5"><span class="hint">Units bought and sold</span></div>
+      <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
       <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
     </div>
     <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
@@ -265,7 +266,7 @@ const net = (p, id) => p - tax(p, id);
 // a bond bought on the GE is untradeable until you pay 10% of its value to convert it, so that comes off any resale
 const fee = (id, ref) => String(id) === BOND ? Math.round(ref * 0.1) : 0;
 const $ = (id) => document.getElementById(id);
-const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "members"];
+const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "minGp", "members"];
 const FACTORS = [
   ["profit", "Profit per 4h cycle", 15, "Fill quantity × margin"],
   ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
@@ -399,17 +400,17 @@ function walk(pts, need, asc) {
 function ctx() {
   const cash = cashVal(), slots = +$("buySlots").value || 4;
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100));
-  const minQty = Math.max(1, +$("minQty").value || 1), minVol = Math.max(0, +$("minVol").value || 0);
+  const minQty = Math.max(1, +$("minQty").value || 1), minVol = Math.max(0, +$("minVol").value || 0), minGp = amount($("minGp").value);
   const maxFill = +$("maxFill").value || 4, f2p = $("members").value === "f2p";
   const per = cash / slots, now = Date.now() / 1000;
   const fiveE = [...D.five.entries()], lastFive = Math.max(...D.five.keys()), fives = fiveE.map((x) => x[1]);
   const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...D.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const recent2 = fiveE.filter((x) => x[0] > lastFive - 7200).map((x) => x[1]);
-  return { cash, slots, share, minQty, minVol, maxFill, f2p, per, now, fives, recent, recent2, hours };
+  return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, recent, recent2, hours };
 }
 // everything about one item, sized for a given cash budget
 function evalItem(id, budget, C, forceQ) {
-    const { share, minQty, minVol, maxFill, f2p, now, fives, recent, recent2, hours } = C;
+    const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours } = C;
     const it = D.map[id], L = D.latest[id]; if (!it || !L || !L.high || !L.low) return null;
     const lo = [], hi = []; let VL = 0, VH = 0;
     for (const b of fives) { const x = b[id]; if (!x) continue;
@@ -447,7 +448,7 @@ function evalItem(id, budget, C, forceQ) {
     const prices = (Q) => {
       const wb = walk(lo, Q / share, true), ws = walk(hi, Q / share, false);
       const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
-      // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
+      // buy offer: when the market is already below our limit price, go 75% of the way down to it rather than overpay
       const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round(ibuy - 0.75 * (ibuy - L.low)))) : ibuy;
       // listing: if buyers are paying more than our limit price right now, list most of the way up to them
       const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
@@ -488,6 +489,7 @@ function evalItem(id, budget, C, forceQ) {
     const why = r.why = [];
     if (budget < buy) why.push("One costs more than your cash per slot");
     else if (Q < minQty) why.push("Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
+    if (Math.min(VL, VH) * ref < minGp) why.push("Only " + gp(Math.min(VL, VH) * ref) + " gp traded on the quieter side in 4h (min " + gp(minGp) + ")");
     if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
@@ -510,14 +512,13 @@ function analyse() {
 function makePlan() {
   const C = ctx(), picks = []; let left = C.cash;
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
-  // each slot takes the item with the best score-weighted profit at the cash it would get: at a small stack that is
-  // mostly ROI × score, at a big stack it favours items whose limits and volume can actually absorb the money
+  // each slot takes the highest-scoring item that still passes every filter at the cash it would get
   const pool = rows.filter((r) => !r.spike && !r.jump), used = new Set();
   while (picks.length < C.slots && left >= 1) {
     const budget = left / (C.slots - picks.length); let best = null;
     for (const c of pool) { if (used.has(c.id)) continue;
       const r = evalItem(c.id, budget, C); if (!r || !r.ok) continue;
-      const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
+      const val = c.score; if (!best || val > best.val) best = { c, r, val }; }
     if (!best) break;
     used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
   }
