@@ -233,7 +233,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <summary>How the prices work</summary>
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then kept within reach: the buy is never below the lowest instant-sell price seen in the last 2 hours, and the sell never above the highest instant-buy seen in the last 2 hours. So an offer can rest beyond the current market if the price has been swinging there recently, but not at a level it has left behind (marked <i>moved in 4h</i>).</p>
+  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the lower of the latest instant-sell and the past hour's average), so it fills. A listing may rest above the market, but no higher than the highest instant-buy seen in the last 2 hours, so it can catch a range the price keeps revisiting but not one it has left behind (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item must have at least the minimum units traded on each side over 4 hours, trades in at least 6 of the 48 five-minute windows on each side (so one burst can't set the price), and room for the minimum quantity in your cash per slot. Both minimums are in Settings.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Over the 4 hours, instant-buys (people buying, which fills your listings) are compared with instant-sells (people dumping, which fills your buys). Items more than 4:1 one way are dropped; a lopsided market usually means the price is about to move, or you'll fill one side and sit on the other. Within that, closer to even scores better (<i>Balanced volume</i> weight), and items past 2:1 get a tag.</p>
@@ -279,7 +279,6 @@ const FACTORS = [
   ["speed", "Fill speed", 5, "Hours to fill the target"],
   ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"]
 ];
-const DEPTH = 0.25;
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
 let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
@@ -384,9 +383,15 @@ const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const sd = (a) => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 const median = (a) => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
+// the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
+// dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
 function walk(pts, need, asc) {
   const s = pts.slice().sort((a, b) => asc ? a[0] - b[0] : b[0] - a[0]);
-  let cum = 0; for (const [p, v] of s) { cum += v; if (cum >= need) return p; }
+  let cum = 0, prev = s.length ? s[0][0] : null;
+  for (const [p, v] of s) {
+    if (cum + v >= need) return prev + (p - prev) * Math.max(0, need - cum) / v;
+    cum += v; prev = p;
+  }
   return s.length ? s[s.length - 1][0] : null;
 }
 
@@ -427,7 +432,8 @@ function evalItem(id, budget, C, forceQ) {
     for (const b of recent2) { const x = b[id]; if (!x) continue;
       if (x.avgLowPrice && x.lowPriceVolume) lo2 = Math.min(lo2, x.avgLowPrice);
       if (x.avgHighPrice && x.highPriceVolume) hi2 = Math.max(hi2, x.avgHighPrice); }
-    const nowLo = lo2, nowHi = hi2;
+    // buys stay at or above the market now (you want them filled); listings may rest up to the 2-hour high
+    const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = hi2;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
     const sigma = s24 || ref * 0.005;
     // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
@@ -438,7 +444,7 @@ function evalItem(id, budget, C, forceQ) {
     const medLo4 = median(lo.map((x) => x[0])), medHi4 = median(hi.map((x) => x[0])), jumpTol = Math.max(3 * sigma, 0.1 * ref);
     const jump = (rlv && Math.abs(curLo - medLo4) > jumpTol) || (rhv && Math.abs(curHi - medHi4) > jumpTol);
     const prices = (Q) => {
-      const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
+      const wb = walk(lo, Q / share, true), ws = walk(hi, Q / share, false);
       const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
       // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
       const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
