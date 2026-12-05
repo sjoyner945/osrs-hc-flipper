@@ -1,27 +1,19 @@
-# OSRS HC Flip Planner
+# OSRS HC Value Screener
 
-A single-page GE flipping planner for the Old School RuneScape Hardcore worlds. It pulls live prices from the
-OSRS Wiki real-time prices API (`https://prices.runescape.wiki/api/v2/osrs-hc/`) every minute and suggests what to buy
-and sell to fill your GE slots for the most profit per hour from your cash stack (HC worlds have no GE tax).
+A semi-AFK Grand Exchange flipping screener for the Old School RuneScape Hardcore worlds. It runs entirely in the
+browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v2/osrs-hc/`, with the main game's
+`/api/v2/osrs/` for comparison) and is hosted with GitHub Pages. Settings and weights are kept in local storage.
 
-Hosted with GitHub Pages; everything runs in the browser and settings are kept in local storage.
+**Live:** https://sjoyner945.github.io/osrs-hc-flipper/
 
-**Live site:** https://sjoyner945.github.io/osrs-hc-flipper/
-
-## Semi-AFK value screener
-
-`value.html` ranks items for slower flips. Buy and sell prices come from the last 4 hours of 5-minute trades at the
-volume needed to fill your target (your share of volume, default 30%), anchored to the current market. Items are scored
-on profit per 4h cycle, ROI, margin ÷ hourly std dev, entry below the buy price, 24h margin consistency, cheapness vs
-7-day history, cheapness vs the main game and fill speed, with adjustable weights. It also lists decanting arbitrage.
-
-**Live:** https://sjoyner945.github.io/osrs-hc-flipper/value.html
-
-## Store flips
-
-`shops.json` lists every NPC shop that sells items for coins (price, stock, members flag, location), built from the
-OSRS Wiki's store data. Rebuild it with:
-
-```
-python3 tools/build_shops.py shops.json
-```
+- **Buy now:** one pick per buy slot with quantity, buy price and list price. Cash is split across slots, with
+  anything an item can't use (buy limit, volume) rolled on to the others.
+- **Prices:** set from the last 4 hours of 5-minute trades at the volume needed to fill your target (your share of
+  volume, default 30%), anchored to the current market; buys meet a lower market halfway, listings move most of the
+  way up to a higher one.
+- **Scoring:** profit per 4h, limit and current ROI, margin ÷ hourly std dev, entry below the buy price, 24h margin
+  consistency, cheapness vs 7-day history and vs the main game, fill speed and buy/sell volume balance, with
+  adjustable weights. Thin and one-sided markets are filtered out. Tap any item for its factor breakdown.
+- **Look up:** buy and list prices for any item.
+- **Zero-time conversions:** decanting (Bob Barter) and item set pack/unpack at the GE clerk (set recipes read from
+  the wiki's Item set page).
