@@ -141,6 +141,18 @@ td .chips { margin-top: 3px; }
 input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 240px; max-width: 100%; }
 </style>
 
+<style>
+.cashbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cashbar label { font: 600 1.15rem var(--display); }
+#cash { font: 500 1.25rem var(--mono); padding: 6px 12px; min-height: 48px; width: 11ch; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-align: right; }
+.cashbar .hint { font-size: .8rem; color: var(--muted); }
+</style>
+<div class="cashbar">
+  <label for="cash">Your cash</label>
+  <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
+  <span class="hint" id="cashHint">gp · type 250k or 1.5m</span>
+</div>
+
 <section style="display:grid;gap:10px" aria-labelledby="pickH">
   <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote">Tap a price to copy it.</span></div>
   <div class="panel list" id="picks"><div class="empty">Loading 4 hours of trades…</div></div>
@@ -156,7 +168,6 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <summary id="setSum">Settings</summary>
   <div class="inner">
     <div class="controls">
-      <div class="field"><label for="cash">Cash stack (gp)</label><input id="cash" type="number" min="0" step="1000" value="100000"></div>
       <div class="field"><label for="buySlots">Buy slots</label><select id="buySlots"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span class="hint">Rest of your 8 hold sells</span></div>
       <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
       <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
@@ -247,6 +258,11 @@ const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
 let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
 
+// cash accepts 250000, 250,000, 250k, 1.5m
+function cashVal() {
+  const t = String($("cash").value).trim().toLowerCase().replace(/[,\s]/g, ""), m = t.match(/^(\d*\.?\d+)([kmb]?)$/);
+  if (!m) return 0; return Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]] || 1));
+}
 // ---- saved settings ----
 try {
   const s = JSON.parse(localStorage.getItem("hcvalue.settings") || "{}");
@@ -336,7 +352,7 @@ function walk(pts, need, asc) {
 }
 
 function ctx() {
-  const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4;
+  const cash = cashVal(), slots = +$("buySlots").value || 4;
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100));
   const minQty = Math.max(1, +$("minQty").value || 1), minVol = Math.max(0, +$("minVol").value || 0);
   const maxFill = +$("maxFill").value || 4, f2p = $("members").value === "f2p";
@@ -465,7 +481,7 @@ function score(list) {
 
 // ---- decanting ----
 function decant() {
-  const cash = Math.max(0, +$("cash").value || 0), per = cash / (+$("buySlots").value || 4);
+  const cash = cashVal(), per = cash / (+$("buySlots").value || 4);
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100)), f2p = $("members").value === "f2p";
   const groups = {};
   for (const id in all) { const r = all[id]; if (!r.dose || / mix/i.test(r.name)) continue;
@@ -521,7 +537,7 @@ const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago"
 function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
   const mp = makePlan(); plan = mp.picks;
-  const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = +$("cash").value || 0;
+  const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
   for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " profit per 4h · fills in ~" + hrs(r.fillH) + " · tap the name for the scoring"));
@@ -641,7 +657,7 @@ function sidePx(id, side) {
 }
 function itemSets() {
   if (!D.sets) return [];
-  const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4, per = cash / slots;
+  const cash = cashVal(), slots = +$("buySlots").value || 4, per = cash / slots;
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100)), f2p = $("members").value === "f2p";
   if (!D.byName) { D.byName = {}; for (const id in D.map) D.byName[D.map[id].n.toLowerCase()] = id; }
   const out = [];
@@ -707,7 +723,8 @@ function renderDecant() {
   tb.appendChild(frag);
 }
 function renderAll() {
-  $("setSum").textContent = "Settings · " + gp(+$("cash").value || 0) + " cash · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
+  $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
+  $("setSum").textContent = "Settings · " +  + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); setRows = itemSets(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); }
 
 function buildWeights() {
