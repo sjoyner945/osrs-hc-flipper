@@ -234,7 +234,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <summary>How the prices work</summary>
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the past hour's average instant-sell price), so it fills. A listing may rest above the market, but no higher than the highest instant-buy seen in the past hour, so it can catch a range the price keeps revisiting but not one it has left behind (marked <i>moved in 4h</i>).</p>
+  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the past hour's average instant-sell price), so it fills. The listing is never above the market now either (the past hour's average instant-buy price), so a peak that has passed doesn't set it (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the past hour's average instant-sell is already below your limit buy price, the buy offer goes 75% of the way from your limit buy down to it (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours.</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last hour, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
@@ -429,16 +429,10 @@ function evalItem(id, budget, C, forceQ) {
     for (const b of recent) { const x = b[id]; if (!x) continue;
       if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
-    // a resting offer can sit beyond today's market, but only as far as prices actually reached in the last 2 hours:
-    // a range the price keeps revisiting counts, one it has left behind doesn't
-    let lo2 = Math.min(L.low, rlv ? rl / rlv : L.low), hi2 = Math.max(L.high, rhv ? rh / rhv : L.high);
-    for (const b of recent) { const x = b[id]; if (!x) continue;
-      if (x.avgLowPrice && x.lowPriceVolume) lo2 = Math.min(lo2, x.avgLowPrice);
-      if (x.avgHighPrice && x.highPriceVolume) hi2 = Math.max(hi2, x.avgHighPrice); }
     // "the market" for buying is the past hour's average instant-sell, not the single latest sale
     const mkt = rlv ? rl / rlv : L.low;
-    // buys stay at or above that (you want them filled); listings may rest up to the past hour's high
-    const nowLo = mkt, nowHi = hi2;
+    // buys stay at or above that (you want them filled); listings no higher than the past hour's average instant-buy
+    const nowLo = mkt, nowHi = rhv ? rh / rhv : L.high;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
     const sigma = s24 || ref * 0.005;
     // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
