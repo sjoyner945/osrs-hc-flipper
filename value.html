@@ -72,16 +72,41 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 <style>
 .list { display: grid; }
-.row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 2px 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: minmax(0,1fr) auto auto auto; gap: 2px 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
-.iname { grid-column: 1; grid-row: 1; justify-self: start; font-weight: 600; font-size: 1.02rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.iname { grid-column: 1; grid-row: 1; justify-self: start; font: 600 1.02rem/1.3 var(--body); background: none; border: 0; padding: 0; min-height: 0; text-align: left; cursor: pointer; font-weight: 600; font-size: 1.02rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .iname:hover { color: var(--gold); text-decoration: underline; }
 .meta { grid-column: 1; font-size: .78rem; color: var(--muted); }
 .price { grid-row: 1 / span 2; display: grid; justify-items: end; gap: 0; border: 0; background: none; padding: 4px 2px; min-height: 44px; min-width: 76px; color: inherit; }
 .price .k { font-size: .72rem; font-weight: 600; color: var(--muted); }
 .price .v { font: 500 1.15rem/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price.buy .v { color: var(--good); } .price.sell .v { color: var(--gold); }
-.price.buy { grid-column: 2; } .price.sell { grid-column: 3; }
+.price.qty { grid-column: 2; } .price.buy { grid-column: 3; } .price.sell { grid-column: 4; }
+.iname:hover, .tname:hover { color: var(--gold); text-decoration: underline; }
+.tname { font: 500 .82rem var(--body); background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); cursor: pointer; text-align: left; }
+@media (max-width: 560px) {
+  .row { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px 8px; }
+  .iname, .meta { grid-column: 1 / -1; } .meta { grid-row: 2; margin-bottom: 4px; }
+  .price { grid-row: 3; justify-items: start; min-width: 0; }
+  .price.qty { grid-column: 1; } .price.buy { grid-column: 2; } .price.sell { grid-column: 3; }
+}
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+.dh { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 14px 16px 0; }
+.dh h3 { font: 700 1.6rem/1.1 var(--display); margin: 0; }
+.dh a { font-size: .8rem; color: var(--gold); }
+.dbody { padding: 10px 16px 16px; display: grid; gap: 12px; }
+.dprices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.dchart { width: 100%; height: 90px; display: block; }
+.fx { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.fx td, .fx th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; cursor: default; }
+.fx td:first-child, .fx th:first-child { text-align: left; white-space: normal; font-family: var(--body); }
+.fx td:nth-child(2) { font-family: var(--mono); }
+.fbar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; vertical-align: middle; }
+.fbar i { display: block; height: 100%; background: var(--gold); }
+.fx tfoot td { font-weight: 600; border-bottom: 0; }
+.why { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--hc); }
 .meta { grid-row: 2; }
 .price:hover .v { text-decoration: underline dotted; }
 .empty { padding: 16px; color: var(--muted); font-size: .85rem; }
@@ -179,6 +204,10 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 </details>
 
 </div>
+<dialog id="dlg" aria-labelledby="dTitle">
+  <div class="dh"><div><h3 id="dTitle"></h3><a id="dLink" target="_blank" rel="noopener">Wiki prices page ↗</a></div><button type="button" id="dClose" aria-label="Close">Close</button></div>
+  <div class="dbody" id="dBody"></div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -330,8 +359,15 @@ function analyse() {
     if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
     all[id] = r;
-    if (f2p && it.m) continue;
-    r.ok = Q >= 1 && margin >= 2 && margin / buy >= 0.005 && roi <= 0.4 && fillQ >= 1 && fillH <= maxFill && age < 3 * 3600 && VH / VL >= 0.25 && VH / VL <= 4;
+    if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; continue; }
+    const why = r.why = [];
+    if (Q < 1) why.push("One costs more than your cash per slot");
+    if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
+    if (roi > 0.4) why.push("Limit ROI over 40%, usually stale or manipulated");
+    if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
+    if (age >= 3 * 3600) why.push("One side hasn't traded in 3h");
+    if (VH / VL < 0.25 || VH / VL > 4) why.push("Volume too one-sided");
+    r.ok = !why.length;
     if (r.ok) out.push(r);
   }
   applySeries();
@@ -409,10 +445,11 @@ function priceBtn(cls, label, price) {
   b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(String(price)); toast("Copied " + full(price)); } catch (e) { toast(full(price)); } });
   return b;
 }
-function rowEl(item, buy, sell, meta) {
+function nameBtn(item, cls) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = item.name; b.addEventListener("click", () => openDetail(item.id)); return b; }
+function rowEl(item, qty, buy, sell, meta) {
   const d = document.createElement("div"); d.className = "row";
   const m = document.createElement("div"); m.className = "meta"; m.textContent = meta;
-  d.append(itemLink(item, "iname"), priceBtn("buy", "Buy", buy), priceBtn("sell", "List", sell), m);
+  d.append(nameBtn(item, "iname"), priceBtn("qty", "Qty", qty), priceBtn("buy", "Buy", buy), priceBtn("sell", "List", sell), m);
   return d;
 }
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
@@ -420,9 +457,67 @@ function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
   plan = rows.filter((r) => !r.spike).sort((a, b) => b.score - a.score).slice(0, slots);
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = +$("cash").value || 0;
-  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash · tap a price to copy" : "";
+  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  for (const r of plan) g.appendChild(rowEl(r, r.buy, r.sell, "×" + full(r.Q) + " · ≈" + gp(r.p4h) + " per 4h · fills in ~" + hrs(r.fillH)));
+  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " profit per 4h · fills in ~" + hrs(r.fillH) + " · tap the name for the scoring"));
+}
+// ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
+const FVAL = {
+  profit: (r) => [r.p4h, gp(r.p4h) + " gp"], roi: (r) => [r.roi, pct(r.roi, 1)], nowroi: (r) => [r.nowRoi, pct(r.nowRoi, 1)],
+  msig: (r) => [r.msig, r.msig.toFixed(1) + "×"], entry: (r) => [r.entry, "now " + full(r.low) + " vs " + full(r.ibuy)],
+  cons: (r) => [r.cons, r.margin24 == null ? "–" : full(r.margin24) + " vs " + full(r.margin)], cheap: (r) => [r.z == null ? null : -r.z, r.z == null ? "–" : sgn(r.z, 1) + " sd (" + r.zBasis + ")"],
+  main: (r) => [r.gap == null ? null : -r.gap, r.gap == null ? "–" : sgn(r.gap * 100, 0) + "% (" + full(r.mainRef) + ")"], speed: (r) => [-r.fillH, hrs(r.fillH)],
+  bal: (r) => [-Math.abs(Math.log(r.bal)), r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)]
+};
+function rankOf(k, v) {
+  if (v == null || !isFinite(v)) return null;
+  const xs = rows.map((x) => FVAL[k](x)[0]).filter((x) => x != null && isFinite(x));
+  if (xs.length < 2) return 0.5;
+  return xs.filter((x) => x < v).length / (xs.length - 1);
+}
+function chart(r) {
+  const pts = r.hist; if (!pts || pts.length < 3) return null;
+  const ys = pts.concat([r.buy, r.sell]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const Y = (v) => (6 + (1 - (v - lo) / span) * 78).toFixed(1), ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 100 90"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "dchart");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Hourly price over 24 hours, with buy (green) and list (gold) levels");
+  const el = (tag, at) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); e.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(e); };
+  el("line", { x1: 0, x2: 100, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "3 3" });
+  el("line", { x1: 0, x2: 100, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "3 3" });
+  el("polyline", { points: pts.map((v, i) => (i / (pts.length - 1) * 100).toFixed(2) + "," + Y(v)).join(" "), fill: "none", stroke: "var(--ink)", "stroke-width": 1.5 });
+  return svg;
+}
+function openDetail(id) {
+  const it = D.map[id], r = all[id], L = D.latest[id], body = $("dBody"); body.innerHTML = "";
+  $("dTitle").textContent = it ? it.n : "Item"; $("dLink").href = "https://prices.runescape.wiki/osrs-hc/item/" + encodeURIComponent(id);
+  const p = (t, cls) => { const e = document.createElement("p"); e.className = cls || "note"; e.textContent = t; body.appendChild(e); return e; };
+  if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No trades on the Hardcore worlds yet."); $("dlg").showModal(); return; }
+  const pr = document.createElement("div"); pr.className = "dprices";
+  pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
+  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · last traded " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none"));
+  const c = chart(r); if (c) { body.appendChild(c); p("Hourly price, last 24h. Dashed lines: buy (green) and list (gold).").style.marginTop = "-8px"; }
+  const t = document.createElement("table"); t.className = "fx";
+  t.innerHTML = "<thead><tr><th>Factor</th><th>Value</th><th>Rank</th><th>Weight</th><th>Points</th></tr></thead><tbody></tbody><tfoot></tfoot>";
+  const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1; let sum = 0;
+  for (const [k, label] of FACTORS) {
+    const [v, txt] = FVAL[k](r), rk = rankOf(k, v), f = rk == null ? 0.5 : rk, pts = W[k] * f / tot * 100; sum += pts;
+    const tr = document.createElement("tr");
+    const c1 = document.createElement("td"); c1.textContent = label;
+    const c2 = document.createElement("td"); c2.textContent = txt;
+    const c3 = document.createElement("td"); const bar = document.createElement("span"); bar.className = "fbar"; const fi = document.createElement("i"); fi.style.width = Math.round(f * 100) + "%"; bar.appendChild(fi);
+    c3.appendChild(bar); c3.title = rk == null ? "No data, counted as middle" : Math.round(f * 100) + "th percentile";
+    const c4 = document.createElement("td"); c4.textContent = W[k];
+    const c5 = document.createElement("td"); c5.textContent = pts.toFixed(1);
+    tr.append(c1, c2, c3, c4, c5); t.tBodies[0].appendChild(tr);
+  }
+  const ft = document.createElement("tr"), a = document.createElement("td"); a.colSpan = 4; a.textContent = "Score" + (r.spike ? " (halved: sell spike)" : "");
+  const b = document.createElement("td"); b.textContent = (r.spike ? sum / 2 : sum).toFixed(0); ft.append(a, b); t.tFoot.appendChild(ft);
+  body.appendChild(t);
+  p("Rank is where this item sits among the " + rows.length + " items that pass the filters right now (bar full = best).");
+  if (r.why && r.why.length) { const h = p("Not in the ranked list because:"); h.style.color = "var(--ink)"; const ul = document.createElement("ul"); ul.className = "why";
+    r.why.forEach((w) => { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }); body.appendChild(ul); }
+  if (r.chips.length) body.appendChild(chipsEl(r));
+  $("dlg").showModal();
 }
 function renderLookup() {
   const q = $("lookup").value.trim().toLowerCase(), box = $("lookRes");
@@ -435,9 +530,9 @@ function renderLookup() {
   if (!hits.length) { box.innerHTML = '<div class="empty">No item matches.</div>'; return; }
   for (const id of hits) {
     const it = D.map[id], L = D.latest[id], r = all[id], item = { id, name: it.n };
-    if (r) box.appendChild(rowEl(item, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
-    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
-    else box.appendChild(rowEl(item, null, null, "No trades on the Hardcore worlds yet"));
+    if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    else box.appendChild(rowEl(item, null, null, null, "No trades on the Hardcore worlds yet"));
   }
 }
 const COLS = [["name", "Item"], ["score", "Score"], ["buy", "Buy"], ["sell", "List"], ["margin", "Margin"], ["roi", "Limit ROI"], ["nowRoi", "Now ROI"], ["p4h", "Profit / 4h"],
@@ -459,7 +554,7 @@ function renderTable() {
   const frag = document.createDocumentFragment();
   for (const r of list) {
     const tr = document.createElement("tr"); if (picked.has(r.id)) tr.className = "picked";
-    const td0 = document.createElement("td"); td0.appendChild(itemLink(r)); td0.appendChild(chipsEl(r)); tr.appendChild(td0);
+    const td0 = document.createElement("td"); td0.appendChild(nameBtn(r, "tname")); td0.appendChild(chipsEl(r)); tr.appendChild(td0);
     const sc = document.createElement("td"); sc.textContent = Math.round(r.score); const bar = document.createElement("span"); bar.className = "scorebar"; const fill = document.createElement("i"); fill.style.width = Math.round(r.score) + "%"; bar.appendChild(fill); sc.appendChild(bar); tr.appendChild(sc);
     [[full(r.buy)], [full(r.sell)], [full(r.margin), "pos"], [pct(r.roi, 1)], [pct(r.nowRoi, 1), r.nowRoi > 0 ? "" : "neg"], [gp(r.p4h), "pos"], [hrs(r.fillH)], [full(r.low), r.low < r.buy ? "pos" : ""],
      [r.msig.toFixed(1)], [r.z == null ? "–" : sgn(r.z, 1) + (r.zBasis === "24h" ? "*" : ""), r.z != null && r.z < -1 ? "pos" : ""], [r.gap == null ? "–" : sgn(r.gap * 100, 0) + "%", r.gap != null && r.gap < 0 ? "pos" : ""], [r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1), r.bal < 0.5 || r.bal > 2 ? "neg" : ""], [r.limit ? full(r.limit) : "none"]]
@@ -526,6 +621,8 @@ $("wReset").addEventListener("click", () => { FACTORS.forEach(([k, , d]) => W[k]
 INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
 $("lookup").addEventListener("input", renderLookup);
+$("dClose").addEventListener("click", () => $("dlg").close());
+$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
 $("dsearch").addEventListener("input", renderDecant);
 $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
