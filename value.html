@@ -365,6 +365,7 @@ function decant() {
   for (const base in groups) { const g = groups[base]; if (g.length < 2 || (f2p && g[0].members)) continue;
     let best = null;
     for (const a of g) for (const b of g) { if (a === b) continue;
+      if (a.age > 3 * 3600 || b.age > 3 * 3600) continue;
       const pdBuy = a.buy / a.doses, pdSell = b.sell / b.doses, each = pdSell - pdBuy; if (each <= 0) continue;
       const doses = Math.floor(Math.min((a.limit || Infinity) * a.doses, share * a.VL * a.doses, share * b.VH * b.doses, per / pdBuy));
       if (doses < b.doses) continue;
@@ -474,7 +475,9 @@ function renderDecant() {
   if (!list.length) { tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted)">No profitable decants right now.</td></tr>'; return; }
   const frag = document.createDocumentFragment();
   for (const d of list) {
-    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.textContent = d.base; tr.appendChild(td0);
+    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.textContent = d.base;
+    if (d.roi > 0.5) { const c = document.createElement("div"); c.className = "chips"; c.innerHTML = '<span class="chip warn">thin, check in game</span>'; td0.appendChild(c); }
+    tr.appendChild(td0);
     const cell = (r, label) => { const td = document.createElement("td"); td.appendChild(itemLink(Object.assign({}, r, { name: "(" + r.doses + ")" }))); td.append(" " + label + " " + full(label === "@" ? r.buy : r.sell)); return td; };
     tr.append(cell(d.a, "@"), cell(d.b, "→"));
     [[d.each.toFixed(1), "pos"], [pct(d.roi, 1)], [full(d.doses)], [gp(d.p4h), "pos"], [gp(d.cost)]].forEach(([t, c]) => { const td = document.createElement("td"); td.textContent = t; if (c) td.className = c; tr.appendChild(td); });
