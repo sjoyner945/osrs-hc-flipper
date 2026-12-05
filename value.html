@@ -171,7 +171,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
   <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then pulled back to the market now: the buy is never below the lower of the latest instant-sell and the past hour's average, and the sell never above the higher of the latest instant-buy and the past hour's average. That stops a price that fell during the 4 hours from showing a margin that no longer exists (marked <i>moved in 4h</i>).</p>
-  <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Likewise, if the latest instant-buy is above your limit sell price, the listing goes halfway between them. Otherwise the offer is the limit price. Profit and fill estimates use the offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
+  <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. Listings always go at the limit sell price, so they fill reliably. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
+  <p class="note" style="margin-top:6px"><b>Volume balance.</b> Over the 4 hours, instant-buys (people buying, which fills your listings) are compared with instant-sells (people dumping, which fills your buys). Items more than 4:1 one way are dropped; a lopsided market usually means the price is about to move, or you'll fill one side and sit on the other. Within that, closer to even scores better (<i>Balanced volume</i> weight), and items past 2:1 get a tag.</p>
   <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (fill quantity × limit margin) · limit ROI · current ROI · margin ÷ hourly std dev · current price below your buy price · 24h margin holding up vs the 4h one · cheap vs 7-day history · cheap vs main game · fill speed. Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
   </div>
@@ -194,7 +195,8 @@ const FACTORS = [
   ["cons", "24h margin holds", 5, "24h margin ÷ 4h margin"],
   ["cheap", "Cheap vs history", 10, "Below its 7-day average"],
   ["main", "Cheap vs main game", 5, "HC price below main-world price"],
-  ["speed", "Fill speed", 5, "Hours to fill the target"]
+  ["speed", "Fill speed", 5, "Hours to fill the target"],
+  ["bal", "Balanced volume", 10, "Instant-buys vs instant-sells over 4h, closer to even is better"]
 ];
 const DEPTH = 0.25;
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
@@ -305,9 +307,9 @@ function analyse() {
     const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
     const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
     const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
-    // offer prices: when the market is already through our limit price, meet it halfway rather than overpay / undersell
+    // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
     const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
-    const sell = L.high > isell ? Math.min(L.high - 1, Math.max(isell, Math.round((L.high + isell) / 2))) : isell;
+    const sell = isell; // list at the limit price: reliable fills beat squeezing a few gp
     const anchored = wb < nowLo || ws > nowHi;
     const margin = sell - buy, roi = (isell - ibuy) / ibuy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
@@ -319,15 +321,16 @@ function analyse() {
     const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
     const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
-      nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+      bal: VH / VL, nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
     else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
     if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
+    if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
     all[id] = r;
     if (f2p && it.m) continue;
-    r.ok = Q >= 1 && margin >= 2 && margin / buy >= 0.005 && roi <= 0.4 && fillQ >= 1 && fillH <= maxFill && age < 3 * 3600;
+    r.ok = Q >= 1 && margin >= 2 && margin / buy >= 0.005 && roi <= 0.4 && fillQ >= 1 && fillH <= maxFill && age < 3 * 3600 && VH / VL >= 0.25 && VH / VL <= 4;
     if (r.ok) out.push(r);
   }
   applySeries();
@@ -347,7 +350,7 @@ function applySeries() {
 }
 function score(list) {
   const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
-    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH };
+    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, bal: (r) => -Math.abs(Math.log(r.bal)) };
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1;
   list.forEach((r) => r.score = 0);
   for (const [k] of FACTORS) {
@@ -437,7 +440,7 @@ function renderLookup() {
   }
 }
 const COLS = [["name", "Item"], ["score", "Score"], ["buy", "Buy"], ["sell", "List"], ["margin", "Margin"], ["roi", "Limit ROI"], ["nowRoi", "Now ROI"], ["p4h", "Profit / 4h"],
-  ["fillH", "Fill time"], ["low", "Now"], ["msig", "Margin ÷ sd"], ["z", "vs history"], ["gap", "vs main"], ["limit", "Limit"]];
+  ["fillH", "Fill time"], ["low", "Now"], ["msig", "Margin ÷ sd"], ["z", "vs history"], ["gap", "vs main"], ["bal", "Buy:sell vol"], ["limit", "Limit"]];
 function head(el, cols, st, re) {
   el.innerHTML = "";
   cols.forEach(([k, label]) => { const th = document.createElement("th"); th.textContent = label; th.scope = "col"; th.tabIndex = 0;
@@ -451,14 +454,14 @@ function renderTable() {
   const q = $("search").value.trim().toLowerCase(), picked = new Set(plan.map((p) => p.id));
   const list = rows.filter((r) => !q || r.name.toLowerCase().includes(q)).sort(cmp(sort)).slice(0, 150);
   const tb = $("tbody"); tb.innerHTML = "";
-  if (!list.length) { tb.innerHTML = '<tr><td colspan="14" style="color:var(--muted)">Nothing passes the filters. Try a longer fill time or more cash.</td></tr>'; return; }
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="15" style="color:var(--muted)">Nothing passes the filters. Try a longer fill time or more cash.</td></tr>'; return; }
   const frag = document.createDocumentFragment();
   for (const r of list) {
     const tr = document.createElement("tr"); if (picked.has(r.id)) tr.className = "picked";
     const td0 = document.createElement("td"); td0.appendChild(itemLink(r)); td0.appendChild(chipsEl(r)); tr.appendChild(td0);
     const sc = document.createElement("td"); sc.textContent = Math.round(r.score); const bar = document.createElement("span"); bar.className = "scorebar"; const fill = document.createElement("i"); fill.style.width = Math.round(r.score) + "%"; bar.appendChild(fill); sc.appendChild(bar); tr.appendChild(sc);
     [[full(r.buy)], [full(r.sell)], [full(r.margin), "pos"], [pct(r.roi, 1)], [pct(r.nowRoi, 1), r.nowRoi > 0 ? "" : "neg"], [gp(r.p4h), "pos"], [hrs(r.fillH)], [full(r.low), r.low < r.buy ? "pos" : ""],
-     [r.msig.toFixed(1)], [r.z == null ? "–" : sgn(r.z, 1) + (r.zBasis === "24h" ? "*" : ""), r.z != null && r.z < -1 ? "pos" : ""], [r.gap == null ? "–" : sgn(r.gap * 100, 0) + "%", r.gap != null && r.gap < 0 ? "pos" : ""], [r.limit ? full(r.limit) : "none"]]
+     [r.msig.toFixed(1)], [r.z == null ? "–" : sgn(r.z, 1) + (r.zBasis === "24h" ? "*" : ""), r.z != null && r.z < -1 ? "pos" : ""], [r.gap == null ? "–" : sgn(r.gap * 100, 0) + "%", r.gap != null && r.gap < 0 ? "pos" : ""], [r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1), r.bal < 0.5 || r.bal > 2 ? "neg" : ""], [r.limit ? full(r.limit) : "none"]]
       .forEach(([t, c]) => { const td = document.createElement("td"); td.textContent = t; if (c) td.className = c; tr.appendChild(td); });
     frag.appendChild(tr);
   }
