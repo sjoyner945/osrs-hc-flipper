@@ -335,7 +335,7 @@ function walk(pts, need, asc) {
   return s.length ? s[s.length - 1][0] : null;
 }
 
-function analyse() {
+function ctx() {
   const cash = Math.max(0, +$("cash").value || 0), slots = +$("buySlots").value || 4;
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100));
   const minQty = Math.max(1, +$("minQty").value || 1), minVol = Math.max(0, +$("minVol").value || 0);
@@ -343,33 +343,45 @@ function analyse() {
   const per = cash / slots, now = Date.now() / 1000;
   const fiveE = [...D.five.entries()], lastFive = Math.max(...D.five.keys()), fives = fiveE.map((x) => x[1]);
   const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...D.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  const out = []; all = {};
-  for (const id in D.latest) {
-    const it = D.map[id], L = D.latest[id]; if (!it || !L.high || !L.low) continue;
+  return { cash, slots, share, minQty, minVol, maxFill, f2p, per, now, fives, recent, hours };
+}
+// everything about one item, sized for a given cash budget
+function evalItem(id, budget, C) {
+    const { share, minQty, minVol, maxFill, f2p, now, fives, recent, hours } = C;
+    const it = D.map[id], L = D.latest[id]; if (!it || !L || !L.high || !L.low) return null;
     const lo = [], hi = []; let VL = 0, VH = 0;
     for (const b of fives) { const x = b[id]; if (!x) continue;
       if (x.avgLowPrice && x.lowPriceVolume) { lo.push([x.avgLowPrice, x.lowPriceVolume]); VL += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { hi.push([x.avgHighPrice, x.highPriceVolume]); VH += x.highPriceVolume; } }
-    if (!lo.length || !hi.length) continue;
+    if (!lo.length || !hi.length) return null;
     const mids = [], highs = []; let sh = 0, sv = 0, lh = 0, lv = 0;
     for (const b of hours) { const x = b[id]; if (!x) continue;
       const m = x.avgHighPrice && x.avgLowPrice ? (x.avgHighPrice + x.avgLowPrice) / 2 : (x.avgHighPrice || x.avgLowPrice); if (m) mids.push(m);
       if (x.avgHighPrice) { highs.push(x.avgHighPrice); sh += x.avgHighPrice * x.highPriceVolume; sv += x.highPriceVolume; }
       if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
     const ref = (L.high + L.low) / 2;
-    const Q = Math.floor(Math.min(it.l || Infinity, per / ref));
     // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
     let rl = 0, rlv = 0, rh = 0, rhv = 0;
     for (const b of recent) { const x = b[id]; if (!x) continue;
       if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
     const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
-    const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
-    const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
-    // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
-    const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
-    // listing: if buyers are paying more than our limit price right now, list most of the way up to them
-    const sell = L.high > isell ? Math.max(isell, Math.min(L.high - 1, Math.round(isell + 0.75 * (L.high - isell)))) : isell;
+    const prices = (Q) => {
+      const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
+      const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
+      // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
+      const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
+      // listing: if buyers are paying more than our limit price right now, list most of the way up to them
+      const sell = L.high > isell ? Math.max(isell, Math.min(L.high - 1, Math.round(isell + 0.75 * (L.high - isell)))) : isell;
+      return { wb, ws, ibuy, isell, buy, sell };
+    };
+    // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
+    const fillCap = share * Math.min(VL, VH) * maxFill / 4;
+    const sizeQ = (price) => Math.floor(Math.min(it.l || Infinity, budget / price, fillCap));
+    let Q = sizeQ(ref), P = prices(Q);
+    const Q2 = sizeQ(P.buy); if (Q2 !== Q) { Q = Q2; P = prices(Q); }
+    Q = Math.max(0, Math.min(Q, Math.floor(budget / P.buy)));
+    const { wb, ws, ibuy, isell, buy, sell } = P;
     const anchored = wb < nowLo || ws > nowHi;
     const margin = sell - buy, roi = (isell - ibuy) / ibuy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
@@ -388,11 +400,10 @@ function analyse() {
     if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
     if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
-    all[id] = r;
-    if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; continue; }
+    if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.ok = false; return r; }
     const why = r.why = [];
-    if (Q < 1) why.push("One costs more than your cash per slot");
-    else if (Q < minQty) why.push("Only " + Q + " fit your cash per slot (min " + minQty + ")");
+    if (budget < buy) why.push("One costs more than your cash per slot");
+    else if (Q < minQty) why.push("Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
     if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
     if (lo.length < 6 || hi.length < 6) why.push("Traded in too few 5-minute windows (" + Math.min(lo.length, hi.length) + " of 48)");
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
@@ -401,11 +412,32 @@ function analyse() {
     if (age >= 3 * 3600) why.push("One side hasn't traded in 3h");
     if (VH / VL < 0.25 || VH / VL > 4) why.push("Volume too one-sided");
     r.ok = !why.length;
-    if (r.ok) out.push(r);
-  }
+    return r;
+}
+function analyse() {
+  const C = ctx(), out = []; all = {};
+  for (const id in D.latest) { const r = evalItem(id, C.per, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
   applySeries();
   score(out);
   return out;
+}
+// fill the buy slots in score order; each pick gets an even share of the cash still unspent, so money a
+// limit-capped or volume-capped item can't use rolls on to the next slot, then any remainder tops up the picks
+function makePlan() {
+  const C = ctx(), picks = []; let left = C.cash;
+  const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
+  for (const c of rows.filter((r) => !r.spike).sort((a, b) => b.score - a.score)) {
+    if (picks.length >= C.slots || left < 1) break;
+    const r = evalItem(c.id, left / (C.slots - picks.length), C);
+    if (!r || !r.ok) continue;
+    picks.push(carry(c, r)); left -= r.Q * r.buy;
+  }
+  for (let i = 0; i < picks.length && left >= 1; i++) {
+    const p = picks[i], r = evalItem(p.id, p.Q * p.buy + left, C);
+    if (r && r.ok && r.Q > p.Q) { left -= r.Q * r.buy - p.Q * p.buy; picks[i] = carry(p, r); }
+  }
+  picks.forEach((p) => all[p.id] = p);
+  return { picks, left };
 }
 // enrich with 7-day history and the HC-vs-main trend where we have the series
 function applySeries() {
@@ -488,9 +520,9 @@ function rowEl(item, qty, buy, sell, meta) {
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
 function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
-  plan = rows.filter((r) => !r.spike).sort((a, b) => b.score - a.score).slice(0, slots);
+  const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = +$("cash").value || 0;
-  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash · tap a number to copy" : "";
+  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
   for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " profit per 4h · fills in ~" + hrs(r.fillH) + " · tap the name for the scoring"));
 }
