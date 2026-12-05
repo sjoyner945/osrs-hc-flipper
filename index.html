@@ -448,16 +448,21 @@ function analyse() {
   score(out);
   return out;
 }
-// fill the buy slots in score order; each pick gets an even share of the cash still unspent, so money a
-// limit-capped or volume-capped item can't use rolls on to the next slot, then any remainder tops up the picks
+// fill the buy slots; each pick gets an even share of the cash still unspent, so money a limit-capped or
+// volume-capped item can't use rolls on to the next slot, then any remainder tops up the picks
 function makePlan() {
   const C = ctx(), picks = []; let left = C.cash;
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
-  for (const c of rows.filter((r) => !r.spike).sort((a, b) => b.score - a.score)) {
-    if (picks.length >= C.slots || left < 1) break;
-    const r = evalItem(c.id, left / (C.slots - picks.length), C);
-    if (!r || !r.ok) continue;
-    picks.push(carry(c, r)); left -= r.Q * r.buy;
+  // each slot takes the item with the best score-weighted profit at the cash it would get: at a small stack that is
+  // mostly ROI × score, at a big stack it favours items whose limits and volume can actually absorb the money
+  const pool = rows.filter((r) => !r.spike), used = new Set();
+  while (picks.length < C.slots && left >= 1) {
+    const budget = left / (C.slots - picks.length); let best = null;
+    for (const c of pool) { if (used.has(c.id)) continue;
+      const r = evalItem(c.id, budget, C); if (!r || !r.ok) continue;
+      const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
+    if (!best) break;
+    used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
   }
   for (let i = 0; i < picks.length && left >= 1; i++) {
     const p = picks[i], r = evalItem(p.id, p.Q * p.buy + left, C);
