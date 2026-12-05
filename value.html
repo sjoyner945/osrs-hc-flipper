@@ -74,13 +74,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .list { display: grid; }
 .row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 2px 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
-.iname { font-weight: 600; font-size: 1.02rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.iname { grid-column: 1; grid-row: 1; justify-self: start; font-weight: 600; font-size: 1.02rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .iname:hover { color: var(--gold); text-decoration: underline; }
 .meta { grid-column: 1; font-size: .78rem; color: var(--muted); }
 .price { grid-row: 1 / span 2; display: grid; justify-items: end; gap: 0; border: 0; background: none; padding: 4px 2px; min-height: 44px; min-width: 76px; color: inherit; }
 .price .k { font-size: .72rem; font-weight: 600; color: var(--muted); }
 .price .v { font: 500 1.15rem/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price.buy .v { color: var(--good); } .price.sell .v { color: var(--gold); }
+.price.buy { grid-column: 2; } .price.sell { grid-column: 3; }
+.meta { grid-row: 2; }
 .price:hover .v { text-decoration: underline dotted; }
 .empty { padding: 16px; color: var(--muted); font-size: .85rem; }
 #lookup { font: 16px var(--body); padding: 8px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 100%; max-width: 480px; }
