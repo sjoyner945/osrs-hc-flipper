@@ -393,8 +393,8 @@ function evalItem(id, budget, C, forceQ) {
       if (x.avgLowPrice && x.lowPriceVolume) { lo.push([x.avgLowPrice, x.lowPriceVolume]); VL += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { hi.push([x.avgHighPrice, x.highPriceVolume]); VH += x.highPriceVolume; } }
     if (!lo.length || !hi.length) return null;
-    const mids = [], highs = []; let sh = 0, sv = 0, lh = 0, lv = 0;
-    for (const b of hours) { const x = b[id]; if (!x) continue;
+    const mids = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
+    for (const b of hours) { const x = b[id]; hHi.push(x && x.avgHighPrice || null); hLo.push(x && x.avgLowPrice || null); if (!x) continue;
       const m = x.avgHighPrice && x.avgLowPrice ? (x.avgHighPrice + x.avgLowPrice) / 2 : (x.avgHighPrice || x.avgLowPrice); if (m) mids.push(m);
       if (x.avgHighPrice) { highs.push(x.avgHighPrice); sh += x.avgHighPrice * x.highPriceVolume; sv += x.highPriceVolume; }
       if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
@@ -409,6 +409,11 @@ function evalItem(id, budget, C, forceQ) {
     const sigma = s24 || ref * 0.005;
     // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
     const upHi = rhv ? Math.min(L.high, rh / rhv) : 0;
+    // "now" = the past hour's average trade on each side, so one stray print doesn't set current ROI
+    const curHi = rhv ? rh / rhv : L.high, curLo = rlv ? rl / rlv : L.low;
+    // has the past hour moved well away from the rest of the 4h window?
+    const medLo4 = median(lo.map((x) => x[0])), medHi4 = median(hi.map((x) => x[0])), jumpTol = Math.max(3 * sigma, 0.1 * ref);
+    const jump = (rlv && Math.abs(curLo - medLo4) > jumpTol) || (rhv && Math.abs(curHi - medHi4) > jumpTol);
     const prices = (Q) => {
       const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
       const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
@@ -439,9 +444,10 @@ function evalItem(id, budget, C, forceQ) {
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
     const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
       trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
-      bal: VH / VL, nowMargin: net(L.high) - L.low, nowRoi: (net(L.high) - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+      bal: VH / VL, nowMargin: net(curHi) - curLo, nowRoi: (net(curHi) - curLo) / curLo, curHi, curLo, jump, hHi, hLo, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
+    if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
     else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
     if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
     if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
@@ -458,6 +464,7 @@ function evalItem(id, budget, C, forceQ) {
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
     if (age >= 3 * 3600) why.push("One side hasn't traded in 3h");
     if (VH / VL < 0.25 || VH / VL > 4) why.push("Volume too one-sided");
+    if (jump) why.push("Price moved sharply in the last hour, wait for it to settle");
     r.ok = !why.length;
     return r;
 }
@@ -475,7 +482,7 @@ function makePlan() {
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
   // each slot takes the item with the best score-weighted profit at the cash it would get: at a small stack that is
   // mostly ROI × score, at a big stack it favours items whose limits and volume can actually absorb the money
-  const pool = rows.filter((r) => !r.spike), used = new Set();
+  const pool = rows.filter((r) => !r.spike && !r.jump), used = new Set();
   while (picks.length < C.slots && left >= 1) {
     const budget = left / (C.slots - picks.length); let best = null;
     for (const c of pool) { if (used.has(c.id)) continue;
@@ -594,15 +601,17 @@ function rankOf(k, v) {
   return xs.filter((x) => x < v).length / (xs.length - 1);
 }
 function chart(r) {
-  const pts = r.hist; if (!pts || pts.length < 3) return null;
-  const ys = pts.concat([r.buy, r.sell]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
-  const Y = (v) => (6 + (1 - (v - lo) / span) * 78).toFixed(1), ns = "http://www.w3.org/2000/svg";
+  const H = r.hHi || [], Lo = r.hLo || [], n = Math.max(H.length, Lo.length); if (n < 3) return null;
+  const ys = H.concat(Lo).filter((v) => v).concat([r.buy, r.sell]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const Y = (v) => (6 + (1 - (v - lo) / span) * 78).toFixed(1), X = (i) => (i / (n - 1) * 100).toFixed(2), ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 100 90"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "dchart");
-  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Hourly price over 24 hours, with buy (green) and list (gold) levels");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Hourly average instant-buy and instant-sell prices over 24 hours, with your buy and list levels");
   const el = (tag, at) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); e.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(e); };
   el("line", { x1: 0, x2: 100, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "3 3" });
   el("line", { x1: 0, x2: 100, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "3 3" });
-  el("polyline", { points: pts.map((v, i) => (i / (pts.length - 1) * 100).toFixed(2) + "," + Y(v)).join(" "), fill: "none", stroke: "var(--ink)", "stroke-width": 1.5 });
+  const line = (arr, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1.75 }); seg = []; };
+    arr.forEach((v, i) => { if (v) seg.push(X(i) + "," + Y(v)); else flush(); }); flush(); };
+  line(H, "var(--gold)"); line(Lo, "var(--good)");
   return svg;
 }
 function openDetail(id) {
@@ -612,8 +621,8 @@ function openDetail(id) {
   if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No recent trades."); $("dlg").showModal(); return; }
   const pr = document.createElement("div"); pr.className = "dprices";
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
-  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · last traded " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none"));
-  const c = chart(r); if (c) { body.appendChild(c); p("Hourly price, last 24h. Dashed lines: buy (green) and list (gold).").style.marginTop = "-8px"; }
+  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none"));
+  const c = chart(r); if (c) { body.appendChild(c); p("Last 24h, hourly: solid lines are where people actually instant-bought (gold, fills your listing) and instant-sold (green, fills your buy). Dashed lines are your list and buy prices.").style.marginTop = "-8px"; }
   const t = document.createElement("table"); t.className = "fx";
   t.innerHTML = "<thead><tr><th>Factor</th><th>Value</th><th>Rank</th><th>Weight</th><th>Points</th></tr></thead><tbody></tbody><tfoot></tfoot>";
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1; let sum = 0;
