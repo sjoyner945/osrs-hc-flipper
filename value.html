@@ -172,7 +172,7 @@ input[type=search] { font: 16px var(--body); padding: 6px 10px; min-height: 40px
 <section class="panel" style="padding:14px 16px" aria-labelledby="howH">
   <h2 id="howH" style="font-size:1.15rem">How the prices and scores work</h2>
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down.</p>
+  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then pulled back to the market now: the buy is never below the lower of the latest instant-sell and the past hour's average, and the sell never above the higher of the latest instant-buy and the past hour's average. That stops a price that fell during the 4 hours from showing a margin that no longer exists (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (fill quantity × limit margin) · ROI · margin ÷ hourly std dev · current price below your buy price · 24h margin holding up vs the 4h one · cheap vs 7-day history · cheap vs main game · fill speed. Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
 </section>
@@ -278,7 +278,8 @@ function analyse() {
   const share = Math.min(1, Math.max(0.01, (+$("share").value || 30) / 100));
   const maxFill = +$("maxFill").value || 6, maxVol = (+$("maxVol").value || 8) / 100, f2p = $("members").value === "f2p";
   const per = cash / slots, now = Date.now() / 1000;
-  const fives = [...D.five.values()], hours = [...D.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const fiveE = [...D.five.entries()], lastFive = Math.max(...D.five.keys()), fives = fiveE.map((x) => x[1]);
+  const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...D.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const out = []; all = {};
   for (const id in D.latest) {
     const it = D.map[id], L = D.latest[id]; if (!it || !L.high || !L.low) continue;
@@ -294,8 +295,15 @@ function analyse() {
       if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
     const ref = (L.high + L.low) / 2;
     const Q = Math.floor(Math.min(it.l || Infinity, per / ref));
-    const buy = Math.round(walk(lo, Math.max(Q / share, DEPTH * VL), true));
-    const sell = Math.round(walk(hi, Math.max(Q / share, DEPTH * VH), false));
+    // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
+    let rl = 0, rlv = 0, rh = 0, rhv = 0;
+    for (const b of recent) { const x = b[id]; if (!x) continue;
+      if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
+      if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
+    const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
+    const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
+    const buy = Math.round(Math.max(wb, nowLo)), sell = Math.round(Math.min(ws, nowHi));
+    const anchored = wb < nowLo || ws > nowHi;
     const margin = sell - buy, roi = margin / buy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
     const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
@@ -310,6 +318,7 @@ function analyse() {
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (sell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
     else if (L.high - sell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
+    if (anchored && (buy - wb > sigma || ws - sell > sigma)) r.chips.push(["warn", "moved in 4h"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
     all[id] = r;
     if (f2p && it.m) continue;
