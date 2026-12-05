@@ -724,7 +724,7 @@ function renderDecant() {
 }
 function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
-  $("setSum").textContent = "Settings · " +  + $("buySlots").value + " buy slots · " + $("share").value + "% share";
+  $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); setRows = itemSets(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); }
 
 function buildWeights() {
