@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#131614" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
-<title>HC Value Screener</title>
+<title>GE Value Screener</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -60,8 +60,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 <header>
   <div>
-    <h1>HC Value Screener <span class="hc">·</span> <span style="font-weight:600;font-size:1.4rem;color:var(--muted)">semi-AFK</span></h1>
-    <p class="sub">What to buy and what to list at, from the last 4 hours of Hardcore-world trades.</p>
+    <h1>GE Value Screener <span class="hc">·</span> <span id="wTitle" style="font-weight:600;font-size:1.4rem;color:var(--muted)">Hardcore</span></h1>
+    <p class="sub">What to buy and what to list at, from the last 4 hours of Grand Exchange trades. <span id="taxNote" hidden>Main game margins are after the 2% GE tax (none under 50 gp, capped at 5m).</span></p>
   </div>
   <div class="status">
     <span class="pill" id="srcPill"><span class="dot"></span><span id="srcText">Loading…</span></span>
@@ -146,11 +146,18 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 
 <style>
 .cashbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-right: 8px; }
+.seg button { border: 0; border-radius: 0; min-height: 48px; padding: 0 14px; background: var(--panel); color: var(--muted); font-weight: 600; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .cashbar label { font: 600 1.15rem var(--display); }
 #cash { font: 500 1.25rem var(--mono); padding: 6px 12px; min-height: 48px; width: 11ch; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-align: right; }
 .cashbar .hint { font-size: .8rem; color: var(--muted); }
 </style>
 <div class="cashbar">
+  <div class="seg" role="group" aria-label="Game mode">
+    <button type="button" id="wHc" aria-pressed="true">Hardcore</button><button type="button" id="wMain" aria-pressed="false">Main game</button>
+  </div>
   <label for="cash">Your cash</label>
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
   <span class="hint" id="cashHint">gp · type 250k or 1.5m</span>
@@ -213,7 +220,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <details class="panel more">
   <summary>Item sets</summary>
   <div class="inner">
-    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. HC set markets are thin, so this uses prices up to 24h old where needed (see <i>Oldest price</i>). Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
+    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. Set markets can be thin, so this uses prices up to 24h old where needed (see <i>Oldest price</i>). Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
     <input id="ssearch" class="filter" type="search" placeholder="Filter sets…" aria-label="Filter sets"></div>
     <div class="tbl"><table>
       <thead><tr id="shead"></tr></thead>
@@ -244,7 +251,14 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 
 <script>
 {
-const HC = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
+const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
+let WORLD = "hc"; try { if (localStorage.getItem("hcvalue.world") === "main") WORLD = "main"; } catch (e) {}
+const isMain = () => WORLD === "main";
+const API = () => isMain() ? MAIN : HCB;
+const itemUrl = (id) => "https://prices.runescape.wiki/" + (isMain() ? "osrs" : "osrs-hc") + "/item/" + encodeURIComponent(id);
+// main game: 2% GE tax on the seller, nothing under 50 gp, capped at 5m per item; Hardcore worlds have none
+const tax = (p) => isMain() && p >= 50 ? Math.min(Math.floor(p * 0.02), 5e6) : 0;
+const net = (p) => p - tax(p);
 const $ = (id) => document.getElementById(id);
 const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "members"];
 const FACTORS = [
@@ -256,7 +270,7 @@ const FACTORS = [
   ["bal", "Balanced volume", 10, "Instant-buys vs instant-sells over 4h, closer to even is better"],
   ["entry", "Now below buy price", 5, "Current instant-sell vs your limit buy"],
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
-  ["main", "Cheap vs main game", 5, "HC price below main-world price"],
+  ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
   ["speed", "Fill speed", 5, "Hours to fill the target"],
   ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"]
 ];
@@ -317,18 +331,18 @@ async function loadSets() {
 }
 async function loadMapping() {
   try { const c = JSON.parse(localStorage.getItem("hcvalue.map") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
-  const m = await get(HC + "mapping", 20000); D.map = {};
+  const m = await get(HCB + "mapping", 20000); D.map = {};
   m.forEach((x) => D.map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0 });
   try { localStorage.setItem("hcvalue.map", JSON.stringify({ at: Date.now(), m: D.map })); } catch (e) {}
 }
 // keep a rolling 4h of 5-minute blocks and 24h of hourly blocks, fetching only what's missing
 async function loadWindows(first) {
-  const [lat, f0, h0] = await Promise.all([get(HC + "latest"), get(HC + "5m"), get(HC + "1h")]);
+  const [lat, f0, h0] = await Promise.all([get(API() + "latest"), get(API() + "5m"), get(API() + "1h")]);
   D.latest = lat.data; D.five.set(f0.timestamp, f0.data); D.hour.set(h0.timestamp, h0.data);
   const jobs = [];
-  for (let k = 1; k < 48; k++) { const ts = f0.timestamp - k * 300; if (!D.five.has(ts)) jobs.push(async () => D.five.set(ts, (await get(HC + "5m?timestamp=" + ts)).data)); }
-  for (let k = 1; k < 24; k++) { const ts = h0.timestamp - k * 3600; if (!D.hour.has(ts)) jobs.push(async () => D.hour.set(ts, (await get(HC + "1h?timestamp=" + ts)).data)); }
-  if (Date.now() - D.main24At > 3600e3) jobs.push(async () => { D.main24 = (await get(MAIN + "24h")).data; D.main24At = Date.now(); });
+  for (let k = 1; k < 48; k++) { const ts = f0.timestamp - k * 300; if (!D.five.has(ts)) jobs.push(async () => D.five.set(ts, (await get(API() + "5m?timestamp=" + ts)).data)); }
+  for (let k = 1; k < 24; k++) { const ts = h0.timestamp - k * 3600; if (!D.hour.has(ts)) jobs.push(async () => D.hour.set(ts, (await get(API() + "1h?timestamp=" + ts)).data)); }
+  if (!isMain() && Date.now() - D.main24At > 3600e3) jobs.push(async () => { D.main24 = (await get(MAIN + "24h")).data; D.main24At = Date.now(); });
   await pool(jobs, 8, (d, n) => { if (first) status("Loading trades " + d + "/" + n); });
   for (const ts of D.five.keys()) if (ts <= f0.timestamp - 48 * 300) D.five.delete(ts);
   for (const ts of D.hour.keys()) if (ts <= h0.timestamp - 24 * 3600) D.hour.delete(ts);
@@ -341,7 +355,7 @@ async function loadSeries(ids) {
   if (!need.length) return false;
   if (!fresh) D.series = {};
   await pool(need.map((id) => async () => {
-    const [h, m] = await Promise.all([get(HC + "timeseries?lookback=30d&id=" + id), get(MAIN + "timeseries?lookback=30d&id=" + id).catch(() => null)]);
+    const [h, m] = await Promise.all([get(API() + "timeseries?lookback=30d&id=" + id), isMain() ? null : get(MAIN + "timeseries?lookback=30d&id=" + id).catch(() => null)]);
     const mid = (p) => p.avgHighPrice && p.avgLowPrice ? (p.avgHighPrice + p.avgLowPrice) / 2 : (p.avgHighPrice || p.avgLowPrice || null);
     D.series[id] = { hc: h.data.map((p) => [p.timestamp, mid(p)]).filter((p) => p[1]), main: m ? m.data.map((p) => [p.timestamp, mid(p)]).filter((p) => p[1]) : [] };
   }), 6);
@@ -416,7 +430,7 @@ function evalItem(id, budget, C, forceQ) {
     }
     const { wb, ws, ibuy, isell, buy, sell } = P;
     const anchored = wb < nowLo || ws > nowHi;
-    const margin = sell - buy, roi = (isell - ibuy) / ibuy;
+    const margin = net(sell) - buy, roi = (net(isell) - ibuy) / ibuy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
     const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
     const margin24 = sv && lv ? sh / sv - lh / lv : null;
@@ -425,8 +439,8 @@ function evalItem(id, budget, C, forceQ) {
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
     const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
       trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
-      bal: VH / VL, nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
-      z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
+      bal: VH / VL, nowMargin: net(L.high) - L.low, nowRoi: (net(L.high) - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+      z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
     else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
     if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
@@ -514,7 +528,7 @@ function decant() {
     let best = null;
     for (const a of g) for (const b of g) { if (a === b) continue;
       if (a.age > 3 * 3600 || b.age > 3 * 3600) continue;
-      const pdBuy = a.buy / a.doses, pdSell = b.sell / b.doses, each = pdSell - pdBuy; if (each <= 0) continue;
+      const pdBuy = a.buy / a.doses, pdSell = net(b.sell) / b.doses, each = pdSell - pdBuy; if (each <= 0) continue;
       const doses = Math.floor(Math.min((a.limit || Infinity) * a.doses, share * a.VL * a.doses, share * b.VH * b.doses, per / pdBuy));
       if (doses < b.doses) continue;
       const p4h = doses * each;
@@ -536,7 +550,7 @@ function chipsEl(r) {
   list.forEach(([k, t]) => { const s = document.createElement("span"); s.className = "chip " + k; s.textContent = t; c.appendChild(s); });
   return c;
 }
-function itemLink(r, cls) { const a = document.createElement("a"); a.href = "https://prices.runescape.wiki/osrs-hc/item/" + encodeURIComponent(r.id); a.target = "_blank"; a.rel = "noopener"; a.textContent = r.name; if (cls) a.className = cls; return a; }
+function itemLink(r, cls) { const a = document.createElement("a"); a.href = itemUrl(r.id); a.target = "_blank"; a.rel = "noopener"; a.textContent = r.name; if (cls) a.className = cls; return a; }
 
 function priceBtn(cls, label, price) {
   const b = document.createElement("button"); b.type = "button"; b.className = "price " + cls;
@@ -593,9 +607,9 @@ function chart(r) {
 }
 function openDetail(id) {
   const it = D.map[id], r = all[id], L = D.latest[id], body = $("dBody"); body.innerHTML = "";
-  $("dTitle").textContent = it ? it.n : "Item"; $("dLink").href = "https://prices.runescape.wiki/osrs-hc/item/" + encodeURIComponent(id);
+  $("dTitle").textContent = it ? it.n : "Item"; $("dLink").href = itemUrl(id);
   const p = (t, cls) => { const e = document.createElement("p"); e.className = cls || "note"; e.textContent = t; body.appendChild(e); return e; };
-  if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No trades on the Hardcore worlds yet."); $("dlg").showModal(); return; }
+  if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No recent trades."); $("dlg").showModal(); return; }
   const pr = document.createElement("div"); pr.className = "dprices";
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
   p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · last traded " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none"));
@@ -641,7 +655,7 @@ function renderLookup() {
       box.appendChild(rowEl(item, qty, q.buy, q.sell, "Selling " + full(qty) + ": about " + hrs(h) + " to sell at your " + Math.round(C.share * 100) + "% share" + (h > 24 ? " (over a day, consider listing lower or in batches)" : "") + seen));
     } else if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
     else if (L && (L.low || L.high)) box.appendChild(rowEl(item, qty || null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
-    else box.appendChild(rowEl(item, null, null, null, "No trades on the Hardcore worlds yet"));
+    else box.appendChild(rowEl(item, null, null, null, "No recent trades"));
   }
 }
 const COLS = [["name", "Item"], ["score", "Score"], ["buy", "Buy"], ["sell", "List"], ["margin", "Margin"], ["roi", "Limit ROI"], ["nowRoi", "Now ROI"], ["p4h", "Profit / 4h"],
@@ -695,14 +709,14 @@ function itemSets() {
     // pack: buy every piece, sell the set
     { const pcs = pids.map((x) => sidePx(x, "buy")), st = sidePx(sid, "sell");
       if (st && pcs.every((x) => x) && pids.length <= slots) {
-        const cost = pcs.reduce((s, x) => s + x.p, 0), each = st.p - cost;
+        const cost = pcs.reduce((s, x) => s + x.p, 0), each = net(st.p) - cost;
         const n = Math.floor(Math.min(...pcs.map((x) => Math.min(x.limit || Infinity, share * x.vol)), share * st.vol, per * pids.length / cost));
         if (each > 0 && n >= 1) out.push({ name, dir: "Pieces → set", cost, gets: st.p, each, n, slotsUsed: pids.length, age: Math.max(st.age, ...pcs.map((x) => x.age)),
           how: "Buy " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") + "; list set @ " + full(st.p) }); } }
     // unpack: buy the set, sell every piece
     { const st = sidePx(sid, "buy"), pcs = pids.map((x) => sidePx(x, "sell"));
       if (st && pcs.every((x) => x)) {
-        const gets = pcs.reduce((s, x) => s + x.p, 0), each = gets - st.p;
+        const gets = pcs.reduce((s, x) => s + net(x.p), 0), each = gets - st.p;
         const n = Math.floor(Math.min(st.limit || Infinity, share * st.vol, ...pcs.map((x) => share * x.vol), per / st.p));
         if (each > 0 && n >= 1) out.push({ name, dir: "Set → pieces", cost: st.p, gets, each, n, slotsUsed: 1, age: Math.max(st.age, ...pcs.map((x) => x.age)),
           how: "Buy set @ " + full(st.p) + "; list " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") }); } }
@@ -767,6 +781,22 @@ function buildWeights() {
   });
 }
 
+let pendingSwitch = false;
+function setWorld(w) {
+  if (w === WORLD) return;
+  WORLD = w; try { localStorage.setItem("hcvalue.world", w); } catch (e) {}
+  showWorld();
+  D.latest = {}; D.five = new Map(); D.hour = new Map(); D.series = {}; D.seriesAt = 0; D.asOf = 0;
+  rows = []; all = {}; plan = []; decRows = []; setRows = [];
+  $("picks").innerHTML = '<div class="empty">Loading 4 hours of trades…</div>'; $("lookRes").hidden = true;
+  if (busy) pendingSwitch = true; else load(true);
+}
+function showWorld() {
+  $("wHc").setAttribute("aria-pressed", String(!isMain())); $("wMain").setAttribute("aria-pressed", String(isMain()));
+  $("wTitle").textContent = isMain() ? "Main game" : "Hardcore";
+  $("taxNote").hidden = !isMain();
+  document.title = (isMain() ? "Main" : "HC") + " Value Screener";
+}
 async function load(first) {
   if (busy) return; busy = true; $("refreshBtn").disabled = true;
   try {
@@ -778,15 +808,19 @@ async function load(first) {
     const ids = rows.slice().sort((a, b) => b.score - a.score).slice(0, 40).map((r) => r.id);
     if (await loadSeries(ids)) renderAll();
     $("banner").hidden = true;
-    status("Live · " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · 4h of trades", "live");
+    status((isMain() ? "Main game" : "Hardcore") + " · live " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · 4h of trades", "live");
   } catch (e) {
     $("banner").hidden = false; $("banner").textContent = "Couldn't reach the Wiki prices API (" + (e && e.message || "error") + "). Check your connection and press Refresh.";
     status(D.five.size ? "Stale" : "Offline", "stale");
   }
   busy = false; $("refreshBtn").disabled = false;
+  if (pendingSwitch) { pendingSwitch = false; load(true); }
 }
 
 buildWeights();
+showWorld();
+$("wHc").addEventListener("click", () => setWorld("hc"));
+$("wMain").addEventListener("click", () => setWorld("main"));
 $("wReset").addEventListener("click", () => { FACTORS.forEach(([k, , d]) => W[k] = d); save(); buildWeights(); if (rows.length) { score(rows); renderPicks(); renderTable(); } });
 INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
