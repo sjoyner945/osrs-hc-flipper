@@ -233,7 +233,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <summary>How the prices work</summary>
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then pulled back to the market now: the buy is never below the lower of the latest instant-sell and the past hour's average, and the sell never above the higher of the latest instant-buy and the past hour's average. That stops a price that fell during the 4 hours from showing a margin that no longer exists (marked <i>moved in 4h</i>).</p>
+  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then kept within reach: the buy is never below the lowest instant-sell price seen in the last 2 hours, and the sell never above the highest instant-buy seen in the last 2 hours. So an offer can rest beyond the current market if the price has been swinging there recently, but not at a level it has left behind (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item must have at least the minimum units traded on each side over 4 hours, trades in at least 6 of the 48 five-minute windows on each side (so one burst can't set the price), and room for the minimum quantity in your cash per slot. Both minimums are in Settings.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Over the 4 hours, instant-buys (people buying, which fills your listings) are compared with instant-sells (people dumping, which fills your buys). Items more than 4:1 one way are dropped; a lopsided market usually means the price is about to move, or you'll fill one side and sit on the other. Within that, closer to even scores better (<i>Balanced volume</i> weight), and items past 2:1 get a tag.</p>
@@ -398,11 +398,12 @@ function ctx() {
   const per = cash / slots, now = Date.now() / 1000;
   const fiveE = [...D.five.entries()], lastFive = Math.max(...D.five.keys()), fives = fiveE.map((x) => x[1]);
   const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...D.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  return { cash, slots, share, minQty, minVol, maxFill, f2p, per, now, fives, recent, hours };
+  const recent2 = fiveE.filter((x) => x[0] > lastFive - 7200).map((x) => x[1]);
+  return { cash, slots, share, minQty, minVol, maxFill, f2p, per, now, fives, recent, recent2, hours };
 }
 // everything about one item, sized for a given cash budget
 function evalItem(id, budget, C, forceQ) {
-    const { share, minQty, minVol, maxFill, f2p, now, fives, recent, hours } = C;
+    const { share, minQty, minVol, maxFill, f2p, now, fives, recent, recent2, hours } = C;
     const it = D.map[id], L = D.latest[id]; if (!it || !L || !L.high || !L.low) return null;
     const lo = [], hi = []; let VL = 0, VH = 0;
     for (const b of fives) { const x = b[id]; if (!x) continue;
@@ -420,7 +421,13 @@ function evalItem(id, budget, C, forceQ) {
     for (const b of recent) { const x = b[id]; if (!x) continue;
       if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
-    const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
+    // a resting offer can sit beyond today's market, but only as far as prices actually reached in the last 2 hours:
+    // a range the price keeps revisiting counts, one it has left behind doesn't
+    let lo2 = Math.min(L.low, rlv ? rl / rlv : L.low), hi2 = Math.max(L.high, rhv ? rh / rhv : L.high);
+    for (const b of recent2) { const x = b[id]; if (!x) continue;
+      if (x.avgLowPrice && x.lowPriceVolume) lo2 = Math.min(lo2, x.avgLowPrice);
+      if (x.avgHighPrice && x.highPriceVolume) hi2 = Math.max(hi2, x.avgHighPrice); }
+    const nowLo = lo2, nowHi = hi2;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
     const sigma = s24 || ref * 0.005;
     // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
