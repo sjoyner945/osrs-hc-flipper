@@ -230,7 +230,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item must have at least the minimum units traded on each side over 4 hours, trades in at least 6 of the 48 five-minute windows on each side (so one burst can't set the price), and room for the minimum quantity in your cash per slot. Both minimums are in Settings.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Over the 4 hours, instant-buys (people buying, which fills your listings) are compared with instant-sells (people dumping, which fills your buys). Items more than 4:1 one way are dropped; a lopsided market usually means the price is about to move, or you'll fill one side and sit on the other. Within that, closer to even scores better (<i>Balanced volume</i> weight), and items past 2:1 get a tag.</p>
-  <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (fill quantity × limit margin) · limit ROI · current ROI · margin ÷ hourly std dev · current price below your buy price · 24h margin holding up vs the 4h one · cheap vs 7-day history · cheap vs main game · fill speed. Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
+  <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (quantity × margin, where quantity is the smallest of the buy limit, your cash ÷ buy price and your share of the thinner side's 4h volume) · limit ROI · current ROI · margin ÷ hourly std dev · 24h margin holding up vs the 4h one · balanced volume · current price below your buy price · cheap vs 7-day history · cheap vs main game · fill speed · 24h trend (last 4 hours' average vs the first 4 of the day). Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
   </div>
 </details>
@@ -248,16 +248,17 @@ const HC = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://pric
 const $ = (id) => document.getElementById(id);
 const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "members"];
 const FACTORS = [
-  ["profit", "Profit per 4h cycle", 25, "Fill quantity × limit margin"],
+  ["profit", "Profit per 4h cycle", 15, "Fill quantity × margin"],
   ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
   ["nowroi", "Current ROI", 10, "Latest instant-buy vs instant-sell spread"],
   ["msig", "Margin ÷ std dev", 15, "Margin that survives normal price noise"],
-  ["entry", "Now below buy price", 10, "Current instant-sell vs your limit buy"],
-  ["cons", "24h margin holds", 5, "24h margin ÷ 4h margin"],
-  ["cheap", "Cheap vs history", 10, "Below its 7-day average"],
+  ["cons", "24h margin holds", 10, "24h margin ÷ 4h margin"],
+  ["bal", "Balanced volume", 10, "Instant-buys vs instant-sells over 4h, closer to even is better"],
+  ["entry", "Now below buy price", 5, "Current instant-sell vs your limit buy"],
+  ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
   ["main", "Cheap vs main game", 5, "HC price below main-world price"],
   ["speed", "Fill speed", 5, "Hours to fill the target"],
-  ["bal", "Balanced volume", 10, "Instant-buys vs instant-sells over 4h, closer to even is better"]
+  ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"]
 ];
 const DEPTH = 0.25;
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
@@ -273,11 +274,12 @@ function amount(v) {
 // ---- saved settings ----
 try {
   const s = JSON.parse(localStorage.getItem("hcvalue.settings") || "{}");
-  if (!s.v) { delete s.maxFill; if (s.w) { delete s.w.profit; delete s.w.cons; } }
+  if (!s.v) delete s.maxFill;
+  if ((s.v || 0) < 3) delete s.w;   // new default weights
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
   if (s.w) Object.keys(W).forEach((k) => { if (s.w[k] != null) W[k] = +s.w[k]; });
 } catch (e) {}
-function save() { try { const o = { v: 2, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+function save() { try { const o = { v: 3, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 const gp = (n) => { if (n == null || !isFinite(n)) return "–"; const a = Math.abs(n), s = n < 0 ? "-" : "";
@@ -422,6 +424,7 @@ function evalItem(id, budget, C, forceQ) {
     const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
     const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
+      trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
       bal: VH / VL, nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
@@ -429,6 +432,7 @@ function evalItem(id, budget, C, forceQ) {
     if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
     if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
+    if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
     if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.ok = false; return r; }
     const why = r.why = [];
     if (budget < buy) why.push("One costs more than your cash per slot");
@@ -486,7 +490,7 @@ function applySeries() {
 }
 function score(list) {
   const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
-    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, bal: (r) => -Math.abs(Math.log(r.bal)) };
+    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, bal: (r) => -Math.abs(Math.log(r.bal)), trend: (r) => r.trend };
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1;
   list.forEach((r) => r.score = 0);
   for (const [k] of FACTORS) {
@@ -566,7 +570,8 @@ const FVAL = {
   msig: (r) => [r.msig, r.msig.toFixed(1) + "×"], entry: (r) => [r.entry, "now " + full(r.low) + " vs " + full(r.ibuy)],
   cons: (r) => [r.cons, r.margin24 == null ? "–" : full(r.margin24) + " vs " + full(r.margin)], cheap: (r) => [r.z == null ? null : -r.z, r.z == null ? "–" : sgn(r.z, 1) + " sd (" + r.zBasis + ")"],
   main: (r) => [r.gap == null ? null : -r.gap, r.gap == null ? "–" : sgn(r.gap * 100, 0) + "% (" + full(r.mainRef) + ")"], speed: (r) => [-r.fillH, hrs(r.fillH)],
-  bal: (r) => [-Math.abs(Math.log(r.bal)), r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)]
+  bal: (r) => [-Math.abs(Math.log(r.bal)), r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)],
+  trend: (r) => [r.trend, r.trend == null ? "–" : sgn(r.trend * 100, 1) + "% over 24h"]
 };
 function rankOf(k, v) {
   if (v == null || !isFinite(v)) return null;
