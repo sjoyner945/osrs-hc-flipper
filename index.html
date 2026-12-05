@@ -236,7 +236,6 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
   <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the past hour's average instant-sell price), so it fills. A listing may rest above the market, but no higher than the highest instant-buy seen in the past hour, so it can catch a range the price keeps revisiting but not one it has left behind (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the past hour's average instant-sell is already below your limit buy price, the buy offer goes 75% of the way from your limit buy down to it (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
-  <p class="note" style="margin-top:6px"><b>Fill odds.</b> Each pick shows what share of the past hour's instant-sells happened at or below your buy price, and what share of instant-buys at or above your list price. Low numbers mean the offer is waiting for the market to come to it.</p>
   <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours.</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last hour, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Lopsided buy:sell volume isn't penalised (consumables are mostly bought, for example), but quantity and fill time are always sized on the quieter side. Items past 2:1 get a tag so you can see it.</p>
@@ -467,12 +466,6 @@ function evalItem(id, budget, C, forceQ) {
       const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
       return { wb, ws, ibuy, isell, buy, sell };
     };
-    // fill odds now: share of the past hour's instant-sells at or below the buy, and instant-buys at or above the list
-    const odds = (buy, sell) => { let a = 0, av = 0, b = 0, bv = 0;
-      for (const blk of recent) { const x = blk[id]; if (!x) continue;
-        if (x.avgLowPrice && x.lowPriceVolume) { av += x.lowPriceVolume; if (x.avgLowPrice <= buy) a += x.lowPriceVolume; }
-        if (x.avgHighPrice && x.highPriceVolume) { bv += x.highPriceVolume; if (x.avgHighPrice >= sell) b += x.highPriceVolume; } }
-      return { oddsBuy: av ? a / av : null, oddsList: bv ? b / bv : null }; };
     // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
     const fillCap = share * Math.min(VL, VH) * maxFill / 4;
     const sizeQ = (price) => Math.floor(Math.min(it.l || Infinity, budget / price, fillCap));
@@ -494,7 +487,7 @@ function evalItem(id, budget, C, forceQ) {
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
     const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
       trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
-      bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, ...odds(buy, sell), p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+      bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
     if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
     if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
@@ -629,14 +622,13 @@ function rowEl(item, qty, buy, sell, meta) {
   return d;
 }
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
-const oddsTxt = (r) => (r.oddsBuy == null ? "–" : pct(r.oddsBuy, 0)) + " of sales at/below buy, " + (r.oddsList == null ? "–" : pct(r.oddsList, 0)) + " of buys at/above list";
 function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
   const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + " · past hour: " + oddsTxt(r)));
+  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + " · tap the name for the scoring"));
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {
@@ -674,7 +666,6 @@ function openDetail(id) {
   if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No recent trades."); $("dlg").showModal(); return; }
   const pr = document.createElement("div"); pr.className = "dprices";
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
-  p("Past hour: " + oddsTxt(r) + ".");
   p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none")
     + (isMain() ? (r.taxEach ? " · GE tax " + full(r.taxEach) + " each" : " · no GE tax on this item") : "") + (r.conv ? " · bond conversion fee " + full(r.conv) : ""));
   const c = chart(r); if (c) { body.appendChild(c); p("Last 24h, hourly: solid lines are where people actually instant-bought (gold, fills your listing) and instant-sold (green, fills your buy). Dashed lines are your list and buy prices.").style.marginTop = "-8px"; }
