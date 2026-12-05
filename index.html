@@ -399,7 +399,7 @@ function evalItem(id, budget, C, forceQ) {
       // buy offer: when the market is already below our limit price, meet it halfway rather than overpay
       const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
       // listing: if buyers are paying more than our limit price right now, list most of the way up to them
-      const sell = upHi > isell ? Math.max(isell, Math.min(L.high - 1, isell + 2 * sigma, Math.round(isell + 0.75 * (upHi - isell)))) : isell;
+      const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
       return { wb, ws, ibuy, isell, buy, sell };
     };
     // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
