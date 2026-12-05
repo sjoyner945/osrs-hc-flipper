@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <header>
   <div>
     <h1>HC Value Screener <span class="hc">·</span> <span style="font-weight:600;font-size:1.4rem;color:var(--muted)">semi-AFK</span></h1>
-    <p class="sub">Ranks Hardcore-world GE items for slow flips: buy and sell prices are set from what actually traded over the last 4 hours at the volume you need, then scored on margin, steadiness, cheapness and the gap to main-world prices. <a href="./">Fast flip planner →</a></p>
+    <p class="sub">What to buy and what to list at, from the last 4 hours of Hardcore-world trades. <a href="./">Fast flip planner →</a></p>
   </div>
   <div class="status">
     <span class="pill" id="srcPill"><span class="dot"></span><span id="srcText">Loading…</span></span>
@@ -71,71 +71,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="banner" id="banner" hidden></div>
 
 <style>
-.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 14px; }
+.list { display: grid; }
+.row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 2px 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.iname { font-weight: 600; font-size: 1.02rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.iname:hover { color: var(--gold); text-decoration: underline; }
+.meta { grid-column: 1; font-size: .78rem; color: var(--muted); }
+.price { grid-row: 1 / span 2; display: grid; justify-items: end; gap: 0; border: 0; background: none; padding: 4px 2px; min-height: 44px; min-width: 76px; color: inherit; }
+.price .k { font-size: .72rem; font-weight: 600; color: var(--muted); }
+.price .v { font: 500 1.15rem/1.2 var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price.buy .v { color: var(--good); } .price.sell .v { color: var(--gold); }
+.price:hover .v { text-decoration: underline dotted; }
+.empty { padding: 16px; color: var(--muted); font-size: .85rem; }
+#lookup { font: 16px var(--body); padding: 8px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 100%; max-width: 480px; }
+details.more > summary { cursor: pointer; font-weight: 600; padding: 12px 16px; min-height: 44px; list-style-position: inside; }
+details.more[open] > summary { border-bottom: 1px solid var(--line); }
+.inner { padding: 14px 16px; display: grid; gap: 10px; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .field { display: grid; gap: 4px; align-content: start; }
 .field label { font-size: .75rem; color: var(--muted); font-weight: 600; }
 .field input, .field select { font: 16px var(--mono); padding: 6px 8px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
 .field .hint { font-size: .72rem; color: var(--muted); }
-details.weights { padding: 0 14px; }
-details.weights summary { cursor: pointer; font-weight: 600; padding: 12px 0; min-height: 44px; }
-.wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 20px; padding-bottom: 14px; }
+.wgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 20px; }
 .w { display: grid; grid-template-columns: minmax(0,1fr) 3ch; gap: 2px 8px; align-items: center; font-size: .82rem; }
 .w input { grid-column: 1 / -1; width: 100%; accent-color: var(--gold); min-height: 28px; }
 .w output { font-family: var(--mono); text-align: right; color: var(--gold); }
 .w small { grid-column: 1 / -1; color: var(--muted); font-size: .72rem; }
-</style>
-<section class="panel" aria-label="Your setup">
-  <div class="controls">
-    <div class="field"><label for="cash">Cash stack (gp)</label><input id="cash" type="number" min="0" step="1000" value="100000"></div>
-    <div class="field"><label for="buySlots">Buy slots</label><select id="buySlots"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span class="hint">Rest of your 8 hold sells</span></div>
-    <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
-    <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
-    <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
-  </div>
-  <details class="weights">
-    <summary>Scoring weights</summary>
-    <div class="wgrid" id="wgrid"></div>
-    <p class="note" style="padding-bottom:14px">Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
-  </details>
-</section>
-
-<style>
-.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.pick { padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
-.pick.empty { border-style: dashed; color: var(--muted); place-content: center; text-align: center; min-height: 150px; font-size: .85rem; }
-.ptop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .75rem; color: var(--muted); font-weight: 600; }
-.pname { font-weight: 600; font-size: 1.05rem; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
-.pname:hover { color: var(--gold); text-decoration: underline; }
-.legs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.leg { border-radius: 6px; padding: 6px 8px; display: grid; gap: 1px; text-align: left; border: 0; min-height: 44px; }
-.leg.buy { background: var(--good-soft); } .leg.sell { background: var(--gold-soft); }
-.leg .lk { font-size: .72rem; font-weight: 600; color: var(--muted); }
-.leg .lv { font-family: var(--mono); font-weight: 500; font-size: .95rem; white-space: nowrap; }
-.leg:hover .lv { text-decoration: underline dotted; }
-.spark { width: 100%; height: 54px; display: block; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: .82rem; margin: 0; }
-.kv dt { color: var(--muted); } .kv dd { margin: 0; text-align: right; font-family: var(--mono); white-space: nowrap; }
-.kv dd.big { color: var(--good); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stat { padding: 4px 14px; border-left: 3px solid var(--line); }
-.stat.lead { border-left-color: var(--gold); }
-.stat .k { font-size: .75rem; color: var(--muted); font-weight: 600; }
-.stat .v { font-family: var(--display); font-weight: 700; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
-</style>
-<section style="display:grid;gap:12px" aria-labelledby="pickH">
-  <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note">Top picks, one per buy slot, cash split evenly. Tap a price to copy it.</span></div>
-  <div class="summary">
-    <div class="stat lead"><div class="k">Profit per 4h cycle</div><div class="v" id="sProfit">–</div></div>
-    <div class="stat"><div class="k">Cash in buys</div><div class="v" id="sCash">–</div></div>
-    <div class="stat"><div class="k">Return per cycle</div><div class="v" id="sRoi">–</div></div>
-    <div class="stat"><div class="k">Candidates</div><div class="v" id="sCount">–</div></div>
-  </div>
-  <div class="picks" id="picks"></div>
-</section>
-
-<style>
-.tbl { overflow-x: auto; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; font-size: .82rem; }
 th, td { padding: 7px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
 th:first-child, td:first-child { text-align: left; }
@@ -148,33 +111,69 @@ tr.picked td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 td .chips { margin-top: 3px; }
 .scorebar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--line); vertical-align: middle; margin-left: 6px; overflow: hidden; }
 .scorebar i { display: block; height: 100%; background: var(--gold); }
-input[type=search] { font: 16px var(--body); padding: 6px 10px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 240px; max-width: 100%; }
+input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 240px; max-width: 100%; }
 </style>
-<section style="display:grid;gap:10px" aria-labelledby="allH">
-  <div class="section-head"><h2 id="allH">Ranked items</h2><input id="search" type="search" placeholder="Filter items…" aria-label="Filter items"></div>
-  <p class="note"><b>Buy at / Sell at</b> are the 4-hour limit prices. <b>Limit ROI</b> uses those prices; <b>Now ROI</b> uses the latest instant-buy and instant-sell prices. <b>Now</b> is the latest instant-sell price; green when it sits below your buy price. <b>vs history</b> is how far today's price sits from its 7-day average (24h where marked) in standard deviations. <b>vs main</b> compares with the main game's 24h average.</p>
-  <div class="panel tbl"><table>
-    <thead><tr id="thead"></tr></thead>
-    <tbody id="tbody"><tr><td colspan="14" style="color:var(--muted)">Loading 4 hours of trades…</td></tr></tbody>
-  </table></div>
+
+<section style="display:grid;gap:10px" aria-labelledby="pickH">
+  <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote">Tap a price to copy it.</span></div>
+  <div class="panel list" id="picks"><div class="empty">Loading 4 hours of trades…</div></div>
 </section>
 
-<section style="display:grid;gap:10px" aria-labelledby="decH">
-  <div class="section-head"><h2 id="decH">Decanting</h2><input id="dsearch" type="search" placeholder="Filter potions…" aria-label="Filter potions"></div>
-  <p class="note">Buy one dose size, have Bob Barter at the Grand Exchange decant it, sell the other size. No time spent beyond the walk to Bob. Prices are the same 4-hour limit prices; doses per 4h are capped by the buy limit, your share of volume on both sides, and your cash per slot.</p>
-  <div class="panel tbl"><table>
-    <thead><tr id="dhead"></tr></thead>
-    <tbody id="dbody"><tr><td colspan="9" style="color:var(--muted)">Loading…</td></tr></tbody>
-  </table></div>
+<section style="display:grid;gap:10px" aria-labelledby="lookH">
+  <h2 id="lookH">Look up an item</h2>
+  <input id="lookup" type="search" placeholder="Item name, e.g. rune scimitar" autocomplete="off" aria-label="Look up an item">
+  <div class="panel list" id="lookRes" hidden></div>
 </section>
 
-<section class="panel" style="padding:14px 16px" aria-labelledby="howH">
-  <h2 id="howH" style="font-size:1.15rem">How the prices and scores work</h2>
+<details class="panel more" id="setBox">
+  <summary id="setSum">Settings</summary>
+  <div class="inner">
+    <div class="controls">
+      <div class="field"><label for="cash">Cash stack (gp)</label><input id="cash" type="number" min="0" step="1000" value="100000"></div>
+      <div class="field"><label for="buySlots">Buy slots</label><select id="buySlots"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span class="hint">Rest of your 8 hold sells</span></div>
+      <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
+      <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
+      <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
+    </div>
+    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
+    <div class="wgrid" id="wgrid"></div>
+  </div>
+</details>
+
+<details class="panel more">
+  <summary>All ranked items</summary>
+  <div class="inner">
+    <div class="section-head"><p class="note"><b>Buy / List</b> are the prices to offer at. <b>Limit ROI</b> uses the 4-hour limit prices, <b>Now ROI</b> the latest instant-buy and instant-sell. <b>vs history</b> is today's price against its 7-day average (24h where marked *) in std devs; <b>vs main</b> compares with the main game.</p>
+    <input id="search" class="filter" type="search" placeholder="Filter items…" aria-label="Filter items"></div>
+    <div class="tbl"><table>
+      <thead><tr id="thead"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </div>
+</details>
+
+<details class="panel more">
+  <summary>Decanting</summary>
+  <div class="inner">
+    <div class="section-head"><p class="note">Buy one dose size, have Bob Barter at the Grand Exchange decant it, sell the other size. Doses per 4h are capped by the buy limit, your share of volume on both sides and your cash per slot.</p>
+    <input id="dsearch" class="filter" type="search" placeholder="Filter potions…" aria-label="Filter potions"></div>
+    <div class="tbl"><table>
+      <thead><tr id="dhead"></tr></thead>
+      <tbody id="dbody"></tbody>
+    </table></div>
+  </div>
+</details>
+
+<details class="panel more">
+  <summary>How the prices work</summary>
+  <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
   <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is where traded volume reaches your target ÷ your share. So with a 30% share, filling 300 needs 1,000 to have traded at or below that price. When volume dwarfs your target, that point would sit at the very bottom of the range, so the price must also cover at least 25% of the 4h volume. If there wasn't enough volume, the price is the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. Both are then pulled back to the market now: the buy is never below the lower of the latest instant-sell and the past hour's average, and the sell never above the higher of the latest instant-buy and the past hour's average. That stops a price that fell during the 4 hours from showing a margin that no longer exists (marked <i>moved in 4h</i>).</p>
+  <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the latest instant-sell is already below your limit buy price, the buy offer goes halfway between the two (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Likewise, if the latest instant-buy is above your limit sell price, the listing goes halfway between them. Otherwise the offer is the limit price. Profit and fill estimates use the offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (fill quantity × limit margin) · limit ROI · current ROI · margin ÷ hourly std dev · current price below your buy price · 24h margin holding up vs the 4h one · cheap vs 7-day history · cheap vs main game · fill speed. Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
-</section>
+  </div>
+</details>
 
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -303,9 +302,12 @@ function analyse() {
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
     const nowLo = Math.min(L.low, rlv ? rl / rlv : L.low), nowHi = Math.max(L.high, rhv ? rh / rhv : L.high);
     const wb = walk(lo, Math.max(Q / share, DEPTH * VL), true), ws = walk(hi, Math.max(Q / share, DEPTH * VH), false);
-    const buy = Math.round(Math.max(wb, nowLo)), sell = Math.round(Math.min(ws, nowHi));
+    const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
+    // offer prices: when the market is already through our limit price, meet it halfway rather than overpay / undersell
+    const buy = L.low < ibuy ? Math.max(L.low + 1, Math.min(ibuy, Math.round((L.low + ibuy) / 2))) : ibuy;
+    const sell = L.high > isell ? Math.min(L.high - 1, Math.max(isell, Math.round((L.high + isell) / 2))) : isell;
     const anchored = wb < nowLo || ws > nowHi;
-    const margin = sell - buy, roi = margin / buy;
+    const margin = sell - buy, roi = (isell - ibuy) / ibuy;
     const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
     const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
@@ -314,16 +316,16 @@ function analyse() {
     const medHi = median(highs), sdHi = sd(highs);
     const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
     const main = D.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
-    const r = { id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
-      nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (buy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+    const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
+      nowMargin: L.high - L.low, nowRoi: (L.high - L.low) / L.low, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
       z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
-    if (sdHi && medHi && (sell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
-    else if (L.high - sell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
-    if (anchored && (buy - wb > sigma || ws - sell > sigma)) r.chips.push(["warn", "moved in 4h"]);
+    if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
+    else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
+    if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
     if (mids.length < 8) r.chips.push(["warn", "thin history"]);
     all[id] = r;
     if (f2p && it.m) continue;
-    r.ok = Q >= 1 && margin >= 2 && roi >= 0.005 && roi <= 0.4 && fillQ >= 1 && fillH <= maxFill && age < 3 * 3600;
+    r.ok = Q >= 1 && margin >= 2 && margin / buy >= 0.005 && roi <= 0.4 && fillQ >= 1 && fillH <= maxFill && age < 3 * 3600;
     if (r.ok) out.push(r);
   }
   applySeries();
@@ -379,28 +381,6 @@ function decant() {
 }
 
 // ---- rendering ----
-function legBtn(cls, label, price) {
-  const b = document.createElement("button"); b.type = "button"; b.className = "leg " + cls;
-  const k = document.createElement("span"); k.className = "lk"; k.textContent = label;
-  const v = document.createElement("span"); v.className = "lv"; v.textContent = full(price) + " ea";
-  b.append(k, v); b.setAttribute("aria-label", label + ", copy price");
-  b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(String(price)); toast("Copied " + full(price)); } catch (e) { toast(full(price)); } });
-  return b;
-}
-function spark(r) {
-  const pts = r.hist; if (!pts || pts.length < 3) return null;
-  const ys = pts.concat([r.buy, r.sell]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
-  const Y = (v) => (4 + (1 - (v - lo) / span) * 46).toFixed(1), X = (i) => (i / (pts.length - 1) * 100).toFixed(2);
-  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 100 54"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "spark");
-  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "24-hour price with buy and sell levels");
-  const line = (y, c) => { const l = document.createElementNS(ns, "line"); l.setAttribute("x1", 0); l.setAttribute("x2", 100); l.setAttribute("y1", y); l.setAttribute("y2", y);
-    l.setAttribute("stroke", c); l.setAttribute("stroke-dasharray", "2 2"); l.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(l); };
-  line(Y(r.buy), "var(--good)"); line(Y(r.sell), "var(--gold)");
-  const p = document.createElementNS(ns, "polyline"); p.setAttribute("points", pts.map((v, i) => X(i) + "," + Y(v)).join(" "));
-  p.setAttribute("fill", "none"); p.setAttribute("stroke", "var(--ink)"); p.setAttribute("stroke-width", "1.5"); p.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(p);
-  return svg;
-}
 function chipsEl(r) {
   const c = document.createElement("div"); c.className = "chips";
   const list = r.chips.slice();
@@ -413,33 +393,48 @@ function chipsEl(r) {
 }
 function itemLink(r, cls) { const a = document.createElement("a"); a.href = "https://prices.runescape.wiki/osrs-hc/item/" + encodeURIComponent(r.id); a.target = "_blank"; a.rel = "noopener"; a.textContent = r.name; if (cls) a.className = cls; return a; }
 
+function priceBtn(cls, label, price) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "price " + cls;
+  const k = document.createElement("span"); k.className = "k"; k.textContent = label;
+  const v = document.createElement("span"); v.className = "v"; v.textContent = price ? full(price) : "–";
+  b.append(k, v);
+  if (!price) { b.disabled = true; return b; }
+  b.setAttribute("aria-label", label + " " + full(price) + ", copy");
+  b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(String(price)); toast("Copied " + full(price)); } catch (e) { toast(full(price)); } });
+  return b;
+}
+function rowEl(item, buy, sell, meta) {
+  const d = document.createElement("div"); d.className = "row";
+  const m = document.createElement("div"); m.className = "meta"; m.textContent = meta;
+  d.append(itemLink(item, "iname"), priceBtn("buy", "Buy", buy), priceBtn("sell", "List", sell), m);
+  return d;
+}
+const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
 function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
   plan = rows.filter((r) => !r.spike).sort((a, b) => b.score - a.score).slice(0, slots);
-  const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.fillQ * r.buy, 0), cash = +$("cash").value || 0;
-  $("sProfit").textContent = gp(profit); $("sCash").textContent = gp(used) + " / " + gp(cash); $("sRoi").textContent = used ? pct(profit / used, 1) : "–"; $("sCount").textContent = rows.length;
-  for (let i = 0; i < slots; i++) {
-    const r = plan[i], card = document.createElement("article");
-    if (!r) { card.className = "panel pick empty"; card.textContent = "No item passes the filters for this slot. Try a longer fill time or more cash."; g.appendChild(card); continue; }
-    card.className = "panel pick";
-    const top = document.createElement("div"); top.className = "ptop";
-    const a = document.createElement("span"); a.textContent = "Buy slot " + (i + 1); const b = document.createElement("span"); b.textContent = "Score " + Math.round(r.score); top.append(a, b);
-    const legs = document.createElement("div"); legs.className = "legs";
-    legs.append(legBtn("buy", "Buy ×" + full(r.Q), r.buy), legBtn("sell", "Sell at", r.sell));
-    const kv = document.createElement("dl"); kv.className = "kv";
-    [["Profit per 4h cycle", gp(r.p4h), "big"], ["Limit margin", full(r.margin) + " (" + pct(r.roi, 1) + ")"], ["Current margin", full(r.nowMargin) + " (" + pct(r.nowRoi, 1) + ")"], ["Fills in about", hrs(r.fillH)],
-     ["Now: instant sell / buy", full(r.low) + " / " + full(r.high)], ["Margin ÷ std dev", r.msig.toFixed(1)],
-     ["vs " + r.zBasis + " avg", r.z == null ? "–" : sgn(r.z, 1) + " sd"], ["vs main game", r.gap == null ? "–" : sgn(r.gap * 100, 0) + "%"]]
-      .forEach(([k, v, c]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; if (c) dd.className = c; kv.append(dt, dd); });
-    card.append(top, itemLink(r, "pname"), legs);
-    const s = spark(r); if (s) card.appendChild(s);
-    card.append(kv, chipsEl(r));
-    if (r.fillQ < r.Q) { const n = document.createElement("p"); n.className = "note"; n.textContent = "About " + full(r.fillQ) + " of " + full(r.Q) + " likely fill per 4h at your share."; card.appendChild(n); }
-    g.appendChild(card);
+  const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = +$("cash").value || 0;
+  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash · tap a price to copy" : "";
+  if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
+  for (const r of plan) g.appendChild(rowEl(r, r.buy, r.sell, "×" + full(r.Q) + " · ≈" + gp(r.p4h) + " per 4h · fills in ~" + hrs(r.fillH)));
+}
+function renderLookup() {
+  const q = $("lookup").value.trim().toLowerCase(), box = $("lookRes");
+  if (q.length < 2 || !D.map) { box.hidden = true; return; }
+  const now = Date.now() / 1000;
+  const hits = Object.keys(D.map).filter((id) => D.map[id].n.toLowerCase().includes(q))
+    .sort((a, b) => { const na = D.map[a].n.toLowerCase(), nb = D.map[b].n.toLowerCase();
+      return (nb.startsWith(q) - na.startsWith(q)) || (!!D.latest[b] - !!D.latest[a]) || (na.length - nb.length); }).slice(0, 8);
+  box.innerHTML = ""; box.hidden = false;
+  if (!hits.length) { box.innerHTML = '<div class="empty">No item matches.</div>'; return; }
+  for (const id of hits) {
+    const it = D.map[id], L = D.latest[id], r = all[id], item = { id, name: it.n };
+    if (r) box.appendChild(rowEl(item, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+    else box.appendChild(rowEl(item, null, null, "No trades on the Hardcore worlds yet"));
   }
 }
-
-const COLS = [["name", "Item"], ["score", "Score"], ["buy", "Buy at"], ["sell", "Sell at"], ["margin", "Margin"], ["roi", "Limit ROI"], ["nowRoi", "Now ROI"], ["p4h", "Profit / 4h"],
+const COLS = [["name", "Item"], ["score", "Score"], ["buy", "Buy"], ["sell", "List"], ["margin", "Margin"], ["roi", "Limit ROI"], ["nowRoi", "Now ROI"], ["p4h", "Profit / 4h"],
   ["fillH", "Fill time"], ["low", "Now"], ["msig", "Margin ÷ sd"], ["z", "vs history"], ["gap", "vs main"], ["limit", "Limit"]];
 function head(el, cols, st, re) {
   el.innerHTML = "";
@@ -486,7 +481,9 @@ function renderDecant() {
   }
   tb.appendChild(frag);
 }
-function renderAll() { if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); renderPicks(); renderTable(); renderDecant(); }
+function renderAll() {
+  $("setSum").textContent = "Settings · " + gp(+$("cash").value || 0) + " cash · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
+  if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); renderPicks(); renderLookup(); renderTable(); renderDecant(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -522,6 +519,7 @@ buildWeights();
 $("wReset").addEventListener("click", () => { FACTORS.forEach(([k, , d]) => W[k] = d); save(); buildWeights(); if (rows.length) { score(rows); renderPicks(); renderTable(); } });
 INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
+$("lookup").addEventListener("input", renderLookup);
 $("dsearch").addEventListener("input", renderDecant);
 $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
