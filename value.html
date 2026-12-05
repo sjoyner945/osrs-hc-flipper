@@ -274,7 +274,7 @@ function save() { try { const o = { v: 2, w: W }; INPUTS.forEach((k) => o[k] = $
 
 // ---- formatting ----
 const gp = (n) => { if (n == null || !isFinite(n)) return "–"; const a = Math.abs(n), s = n < 0 ? "-" : "";
-  if (a >= 1e7) return s + (a / 1e6).toFixed(1) + "m"; if (a >= 1e5) return s + Math.round(a / 1e3) + "k"; if (a >= 1e4) return s + (a / 1e3).toFixed(1) + "k"; return s + Math.round(a).toLocaleString("en-GB"); };
+  if (a >= 1e7) return s + (a / 1e6).toFixed(1) + "m"; if (a >= 1e6) return s + (a / 1e6).toFixed(2) + "m"; if (a >= 1e5) return s + Math.round(a / 1e3) + "k"; if (a >= 1e4) return s + (a / 1e3).toFixed(1) + "k"; return s + Math.round(a).toLocaleString("en-GB"); };
 const full = (n) => n == null || !isFinite(n) ? "–" : Math.round(n).toLocaleString("en-GB");
 const pct = (n, d) => n == null || !isFinite(n) ? "–" : (n * 100).toFixed(d == null ? (Math.abs(n) < 0.1 ? 1 : 0) : d) + "%";
 const sgn = (n, d) => n == null || !isFinite(n) ? "–" : (n > 0 ? "+" : "") + n.toFixed(d);
