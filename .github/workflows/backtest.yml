@@ -4,7 +4,7 @@ name: Backtest log
 # branch, which is rewritten as a single commit each run so the repo stays small and the Pages site isn't affected.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "3,33 * * * *"
   push:                       # also run straight after a change to the ranking logic or the logger
     branches: [main]
     paths: ["core.js", "tools/**", ".github/workflows/backtest.yml"]
