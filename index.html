@@ -112,7 +112,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .fx { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .fx td, .fx th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; cursor: default; }
 .fx td:first-child, .fx th:first-child { text-align: left; white-space: normal; font-family: var(--body); }
-.fx td:nth-child(2) { font-family: var(--mono); }
+.fx td:nth-child(2) { font-family: var(--mono); white-space: normal; text-align: right; min-width: 8em; }
 .fbar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; vertical-align: middle; }
 .fbar i { display: block; height: 100%; background: var(--gold); }
 .fx tfoot td { font-weight: 600; border-bottom: 0; }
@@ -576,9 +576,9 @@ const FVAL = {
   liq: (r) => [r.liq, gp(r.liq) + " gp (" + (r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)) + ")"],
   trend: (r) => [r.trend, r.trend == null ? "–" : sgn(r.trend * 100, 1) + "% over 24h"],
   alch: (r) => [r.alchFloor, r.alchFloor == null ? "–" : "alch nets " + pct(r.alchFloor + 1, 0) + " of buy"],
-  steady: (r) => [r.steady, r.steady == null ? "–" : "like " + Math.round(r.neffL) + " / " + Math.round(r.neffH) + " even 5-min blocks of 48 (sells / buys); biggest " + pct(Math.max(r.maxL, r.maxH), 0)],
+  steady: (r) => [r.steady, r.steady == null ? "–" : Math.round(r.neffL) + " / " + Math.round(r.neffH) + " of 48 blocks; top " + pct(Math.max(r.maxL, r.maxH), 0)],
   persist: (r) => [r.persist, (r.persist == null ? "– 7d" : pct(r.persist, 0) + " of hours (7d)") + (r.persist24 == null ? "" : " · " + pct(r.persist24, 0) + " (24h)")],
-  flow: (r) => [r.flow, r.flow == null ? "–" : "buys " + pct((1 + r.flowNow) / 2, 0) + " of trades lately vs " + pct((1 + r.flow24) / 2, 0) + " usual"],
+  flow: (r) => [r.flow, r.flow == null ? "–" : "buys " + pct((1 + r.flowNow) / 2, 0) + " vs " + pct((1 + r.flow24) / 2, 0) + " usual"],
   crash: (r) => [r.crash == null ? null : -r.crash, r.crash == null ? "–" : r.crash.toFixed(1) + "× margin (bad case " + sgn((Math.exp(r.q05) - 1) * 100, 0) + "% over " + r.crashH + "h)"]
 };
 function rankOf(k, v) {
