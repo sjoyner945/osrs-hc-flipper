@@ -297,7 +297,7 @@ function exitPrice(blocks, id) {
 // new-factors spec measures, logged with every item record so the backtest can judge them before they carry weight
 function nfOf(r) {
   const o = {}; for (const k of ["rhoL", "rhoH", "VL", "VH", "neffL", "neffH", "maxL", "maxH", "veffL", "veffH", "steady", "flowNow", "flow24", "flow",
-    "persist", "persist24", "crash", "q05", "worst", "crashH", "zRel", "drift", "pSell", "evMargin"]) o[k] = round(r[k], 5);
+    "persist", "persist24", "crash", "q05", "worst", "crashH", "zRel", "drift", "slope6", "drift6", "pSell", "evMargin"]) o[k] = round(r[k], 5);
   return o;
 }
 function factorValue(k, r) {

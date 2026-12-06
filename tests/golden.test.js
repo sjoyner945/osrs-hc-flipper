@@ -27,3 +27,16 @@ for (const mode of ["hc", "main"]) {
   if (process.argv.includes("--update")) { fs.writeFileSync(gold, JSON.stringify(run(mode), null, 1)); continue; }
   test("golden output: " + mode, () => assert.deepEqual(run(mode), JSON.parse(fs.readFileSync(gold, "utf8"))));
 }
+
+// Sam, Dec 6: cash is spread over the slots, so no pick costs more than cash ÷ slots
+for (const mode of ["hc", "main"]) test("no pick takes more than one slot's share of cash: " + mode, () => {
+  const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(FIX, "snapshot-" + mode + ".json.gz"))).toString());
+  const toMap = (o) => new Map(Object.keys(o).map(Number).sort((a, b) => b - a).map((ts) => [ts, unpack(o[ts])]));
+  for (const cash of [s.settings.cash, 10e6, 900e6]) {
+    const st = Object.assign({}, s.settings, { cash });
+    const E = Core.engine({ world: mode, map: s.map, latest: s.latest, five: toMap(s.five), hour: toMap(s.hour), main24: s.main24, series: {},
+      sets: s.sets, exempt: new Set(s.exempt), locks: [] }, st);
+    E.analyse();
+    for (const p of E.makePlan().picks) assert.ok(p.Q * p.buy <= cash / st.slots + 1e-6, mode + " " + (p.id || p.kind) + " costs " + p.Q * p.buy);
+  }
+});

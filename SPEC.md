@@ -67,6 +67,11 @@ the residuals around that line, so a daily cycle on a flat item reads as 0. Hold
 drift = max(0, −slope) × hold × list price, per unit. Rising prices add nothing. adjMargin = margin − drift;
 limit ROI and margin ÷ σ are taken after drift.
 
+**Short-window fall (logged only).** The same Theil–Sen trend over the last 6 hours (`slope6`, needs 5 two-sided
+hours) gives `drift6`; an item whose drift6 would fail check 13 when the 24h drift doesn't is tagged "falling over the
+last 6h". It doesn't exclude or adjust anything: replayed on Dec 6's records, the items it would have excluded did
+better than the ones it kept (Hardcore 4h +0.9% vs −0.8%).
+
 **Unwind risk.** Unsold listings are re-priced at each 2h check-in (CHECKIN_H): first to the buyers' price now (mktHi),
 then LADDER = 0.25, 0.5, 0.75 of the way from mktHi to the sellers' price (mkt), never raised, then sold at mkt.
 chance(p) = 1 − e^(−2h × share × V(p) ÷ 4 ÷ Q), where V(p) = instant-buy volume in the last 4h in 5-minute blocks priced
@@ -106,8 +111,9 @@ score = 100 × Σ(weight × rank) ÷ Σ weight. If every weight is 0, no score i
 ## Step 5: buy slots
 
 Pool = candidates minus sell spikes, sharp movers and locked items, plus qualifying decants and set unpacks. For each slot,
-budget = unspent cash ÷ slots left; every unused pool item is re-run through Steps 1–2 at that budget; the highest
-p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes.
+budget = min(cash ÷ slots, unspent cash ÷ slots left); every unused pool item is re-run through Steps 1–2 at that budget; the highest
+p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to cash ÷ slots: no pick costs more than one
+slot's share of cash (Sam, Dec 6: the per-pick loss cap is spreading cash over the slots).
 
 Decant (Bob Barter) and set unpack (GE clerk) combinations qualify when every leg traded within 2h, isn't a spike or
 sharp mover, has swing and collapse ≤ 25%, meets the minimum gp and units, and the combination has profit > 0, fits the
@@ -169,3 +175,7 @@ only; it tests whether the bid should follow the last trade once the bidder behi
 - Dec 6, 2026: records log the latest trades; the evaluator also scores the alternative bid lastLo + 1 (logged only, no
   ranking change; golden output unchanged). On the day's records it would have changed about 45% of bids, a median
   ~2% lower, with about 10% fewer buys filling and higher P/L in 3 of 4 mode × horizon tests.
+- Dec 6, 2026: no pick takes more than cash ÷ slots (slot budget and top-up both capped). On Dec 6's backtest runs, 14
+  of 48 Hardcore picks and 2 of 48 main-game picks had taken more (up to 50% and 81% of cash). Golden: same picks in
+  both modes; Hardcore quantities 4167 → 4166 and 2371 → 2364, main 8 → 6 (Mystic smoke staff) and 7956 → 5383.
+  Also logged: the 6-hour fall (`slope6`, `drift6`) and its tag, no weight.
