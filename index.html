@@ -313,6 +313,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <script src="core.js"></script>
+<script src="history.js"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -898,51 +899,49 @@ function tesseract() {
   return tessP;
 }
 // the game's yellow/orange/white text on dark brown: scale up 3x and turn bright pixels black on white, which suits OCR
-function prepImage(file) {
-  return new Promise((ok, bad) => { const img = new Image(); img.onload = () => {
-    const k = Math.min(3, 4000 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);
-    const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
-    for (let i = 0; i < px.length; i += 4) { const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2], v = Math.max(px[i], px[i + 1], px[i + 2]) > 150 && lum > 95 ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; }
-    g.putImageData(d, 0, 0); URL.revokeObjectURL(img.src); ok(c); }; img.onerror = () => bad(new Error("not an image")); img.src = URL.createObjectURL(file); });
+// The game draws history text in orange (and some white) on dark brown; the item icon's stack number is yellow and
+// would repeat the quantity. Keep orange/white pixels as black on white, then scale so one font pixel becomes about
+// 4 pixels (Tesseract reads the pixel font best there) and thicken the strokes by one pixel when asked.
+function loadImage(file) {
+  return new Promise((ok, bad) => { const img = new Image(); img.onload = () => { URL.revokeObjectURL(img.src); ok(img); }; img.onerror = () => bad(new Error("not an image")); img.src = URL.createObjectURL(file); });
 }
-// fuzzy item match: best name by trigram overlap
-let triIdx = null;
-const tris = (t) => { t = " " + t.toLowerCase().replace(/[^a-z0-9() ]/g, "") + " "; const o = new Set(); for (let i = 0; i < t.length - 2; i++) o.add(t.slice(i, i + 3)); return o; };
+function prepImage(img, thicken) {
+  const w = img.naturalWidth, h = img.naturalHeight, c0 = document.createElement("canvas"); c0.width = w; c0.height = h;
+  const g0 = c0.getContext("2d"); g0.drawImage(img, 0, 0); const px = g0.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0, k = 0; i < px.length; i += 4, k++) { const r = px[i], g = px[i + 1], b = px[i + 2];
+    const yellow = r > 200 && g > 200 && b < 90, white = r > 200 && g > 200 && b > 200, orange = r > 200 && g > 100 && g < 215 && b < 110;
+    m[k] = (orange || white) && !yellow ? 1 : 0; }
+  // font pixel size: the most common horizontal run of text pixels (1 on a PC screenshot, more on a phone's)
+  const runs = {}; for (let y = 0; y < h; y++) { let n = 0; for (let x = 0; x <= w; x++) { if (x < w && m[y * w + x]) n++; else if (n) { runs[n] = (runs[n] || 0) + 1; n = 0; } } }
+  const unit = +(Object.entries(runs).sort((a, b) => b[1] - a[1])[0] || [1])[0] || 1;
+  const k = Math.max(1, Math.min(6, 4 / unit, 4000 / Math.max(w, h))), W = Math.round(w * k), H = Math.round(h * k);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), out = g.createImageData(W, H), o = out.data;
+  const on = (x, y) => m[Math.min(h - 1, Math.floor(y / k)) * w + Math.min(w - 1, Math.floor(x / k))];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = on(x, y); if (!v && thicken) v = (x > 0 && on(x - 1, y)) || (x < W - 1 && on(x + 1, y)) || (y > 0 && on(x, y - 1)) || (y < H - 1 && on(x, y + 1))
+      || (x > 0 && y > 0 && on(x - 1, y - 1)) || (x < W - 1 && y > 0 && on(x + 1, y - 1)) || (x > 0 && y < H - 1 && on(x - 1, y + 1)) || (x < W - 1 && y < H - 1 && on(x + 1, y + 1));
+    const i = (y * W + x) * 4; o[i] = o[i + 1] = o[i + 2] = v ? 0 : 255; o[i + 3] = 255; }
+  g.putImageData(out, 0, 0); return c;
+}
+// fuzzy item match (history.js): best run of words against every item name
+let nameIdx = null;
 function matchItem(text) {
   if (!D.map) return null;
-  if (!triIdx) triIdx = Object.keys(D.map).map((id) => [id, D.map[id].n, tris(D.map[id].n)]);
-  const q = tris(text); if (q.size < 2) return null;
-  let best = null;
-  for (const [id, n, t] of triIdx) { let c = 0; for (const x of q) if (t.has(x)) c++; const sc = 2 * c / (q.size + t.size); if (!best || sc > best.sc) best = { id, n, sc }; }
-  return best && best.sc >= 0.45 ? best : null;
+  if (!nameIdx) { const ids = Object.keys(D.map); nameIdx = { ids, names: ids.map((id) => D.map[id].n) }; nameIdx.tris = nameIdx.names.map(History.trigrams); }
+  const m = History.matchName(text, nameIdx.names, nameIdx.tris);
+  return m.i >= 0 && m.score >= 0.5 ? { id: nameIdx.ids[m.i], n: nameIdx.names[m.i], sc: m.score } : null;
 }
-const num = (t) => +String(t).replace(/[,.\s]/g, "").replace(/[oO]/g, "0").replace(/[lI|]/g, "1");
-// one history row = a line (or two) containing Bought or Sold, a quantity, an item name and a price
-function parseHistory(text) {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), rows = []; let cur = null;
-  for (const l of lines) {
-    const side = /\bbought\b|\bbuy/i.test(l) ? "buy" : /\bsold\b|\bsell/i.test(l) ? "sell" : null;
-    if (side) { if (cur) rows.push(cur); cur = { side, raw: l }; } else if (cur) cur.raw += " " + l;
+async function readScreenshot(worker, file) {
+  const img = await loadImage(file), tries = [];
+  for (const thick of [true, false]) {
+    const { data } = await worker.recognize(prepImage(img, thick), {}, { blocks: true });
+    const rows = History.parse((data.lines || []).map((l) => ({ text: l.text, y0: l.bbox.y0, y1: l.bbox.y1 })));
+    tries.push(rows); if (rows.length && rows.every((r) => !r.check)) break;   // every row adds up: no need for a second read
   }
-  if (cur) rows.push(cur);
-  return rows.map((r) => {
-    const t = r.raw.replace(/\b(bought|sold|buy|sell|coins?|gp|each|ea)\b/gi, " "), tn = t.replace(/\(\d\)/g, " ");
-    const nums = [...tn.matchAll(/\d[\d,.]*/g)].map((m) => ({ v: num(m[0]), i: m.index, s: m[0] }));
-    const eachM = r.raw.match(/\(?\s*([\d,.]+)\s*(?:ea|each)\b/i), xM = r.raw.match(/([\d,.]+)\s*[x×]\s/i) || r.raw.match(/\s[x×]\s*([\d,.]+)/i);
-    let qty = xM ? num(xM[1]) : null, each = eachM ? num(eachM[1]) : null, check = false;
-    const big = nums.map((x) => x.v).filter((v) => v > 0);
-    if (qty == null && big.length) qty = big.length > 1 ? Math.min(...big) : 1;
-    const total = big.length > 1 || each == null ? Math.max(0, ...big) : 0, fromTotal = qty && total ? Math.round(total / qty) : 0;
-    if (each == null) each = fromTotal;
-    else if (fromTotal && Math.abs(fromTotal - each) > Math.max(1, each * 0.01)) check = true; // total and each disagree: one was misread
-    const name = t.replace(/[x×]\s*[\d,.]+/gi, " ").replace(/[\d,.]+\s*[x×]?(?![)])/g, " ").replace(/[^A-Za-z'() -]/g, " ").replace(/\s+/g, " ").trim();
-    const m = matchItem(name);
-    if (check && m && D.latest[m.id]) { // keep the price each unless it is far from today's price
-      const L = D.latest[m.id], ref = L.high && L.low ? (L.high + L.low) / 2 : L.high || L.low;
-      if (ref && Math.abs(Math.log(each / ref)) > Math.log(2) && Math.abs(Math.log(fromTotal / ref)) < Math.log(1.3)) each = fromTotal; } // only swap when the price each is way off and the total fits
-    return { keep: !!m, side: r.side, id: m ? m.id : "", name: m ? m.n : name, qty: qty || 1, each: each || 0, raw: r.raw, check };
-  });
+  // keep the read with the most rows whose total = quantity × price each
+  const good = (rows) => rows.filter((r) => !r.check).length;
+  const rows = tries.sort((a, b) => good(b) - good(a) || b.length - a.length)[0];
+  return rows.map((r) => { const m = matchItem(r.nameText); return { keep: !!m && !r.check, side: r.side, id: m ? m.id : "", name: m ? m.n : r.nameText, qty: r.qty, each: r.each, raw: r.raw, check: r.check }; });
 }
 let review = [];
 function renderReview() {
@@ -956,7 +955,7 @@ function renderReview() {
       r.id = m ? m.id : ""; r.name = m ? m.n : it.value; it.value = r.name; it.style.borderColor = r.id ? "" : "var(--hc)"; if (r.id) { r.keep = true; keep.checked = true; } });
     if (!r.id) it.style.borderColor = "var(--hc)";
     const q = document.createElement("input"); q.className = "n"; q.inputMode = "decimal"; q.value = full(r.qty); q.setAttribute("aria-label", "Quantity"); q.addEventListener("change", () => { r.qty = amount(q.value); q.value = full(r.qty); });
-    const e = document.createElement("input"); e.className = "n"; if (r.check) { e.style.borderColor = "var(--gold, #d9a441)"; e.title = "The total and the price each didn't agree; check this one"; } e.inputMode = "decimal"; e.value = full(r.each); e.setAttribute("aria-label", "Price each"); e.addEventListener("change", () => { r.each = amount(e.value); e.value = full(r.each); });
+    const e = document.createElement("input"); e.className = "n"; if (r.check) { e.style.borderColor = "var(--gold, #d9a441)"; e.title = "Quantity × price each didn't match the total; check this one"; } e.inputMode = "decimal"; e.value = full(r.each); e.setAttribute("aria-label", "Price each"); e.addEventListener("change", () => { r.each = amount(e.value); e.value = full(r.each); });
     const raw = document.createElement("td"); raw.textContent = r.raw || "added by hand";
     [keep, side, it, q, e].forEach((x) => { const td = document.createElement("td"); td.appendChild(x); tr.appendChild(td); }); tr.appendChild(raw);
     tb.appendChild(tr);
@@ -968,14 +967,13 @@ $("trFile").addEventListener("change", async () => {
   if (!D.map) { $("trStatus").textContent = "Item list still loading, try again in a moment."; return; }
   try {
     $("trStatus").textContent = "Loading the text reader…"; const T = await tesseract();
-    const worker = await T.createWorker("eng"); let found = 0;
+    const worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "6" }); let found = 0;
     for (const [i, f] of files.entries()) {
       $("trStatus").textContent = "Reading screenshot " + (i + 1) + " of " + files.length + "…";
-      const { data } = await worker.recognize(await prepImage(f));
-      const rows = parseHistory(data.text); found += rows.length; review = review.concat(rows);
+      const rows = await readScreenshot(worker, f); found += rows.length; review = review.concat(rows);
     }
     await worker.terminate();
-    $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below: a red item box needs the item fixing, a gold price box means the total and the price each didn't agree." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
+    $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below: a red item box needs the item fixing, a gold price box means the quantity, price each and total didn't add up, so that row is unticked." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
     renderReview();
   } catch (e) { $("trStatus").textContent = "Couldn't read the screenshot (" + e.message + "). You can still add trades by hand."; }
 });
