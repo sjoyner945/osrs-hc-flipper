@@ -133,3 +133,25 @@ test("sell spike is tagged and kept out of picks, but its score is not halved", 
   let sum = 0, tot = 0; for (const [k, , w] of Core.FACTORS) { sum += w * spiky["f_" + k]; tot += w; }
   if (spiky.ok) assert.ok(Math.abs(spiky.score - sum / tot * 100) < 1e-9);
 });
+
+test("theilSen: the median pairwise slope ignores one wild point", () => {
+  const pts = [[0, 0], [1, 1], [2, 2], [3, 30], [4, 4], [5, 5]];
+  assert.equal(Core.theilSen(pts), 1);
+});
+
+test("a steady 24h fall that eats over half the margin fails check 13", () => {
+  // 2% an hour lower each hour, flat over the last 4h of 5-minute blocks
+  const S = market({ 1: { low: 1000, high: 1050, hourLow: (k) => Math.round(1000 * 1.02 ** k), hourHigh: (k) => Math.round(1050 * 1.02 ** k) } });
+  const E = Core.engine(S, SETTINGS); E.analyse(); const r = E.all[1];
+  assert.ok(r.slope < -0.015, "slope " + r.slope);
+  assert.ok(r.drift > 0.5 * r.margin);
+  assert.ok(r.failed.includes(13));
+  assert.equal(r.adjMargin, r.margin - r.drift);
+});
+
+test("a flat item with hour-to-hour noise has no drift; a rising one adds nothing", () => {
+  const S = market({ 1: { low: 1000, high: 1050, hourLow: (k) => 1000 + (k % 2 ? 15 : -15) + (k % 3) * 4, hourHigh: (k) => 1050 + (k % 2 ? 15 : -15) },
+    2: { low: 1000, high: 1050, hourLow: (k) => Math.round(1000 * 0.99 ** k), hourHigh: (k) => Math.round(1050 * 0.99 ** k) } });
+  const E = Core.engine(S, SETTINGS); E.analyse();
+  for (const id of [1, 2]) { const r = E.all[id]; assert.equal(r.drift, 0); assert.ok(!r.failed.includes(13)); assert.equal(r.p4h, r.fillQ * r.margin); }
+});

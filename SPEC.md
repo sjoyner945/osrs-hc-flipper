@@ -58,6 +58,14 @@ Each failure is recorded as a reason and as its check number (`r.failed`).
 | 10 | Sharp move | past-hour market differs from the 4h median block price on that side by > max(3σ, 10% of ref) | – |
 | 11 | Collapse | past-hour instant-sell VWAP > 25% below the hourly VWAP 3–4h ago (2–3h if empty), drop ≥ 5 gp | 25% |
 | 12 | Swing | either side's four hourly VWAPs span > 25% ((max − min) ÷ min), span ≥ 5 gp | 25% |
+| 13 | Falling knife | drift > 50% of margin (see below) | 50% |
+
+**Drift.** Over the hours in the last 24h where both sides traded (at least 8), the slope of log(mid) per hour is the
+Theil–Sen estimate (median of all pairwise slopes). It counts only if the fall over the span is at least 2 std devs of
+the residuals around that line, so a daily cycle on a flat item reads as 0. Hold = max(2h, fill time + 1h).
+drift = max(0, −slope) × hold × list price, per unit. Rising prices add nothing. adjMargin = margin − drift;
+p4h = fillQ × adjMargin; limit ROI and margin ÷ σ are also taken after drift. Tagged "falling ~x%/h" when drift ≥ 20% of
+the margin.
 
 Picks only: a **sell spike** (isell > median + 2 × sd of the 24 hourly instant-buy VWAPs) is tagged and kept out of picks;
 its score is not changed. Sharp movers and locked items are also kept out of picks. No cap on margin %; over 40% is tagged.
@@ -66,10 +74,10 @@ its score is not changed. Sharp movers and locked items are also kept out of pic
 
 | # | Factor | Weight | Value | Better |
 | --- | --- | --- | --- | --- |
-| 1 | Profit per 4h | 15 | p4h | higher |
-| 2 | Limit ROI | 15 | as above | higher |
+| 1 | Profit per 4h | 15 | p4h (after drift) | higher |
+| 2 | Limit ROI | 15 | as above, less drift ÷ ibuy | higher |
 | 3 | Current ROI | 10 | as above | higher |
-| 4 | Margin ÷ std dev | 15 | margin ÷ σ | higher |
+| 4 | Margin ÷ std dev | 15 | adjMargin ÷ σ | higher |
 | 5 | 24h margin holds | 10 | 24h spread ÷ margin, clipped to [−1, 2] | higher |
 | 6 | Traded volume | 10 | min(VL, VH) × ref | higher |
 | 7 | Now below buy | 5 | (ibuy − latest instant-sell) ÷ σ | higher |
@@ -111,3 +119,6 @@ variant is also recorded); unsold stock is valued at the last hour's instant-sel
 
 - Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
   halves the score; factor 11 uses two-sided hours; check numbers recorded; backtest log, evaluator and panel.
+- Dec 6, 2026: check 13 and the drift adjustment. The first backtest losses (Dragon boots, Zombie axe) were items in a
+  steady 24h fall that no 4h check saw. On the golden snapshots: Hardcore ranked 126 → 120, one pick changed;
+  main ranked 623 → 588, picks unchanged.

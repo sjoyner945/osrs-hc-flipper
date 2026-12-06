@@ -38,6 +38,8 @@ const hrs = (h) => !isFinite(h) ? "–" : h < 1 ? Math.max(1, Math.round(h * 60)
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const sd = (a) => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 const median = (a) => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
+// Theil–Sen slope of [x, y] points: the median of the slopes between every pair
+const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) if (p[j][0] !== p[i][0]) s.push((p[j][1] - p[i][1]) / (p[j][0] - p[i][0])); return median(s); };
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
@@ -89,13 +91,13 @@ function engine(S, O) {
     const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
     const per = cash / slots, now = O.now || Date.now() / 1000;
     const fiveE = [...S.five.entries()], lastFive = Math.max(...S.five.keys()), fives = fiveE.map((x) => x[1]);
-    const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...S.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hoursE = [...S.hour.entries()].sort((a, b) => a[0] - b[0]), hours = hoursE.map((x) => x[1]);
     const recent2 = fiveE.filter((x) => x[0] > lastFive - 7200).map((x) => x[1]);
-    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours };
+    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE };
   }
   // everything about one item, sized for a given cash budget
   function evalItem(id, budget, C, forceQ) {
-      const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours } = C;
+      const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours, hoursE } = C;
       const it = S.map[id], L = S.latest[id]; if (!it || !L || !L.high || !L.low) return null;
       const lo = [], hi = []; let VL = 0, VH = 0;
       for (const b of fives) { const x = b[id]; if (!x) continue;
@@ -109,6 +111,14 @@ function engine(S, O) {
         if (x.avgHighPrice) { highs.push(x.avgHighPrice); sh += x.avgHighPrice * x.highPriceVolume; sv += x.highPriceVolume; }
         if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
       const ref = (L.high + L.low) / 2;
+      // 24h drift: the hourly change in log price, from the hours where both sides traded (Theil–Sen: the median of the
+      // slopes between every pair of hours, so one spiky hour can't tilt it). Needs 8 such hours.
+      const pts = []; for (const [t, b] of hoursE) { const x = b[id]; if (x && x.avgHighPrice && x.avgLowPrice) pts.push([t / 3600, Math.log((x.avgHighPrice + x.avgLowPrice) / 2)]); }
+      let slope = pts.length >= 8 ? theilSen(pts) : null;
+      // only a real trend counts: the fall over the day has to stand out from the hour-to-hour noise around the line
+      // (at least 2 residual std devs), so a quiet daily cycle on a flat item isn't read as a decline
+      if (slope != null) { const span = pts[pts.length - 1][0] - pts[0][0], c0 = median(pts.map((q) => q[1] - slope * q[0])), rsd = sd(pts.map((q) => q[1] - c0 - slope * q[0])) || 0;
+        if (Math.abs(slope) * span < 2 * rsd) slope = 0; }
       // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
       let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
       for (const b of recent) { const x = b[id]; if (!x) continue;
@@ -170,13 +180,18 @@ function engine(S, O) {
       const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
       const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
       const margin24 = sv && lv ? sh / sv - lh / lv : null;
+      // a falling price eats the margin while you hold: project the 24h drift over the expected hold (your buy fills,
+      // then the stock waits for the next check-in and sells, roughly fill time + 1h, at least 2h). Rising prices add
+      // nothing, so we don't chase pumps. Profit, ROI and margin ÷ std dev use the margin after this.
+      const holdH = Math.max(2, fillH + 1), drift = slope != null && slope < 0 && isFinite(holdH) ? Math.round(-slope * holdH * sell) : 0;
+      const adjMargin = margin - drift;
       const medHi = median(highs), sdHi = sd(highs);
       const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
       const main = S.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
       const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
         // factor 11 uses hours in which both sides traded, and needs 8 of them (spec change 8)
         trend: mids2.length >= 8 ? (mean(mids2.slice(-4)) - mean(mids2.slice(0, 4))) / mean(mids2.slice(0, 4)) : null,
-        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * adjMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, holdH, drift, adjMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
         z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
       if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
       if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
@@ -185,7 +200,9 @@ function engine(S, O) {
       if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
       if (mids.length < 8) r.chips.push(["warn", "thin history"]);
       if (margin / buy > 0.4) r.chips.push(["bad", "margin over 40%, check in game"]);
-      if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
+      if (drift > 0) r.roi = roi - drift / ibuy;
+      if (drift > 0 && drift >= 0.2 * margin) r.chips.push(["warn", "falling ~" + (-slope * 100).toFixed(1) + "%/h, costs ~" + gp(drift) + " each over a " + hrs(holdH) + " hold"]);
+      else if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
       if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
       const why = r.why = [], failed = r.failed = [];
       // spec check numbers kept with each reason so logged records stay comparable across versions
@@ -202,6 +219,7 @@ function engine(S, O) {
       if (jump) fail(10, "Price moved sharply in the last hour, wait for it to settle");
       if (crash > 0.25) fail(11, "Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
       if (swing > 0.25) fail(12, "Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
+      if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour: over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
       r.ok = !why.length;
       return r;
   }
@@ -392,5 +410,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
   };
 }
-return { engine, fractionalRanks, FACTORS, BOND: "13190", walk, mean, sd, median, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });
