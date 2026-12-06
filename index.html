@@ -109,6 +109,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .why { margin: 0; padding-left: 18px; font-size: .82rem; color: var(--hc); }
 .meta { grid-row: 2; }
 .price:hover .v { text-decoration: underline dotted; }
+.lockbtn { font-size: .75rem; padding: 2px 10px; min-height: 30px; margin-left: 8px; vertical-align: middle; }
+.price input { font: 500 1.05rem var(--mono); width: 7.5ch; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); padding: 2px 6px; min-height: 36px; }
 .empty { padding: 16px; color: var(--muted); font-size: .85rem; }
 .lookbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .lookbar #lookup { flex: 1 1 240px; }
@@ -162,6 +164,11 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
   <span class="hint" id="cashHint">gp · type 250k or 1.5m</span>
 </div>
+
+<section id="holdBox" style="display:grid;gap:10px" aria-labelledby="holdH" hidden>
+  <div class="section-head"><h2 id="holdH">Locked</h2><span class="note">Items you're holding to sell. Edit the quantity and what you paid; tap Sold when done.</span></div>
+  <div class="panel list" id="holds"></div>
+</section>
 
 <section style="display:grid;gap:10px" aria-labelledby="pickH">
   <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote">Tap a price to copy it.</span></div>
@@ -226,6 +233,18 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
     <div class="tbl"><table>
       <thead><tr id="shead"></tr></thead>
       <tbody id="sbody"><tr><td colspan="10" style="color:var(--muted)">Loading set list…</td></tr></tbody>
+    </table></div>
+  </div>
+</details>
+
+<details class="panel more">
+  <summary>High alch</summary>
+  <div class="inner">
+    <p class="note">Items you can buy on the GE for less than their high alch value, after the cost of a nature rune (<span id="natNote">–</span>). Quantity per 4h is capped by the buy limit, your share of the last 4 hours' selling, and your cash. You can do roughly 1,200 alchs an hour.</p>
+    <div class="lookbar"><input id="asearch" class="filter" type="search" placeholder="Filter items…" aria-label="Filter alch items"><input id="amax" class="filter" type="text" inputmode="decimal" placeholder="Max price each" aria-label="Maximum price per item" style="width:11em"></div>
+    <div class="tbl"><table>
+      <thead><tr id="ahead"></tr></thead>
+      <tbody id="abody"><tr><td colspan="9" style="color:var(--muted)">Loading…</td></tr></tbody>
     </table></div>
   </div>
 </details>
@@ -348,10 +367,10 @@ async function loadExempt() {
   D.exempt = new Set(names.map((n) => byName[n.toLowerCase()]).filter(Boolean).concat([BOND]));
 }
 async function loadMapping() {
-  try { const c = JSON.parse(localStorage.getItem("hcvalue.map") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("hcvalue.map2") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
   const m = await get(HCB + "mapping", 20000); D.map = {};
-  m.forEach((x) => D.map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0 });
-  try { localStorage.setItem("hcvalue.map", JSON.stringify({ at: Date.now(), m: D.map })); } catch (e) {}
+  m.forEach((x) => D.map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0, ha: x.highalch || 0 });
+  try { localStorage.setItem("hcvalue.map2", JSON.stringify({ at: Date.now(), m: D.map })); } catch (e) {}
 }
 // keep a rolling 4h of 5-minute blocks and 24h of hourly blocks, fetching only what's missing
 async function loadWindows(first) {
@@ -522,7 +541,7 @@ function makePlan() {
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
   // each slot takes the item with the best score × profit at the cash it would get: with a small stack that is
   // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
-  const pool = rows.filter((r) => !r.spike && !r.jump), used = new Set();
+  const held = lockedIds(), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))), used = new Set();
   while (picks.length < C.slots && left >= 1) {
     const budget = left / (C.slots - picks.length); let best = null;
     for (const c of pool) { if (used.has(c.id)) continue;
@@ -591,6 +610,7 @@ function chipsEl(r) {
   const c = document.createElement("div"); c.className = "chips";
   const list = r.chips.slice();
   if (r.low < r.buy) list.unshift(["ok", "now below buy"]);
+  const it_ = D.map[r.id]; if (it_ && it_.ha && D.nat && r.buy + D.nat < it_.ha) list.push(["ok", "below alch"]);
   if (r.z != null && r.z < -1) list.push(["ok", "cheap vs " + r.zBasis]);
   if (r.gap != null && r.gap < -0.1) list.push(["ok", "below main" + (r.gapTrend === "closing" ? ", closing" : "")]);
   if (r.gap != null && r.gap > 0.25) list.push(["warn", "above main"]);
@@ -610,11 +630,82 @@ function priceBtn(cls, label, price) {
   return b;
 }
 function nameBtn(item, cls) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = item.name; b.addEventListener("click", () => openDetail(item.id)); return b; }
-function rowEl(item, qty, buy, sell, meta) {
+function rowEl(item, qty, buy, sell, meta, extra) {
   const d = document.createElement("div"); d.className = "row";
-  const m = document.createElement("div"); m.className = "meta"; m.textContent = meta;
+  const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; if (extra) m.appendChild(extra);
   d.append(nameBtn(item, "iname"), priceBtn("qty", "Qty", qty), priceBtn("buy", "Buy", buy), priceBtn("sell", "List", sell), m);
   return d;
+}
+// ---- locked items: kept in this browser, per game mode ----
+function locks() { try { return JSON.parse(localStorage.getItem("hcvalue.locked") || "[]"); } catch (e) { return []; } }
+function saveLocks(a) { try { localStorage.setItem("hcvalue.locked", JSON.stringify(a)); } catch (e) {} }
+const lockedIds = () => new Set(locks().filter((x) => x.w === WORLD).map((x) => String(x.id)));
+function lockBtn(id, name, qty, paid) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn";
+  if (lockedIds().has(String(id))) { b.textContent = "Locked"; b.disabled = true; return b; }
+  b.textContent = "Lock"; b.setAttribute("aria-label", "Lock " + name + " to sell later");
+  b.addEventListener("click", () => { const a = locks(); a.push({ id: String(id), w: WORLD, qty: qty || 1, paid: paid || 0, at: Date.now() }); saveLocks(a); toast("Locked " + name); renderAll(); });
+  return b;
+}
+function renderHolds() {
+  const all_ = locks(), box = $("holds"), mine = all_.map((x, i) => [x, i]).filter(([x]) => x.w === WORLD);
+  $("holdBox").hidden = !mine.length; box.innerHTML = ""; if (!mine.length) return;
+  const C = ctx(), now = Date.now();
+  for (const [x, i] of mine) {
+    const it = D.map[x.id] || { n: "Item " + x.id }, L = D.latest[x.id];
+    const q = L && x.qty > 0 ? evalItem(x.id, Infinity, C, x.qty) : null;
+    const list = q ? q.sell : (L && L.high) || null;
+    const d = document.createElement("div"); d.className = "row";
+    const field = (cls, label, key) => { const w = document.createElement("div"); w.className = "price " + cls;
+      const k = document.createElement("span"); k.className = "k"; k.textContent = label;
+      const inp = document.createElement("input"); inp.type = "text"; inp.inputMode = "decimal"; inp.value = x[key] ? full(x[key]) : ""; inp.setAttribute("aria-label", label + " for " + it.n);
+      inp.addEventListener("change", () => { const a = locks(); if (a[i]) { a[i][key] = amount(inp.value); saveLocks(a); renderHolds(); } });
+      w.append(k, inp); return w; };
+    const m = document.createElement("div"); m.className = "meta";
+    const pl = list && x.paid ? (net(list, x.id) - x.paid) * x.qty : null;
+    m.textContent = (pl == null ? "" : "At this list price: " + (pl >= 0 ? "+" : "") + gp(pl) + " (" + sgn((net(list, x.id) / x.paid - 1) * 100, 1) + "%)" + (isMain() ? " after tax" : "") + " · ")
+      + (q ? "sells in ~" + hrs(x.qty / (C.share * q.VH / 4)) + " · " : "few recent trades · ") + "locked " + ago((now - x.at) / 1000);
+    const sold = document.createElement("button"); sold.type = "button"; sold.className = "lockbtn"; sold.textContent = "Sold";
+    sold.addEventListener("click", () => { const a = locks(); a.splice(i, 1); saveLocks(a); toast("Removed " + it.n); renderAll(); });
+    m.appendChild(sold);
+    d.append(nameBtn({ id: x.id, name: it.n }, "iname"), field("qty", "Qty", "qty"), field("buy", "Paid", "paid"), priceBtn("sell", "List", list), m);
+    box.appendChild(d);
+  }
+}
+// ---- high alch: buy below alch value minus a nature rune ----
+let alchData = [], asort = { key: "p4h", dir: -1 };
+function alchRows() {
+  const nr = all[561] ? all[561].buy : D.latest[561] && D.latest[561].high; D.nat = nr || null; if (!nr) return [];
+  const C = ctx(), maxP = amount($("amax").value) || Infinity, VL = {};
+  for (const b of C.fives) for (const id in b) { const x = b[id]; if (x.lowPriceVolume) VL[id] = (VL[id] || 0) + x.lowPriceVolume; }
+  const out = [];
+  for (const id in D.latest) {
+    const it = D.map[id], L = D.latest[id]; if (!it || !it.ha || !L.low || (C.f2p && it.m) || C.now - L.lowTime > 3 * 3600) continue;
+    const r = all[id], buy = r ? r.buy : L.low; if (buy > maxP) continue;
+    const each = it.ha - buy - nr; if (each <= 0) continue;
+    const n = Math.floor(Math.min(it.l || Infinity, C.share * (VL[id] || 0), C.cash / buy)); if (n < 1) continue;
+    out.push({ id, name: it.n, buy, ha: it.ha, each, limit: it.l, n, p4h: n * each, cost: n * buy, hrs: n / 1200, thin: !r });
+  }
+  return out;
+}
+const ACOLS = [["name", "Item"], ["buy", "Buy"], ["ha", "Alch"], ["each", "Profit each"], ["limit", "Limit"], ["n", "Qty / 4h"], ["p4h", "Profit / 4h"], ["cost", "Cash needed"], ["hrs", "Alch time"]];
+function renderAlch() {
+  head($("ahead"), ACOLS, asort, renderAlch);
+  $("natNote").textContent = D.nat ? "nature rune " + full(D.nat) : "nature rune price unavailable";
+  const q = $("asearch").value.trim().toLowerCase(), tb = $("abody");
+  const list = alchData.filter((r) => !q || r.name.toLowerCase().includes(q)).sort(cmp(asort)).slice(0, 100);
+  tb.innerHTML = "";
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="9" style="color:var(--muted)">Nothing below alch value right now.</td></tr>'; return; }
+  const frag = document.createDocumentFragment();
+  for (const r of list) {
+    const tr = document.createElement("tr"), td0 = document.createElement("td"); td0.appendChild(nameBtn(r, "tname"));
+    if (r.thin) { const c = document.createElement("div"); c.className = "chips"; c.innerHTML = '<span class="chip warn">few recent trades</span>'; td0.appendChild(c); }
+    tr.appendChild(td0);
+    [[full(r.buy)], [full(r.ha)], [full(r.each), "pos"], [r.limit ? full(r.limit) : "none"], [full(r.n)], [gp(r.p4h), "pos"], [gp(r.cost)], [hrs(r.hrs)]]
+      .forEach(([t, c]) => { const td = document.createElement("td"); td.textContent = t; if (c) td.className = c; tr.appendChild(td); });
+    frag.appendChild(tr);
+  }
+  tb.appendChild(frag);
 }
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
 function renderPicks() {
@@ -623,7 +714,7 @@ function renderPicks() {
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + " · tap the name for the scoring"));
+  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH), lockBtn(r.id, r.name, r.Q, r.buy)));
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {
@@ -702,9 +793,9 @@ function renderLookup() {
     const seen = L ? " · last traded " + full(L.low) + " / " + full(L.high) + ", " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0)) : "";
     if (r && qty) {
       const q = evalItem(id, Infinity, C, qty), h = qty / (C.share * q.VH / 4);
-      box.appendChild(rowEl(item, qty, q.buy, q.sell, "Selling " + full(qty) + ": about " + hrs(h) + " to sell at your " + Math.round(C.share * 100) + "% share" + (h > 24 ? " (over a day, consider listing lower or in batches)" : "") + seen));
-    } else if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
-    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, qty || null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0))));
+      box.appendChild(rowEl(item, qty, q.buy, q.sell, "Selling " + full(qty) + ": about " + hrs(h) + " to sell at your " + Math.round(C.share * 100) + "% share" + (h > 24 ? " (over a day, consider listing lower or in batches)" : "") + seen, lockBtn(id, it.n, qty, 0)));
+    } else if (r) box.appendChild(rowEl(item, r.Q, r.buy, r.sell, "Last traded " + full(L.low) + " / " + full(L.high) + " · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0)), lockBtn(id, it.n, r.Q, r.buy)));
+    else if (L && (L.low || L.high)) box.appendChild(rowEl(item, qty || null, L.low, L.high, "Few trades in the last 4h, so these are the latest prices · " + ago(now - Math.max(L.lowTime || 0, L.highTime || 0)), lockBtn(id, it.n, qty || 1, 0)));
     else box.appendChild(rowEl(item, null, null, null, "No recent trades"));
   }
 }
@@ -817,7 +908,7 @@ function renderDecant() {
 function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
-  if (!D.map || !D.five.size) return; rows = analyse(); decRows = decant(); setRows = itemSets(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); }
+  if (!D.map || !D.five.size) return; rows = analyse(); alchData = alchRows(); decRows = decant(); setRows = itemSets(); renderHolds(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -881,6 +972,8 @@ $("dClose").addEventListener("click", () => $("dlg").close());
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
 $("dsearch").addEventListener("input", renderDecant);
 $("ssearch").addEventListener("input", renderSets);
+$("asearch").addEventListener("input", renderAlch);
+$("amax").addEventListener("input", () => { alchData = alchRows(); renderAlch(); });
 $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
