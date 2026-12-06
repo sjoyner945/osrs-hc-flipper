@@ -928,13 +928,18 @@ function parseHistory(text) {
     const t = r.raw.replace(/\b(bought|sold|buy|sell|coins?|gp|each|ea)\b/gi, " "), tn = t.replace(/\(\d\)/g, " ");
     const nums = [...tn.matchAll(/\d[\d,.]*/g)].map((m) => ({ v: num(m[0]), i: m.index, s: m[0] }));
     const eachM = r.raw.match(/\(?\s*([\d,.]+)\s*(?:ea|each)\b/i), xM = r.raw.match(/([\d,.]+)\s*[x×]\s/i) || r.raw.match(/\s[x×]\s*([\d,.]+)/i);
-    let qty = xM ? num(xM[1]) : null, each = eachM ? num(eachM[1]) : null;
+    let qty = xM ? num(xM[1]) : null, each = eachM ? num(eachM[1]) : null, check = false;
     const big = nums.map((x) => x.v).filter((v) => v > 0);
     if (qty == null && big.length) qty = big.length > 1 ? Math.min(...big) : 1;
-    if (each == null && big.length) { const total = Math.max(...big); each = qty ? Math.round(total / qty) : total; }
+    const total = big.length > 1 || each == null ? Math.max(0, ...big) : 0, fromTotal = qty && total ? Math.round(total / qty) : 0;
+    if (each == null) each = fromTotal;
+    else if (fromTotal && Math.abs(fromTotal - each) > Math.max(1, each * 0.01)) check = true; // total and each disagree: one was misread
     const name = t.replace(/[x×]\s*[\d,.]+/gi, " ").replace(/[\d,.]+\s*[x×]?(?![)])/g, " ").replace(/[^A-Za-z'() -]/g, " ").replace(/\s+/g, " ").trim();
     const m = matchItem(name);
-    return { keep: !!m, side: r.side, id: m ? m.id : "", name: m ? m.n : name, qty: qty || 1, each: each || 0, raw: r.raw };
+    if (check && m && D.latest[m.id]) { // pick whichever reading sits nearer today's price
+      const L = D.latest[m.id], ref = L.high && L.low ? (L.high + L.low) / 2 : L.high || L.low;
+      if (ref && Math.abs(Math.log(fromTotal / ref)) < Math.abs(Math.log(each / ref))) each = fromTotal; }
+    return { keep: !!m, side: r.side, id: m ? m.id : "", name: m ? m.n : name, qty: qty || 1, each: each || 0, raw: r.raw, check };
   });
 }
 let review = [];
@@ -949,7 +954,7 @@ function renderReview() {
       r.id = m ? m.id : ""; r.name = m ? m.n : it.value; it.value = r.name; it.style.borderColor = r.id ? "" : "var(--hc)"; if (r.id) { r.keep = true; keep.checked = true; } });
     if (!r.id) it.style.borderColor = "var(--hc)";
     const q = document.createElement("input"); q.className = "n"; q.inputMode = "decimal"; q.value = full(r.qty); q.setAttribute("aria-label", "Quantity"); q.addEventListener("change", () => { r.qty = amount(q.value); q.value = full(r.qty); });
-    const e = document.createElement("input"); e.className = "n"; e.inputMode = "decimal"; e.value = full(r.each); e.setAttribute("aria-label", "Price each"); e.addEventListener("change", () => { r.each = amount(e.value); e.value = full(r.each); });
+    const e = document.createElement("input"); e.className = "n"; if (r.check) { e.style.borderColor = "var(--gold, #d9a441)"; e.title = "The total and the price each didn't agree; check this one"; } e.inputMode = "decimal"; e.value = full(r.each); e.setAttribute("aria-label", "Price each"); e.addEventListener("change", () => { r.each = amount(e.value); e.value = full(r.each); });
     const raw = document.createElement("td"); raw.textContent = r.raw || "added by hand";
     [keep, side, it, q, e].forEach((x) => { const td = document.createElement("td"); td.appendChild(x); tr.appendChild(td); }); tr.appendChild(raw);
     tb.appendChild(tr);
@@ -968,7 +973,7 @@ $("trFile").addEventListener("change", async () => {
       const rows = parseHistory(data.text); found += rows.length; review = review.concat(rows);
     }
     await worker.terminate();
-    $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below; rows outlined red need the item fixing." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
+    $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below: a red item box needs the item fixing, a gold price box means the total and the price each didn't agree." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
     renderReview();
   } catch (e) { $("trStatus").textContent = "Couldn't read the screenshot (" + e.message + "). You can still add trades by hand."; }
 });
