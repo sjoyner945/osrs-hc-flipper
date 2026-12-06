@@ -900,27 +900,29 @@ function tesseract() {
 }
 // the game's yellow/orange/white text on dark brown: scale up 3x and turn bright pixels black on white, which suits OCR
 // The game draws history text in orange (and some white) on dark brown; the item icon's stack number is yellow and
-// would repeat the quantity. Keep orange/white pixels as black on white, then scale so one font pixel becomes about
-// 4 pixels (Tesseract reads the pixel font best there) and thicken the strokes by one pixel when asked.
+// would repeat the quantity. history.js keeps the orange/white pixels and reads the price column's digits straight from
+// the game's pixel font; Tesseract only reads the item names (and is the fallback for screenshots it can't lay out).
 function loadImage(file) {
   return new Promise((ok, bad) => { const img = new Image(); img.onload = () => { URL.revokeObjectURL(img.src); ok(img); }; img.onerror = () => bad(new Error("not an image")); img.src = URL.createObjectURL(file); });
 }
-function prepImage(img, thicken) {
-  const w = img.naturalWidth, h = img.naturalHeight, c0 = document.createElement("canvas"); c0.width = w; c0.height = h;
-  const g0 = c0.getContext("2d"); g0.drawImage(img, 0, 0); const px = g0.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
-  for (let i = 0, k = 0; i < px.length; i += 4, k++) { const r = px[i], g = px[i + 1], b = px[i + 2];
-    const yellow = r > 200 && g > 200 && b < 90, white = r > 200 && g > 200 && b > 200, orange = r > 200 && g > 100 && g < 215 && b < 110;
-    m[k] = (orange || white) && !yellow ? 1 : 0; }
-  // font pixel size: the most common horizontal run of text pixels (1 on a PC screenshot, more on a phone's)
-  const runs = {}; for (let y = 0; y < h; y++) { let n = 0; for (let x = 0; x <= w; x++) { if (x < w && m[y * w + x]) n++; else if (n) { runs[n] = (runs[n] || 0) + 1; n = 0; } } }
-  const unit = +(Object.entries(runs).sort((a, b) => b[1] - a[1])[0] || [1])[0] || 1;
-  const k = Math.max(1, Math.min(6, 4 / unit, 4000 / Math.max(w, h))), W = Math.round(w * k), H = Math.round(h * k);
-  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), out = g.createImageData(W, H), o = out.data;
-  const on = (x, y) => m[Math.min(h - 1, Math.floor(y / k)) * w + Math.min(w - 1, Math.floor(x / k))];
+function maskOf(img) {
+  const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0); let m = History.textMask(g.getImageData(0, 0, w, h).data, w, h);
+  // a phone screenshot draws each font pixel as a block: sample the middle of each block to get back to the game's scale
+  const u = History.fontUnit(m, w, h); if (u <= 1) return { m, w, h };
+  const W = Math.floor(w / u), H = Math.floor(h / u), d = new Uint8Array(W * H), o = Math.floor(u / 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) d[y * W + x] = m[(y * u + o) * w + x * u + o];
+  return { m: d, w: W, h: H };
+}
+// black-on-white canvas of part of the mask, k× bigger, strokes thickened by a pixel, with a white margin
+function maskCanvas({ m, w, h }, [x0, y0, x1, y1], k, thick) {
+  x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 3); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 3);
+  const pad = 20, W = (x1 - x0 + 1) * k, H = (y1 - y0 + 1) * k, c = document.createElement("canvas"); c.width = W + 2 * pad; c.height = H + 2 * pad;
+  const g = c.getContext("2d"), out = g.createImageData(c.width, c.height), o = out.data; o.fill(255);
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && m[(y0 + Math.floor(y / k)) * w + x0 + Math.floor(x / k)];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let v = on(x, y); if (!v && thicken) v = (x > 0 && on(x - 1, y)) || (x < W - 1 && on(x + 1, y)) || (y > 0 && on(x, y - 1)) || (y < H - 1 && on(x, y + 1))
-      || (x > 0 && y > 0 && on(x - 1, y - 1)) || (x < W - 1 && y > 0 && on(x + 1, y - 1)) || (x > 0 && y < H - 1 && on(x - 1, y + 1)) || (x < W - 1 && y < H - 1 && on(x + 1, y + 1));
-    const i = (y * W + x) * 4; o[i] = o[i + 1] = o[i + 2] = v ? 0 : 255; o[i + 3] = 255; }
+    let v = on(x, y); if (!v && thick) v = on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) || on(x - 1, y - 1) || on(x + 1, y + 1) || on(x - 1, y + 1) || on(x + 1, y - 1);
+    if (v) { const i = ((y + pad) * c.width + x + pad) * 4; o[i] = o[i + 1] = o[i + 2] = 0; } }
   g.putImageData(out, 0, 0); return c;
 }
 // fuzzy item match (history.js): best run of words against every item name
@@ -932,16 +934,22 @@ function matchItem(text) {
   return m.i >= 0 && m.score >= 0.5 ? { id: nameIdx.ids[m.i], n: nameIdx.names[m.i], sc: m.score } : null;
 }
 async function readScreenshot(worker, file) {
-  const img = await loadImage(file), tries = [];
-  for (const thick of [true, false]) {
-    const { data } = await worker.recognize(prepImage(img, thick), {}, { blocks: true });
-    const rows = History.parse((data.lines || []).map((l) => ({ text: l.text, y0: l.bbox.y0, y1: l.bbox.y1 })));
-    tries.push(rows); if (rows.length && rows.every((r) => !r.check)) break;   // every row adds up: no need for a second read
+  const img = await loadImage(file), M = maskOf(img), rows = History.readMask(M.m, M.w, M.h);
+  if (rows.length) {
+    await worker.setParameters({ tessedit_pageseg_mode: "7" });   // one line of text: the item name
+    const out = [];
+    for (const r of rows) {
+      const { data } = await worker.recognize(maskCanvas(M, r.nameBox, 4, true)), text = data.text.replace(/\s+/g, " ").trim(), m = matchItem(text);
+      out.push({ keep: !!m && !r.check, side: r.side, id: m ? m.id : "", name: m ? m.n : text, qty: r.qty, each: r.each || 0, check: r.check,
+        raw: text + " · " + (r.total != null ? full(r.total) + " coins" : "total unread") + " · " + (r.each != null ? full(r.each) + " each" : "price unread") });
+    }
+    return out;
   }
-  // keep the read with the most rows whose total = quantity × price each
-  const good = (rows) => rows.filter((r) => !r.check).length;
-  const rows = tries.sort((a, b) => good(b) - good(a) || b.length - a.length)[0];
-  return rows.map((r) => { const m = matchItem(r.nameText); return { keep: !!m && !r.check, side: r.side, id: m ? m.id : "", name: m ? m.n : r.nameText, qty: r.qty, each: r.each, raw: r.raw, check: r.check }; });
+  // fallback: read the whole picture as text and group the lines into rows
+  await worker.setParameters({ tessedit_pageseg_mode: "6" });
+  const { data } = await worker.recognize(maskCanvas(M, [0, 0, M.w - 1, M.h - 1], 4, true), {}, { blocks: true });
+  return History.parse((data.lines || []).map((l) => ({ text: l.text, y0: l.bbox.y0, y1: l.bbox.y1 })))
+    .map((r) => { const m = matchItem(r.nameText); return { keep: !!m && !r.check, side: r.side, id: m ? m.id : "", name: m ? m.n : r.nameText, qty: r.qty, each: r.each, raw: r.raw, check: r.check }; });
 }
 let review = [];
 function renderReview() {
@@ -967,7 +975,7 @@ $("trFile").addEventListener("change", async () => {
   if (!D.map) { $("trStatus").textContent = "Item list still loading, try again in a moment."; return; }
   try {
     $("trStatus").textContent = "Loading the text reader…"; const T = await tesseract();
-    const worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "6" }); let found = 0;
+    const worker = await T.createWorker("eng"); let found = 0;
     for (const [i, f] of files.entries()) {
       $("trStatus").textContent = "Reading screenshot " + (i + 1) + " of " + files.length + "…";
       const rows = await readScreenshot(worker, f); found += rows.length; review = review.concat(rows);

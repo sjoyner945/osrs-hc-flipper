@@ -41,3 +41,30 @@ test("name matching ignores stray letters either side", () => {
   assert.ok(m.score >= 0.9);
   assert.equal(names[H.matchName("a Willow logs da", names, tris).i], "Willow logs");
 });
+
+// Real GE history screenshots (PC, the game's own scale), stored as raw RGBA
+const zlib = require("zlib"), fs = require("fs"), path = require("path");
+const SHOTS = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "ge-history.json.gz"))).toString());
+const read = (k) => { const s = SHOTS[k], px = Buffer.from(s.rgba, "base64"), m = H.textMask(px, s.w, s.h); return { unit: H.fontUnit(m, s.w, s.h), rows: H.readMask(m, s.w, s.h) }; };
+const expect = {
+  a: [["sell", 141, 899, 126759], ["buy", 370, 269, 99530], ["sell", 107, 418, 44726], ["buy", 500, 261, 130500]],
+  b: [["sell", 10, 16995, 169950], ["sell", 8, 5097, 40776]],
+  c: [["buy", 140, 1016, 142240], ["sell", 3500, 59, 206500], ["buy", 50, 4909, 245450]],
+  d: [["sell", 90, 349, 31410]]
+};
+for (const [k, rows] of Object.entries(expect)) test("pixel reader: screenshot " + k + " reads every row exactly", () => {
+  const r = read(k);
+  assert.equal(r.unit, 1);
+  assert.deepEqual(r.rows.map((x) => [x.side, x.qty, x.each, x.total]), rows);
+  for (const x of r.rows) { assert.equal(x.check, false); assert.ok(x.nameBox[2] > x.nameBox[0] && x.nameBox[3] > x.nameBox[1]); }
+});
+
+test("pixel reader: a phone-style 2x screenshot reads the same after scaling back", () => {
+  const s = SHOTS.d, px = Buffer.from(s.rgba, "base64"), W = s.w * 2, Hh = s.h * 2, big = Buffer.alloc(W * Hh * 4);
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) px.copy(big, (y * W + x) * 4, ((y >> 1) * s.w + (x >> 1)) * 4, ((y >> 1) * s.w + (x >> 1)) * 4 + 4);
+  const m = H.textMask(big, W, Hh), u = H.fontUnit(m, W, Hh);
+  assert.equal(u, 2);
+  const w2 = Math.floor(W / u), h2 = Math.floor(Hh / u), d = new Uint8Array(w2 * h2);
+  for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) d[y * w2 + x] = m[(y * u + 1) * W + x * u + 1];
+  assert.deepEqual(H.readMask(d, w2, h2).map((x) => [x.side, x.qty, x.each, x.total]), expect.d);
+});
