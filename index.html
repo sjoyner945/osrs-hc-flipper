@@ -255,8 +255,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
   <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the past hour's average instant-sell price), so it fills. The listing is never above the market now either (the past hour's average instant-buy price), so a peak that has passed doesn't set it (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the past hour's average instant-sell is already below your limit buy price, the buy offer goes 75% of the way from your limit buy down to it (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
-  <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours.</p>
-  <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last hour, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
+  <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours (moves under 5 gp are ignored, so cheap items aren't caught by a tick or two).</p>
+  <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last 2 hours, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Lopsided buy:sell volume isn't penalised (consumables are mostly bought, for example), but quantity and fill time are always sized on the quieter side. Items past 2:1 get a tag so you can see it.</p>
   <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (quantity × margin, where quantity is the smallest of the buy limit, your cash ÷ buy price and your share of the thinner side's 4h volume) · limit ROI · current ROI · margin ÷ hourly std dev · 24h margin holding up vs the 4h one · traded volume (gp on the quieter side) · current price below your buy price · cheap vs 7-day history · cheap vs main game · fill speed · 24h trend (last 4 hours' average vs the first 4 of the day). Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
@@ -467,8 +467,9 @@ function evalItem(id, budget, C, forceQ) {
       if (x.avgLowPrice && x.lowPriceVolume) { bk[k].l += x.avgLowPrice * x.lowPriceVolume; bk[k].lv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { bk[k].h += x.avgHighPrice * x.highPriceVolume; bk[k].hv += x.highPriceVolume; } }
     const hl = bk.map((b) => b.lv ? b.l / b.lv : null), hh = bk.map((b) => b.hv ? b.h / b.hv : null);
-    const oldLo = hl[3] ?? hl[2], crash = hl[0] && oldLo ? 1 - hl[0] / oldLo : 0;
-    const swingOf = (a) => { const v = a.filter((x) => x); return v.length > 1 ? (Math.max(...v) - Math.min(...v)) / Math.min(...v) : 0; };
+    const oldLo = hl[3] ?? hl[2], crash = hl[0] && oldLo && oldLo - hl[0] >= 5 ? 1 - hl[0] / oldLo : 0;
+    // ignore moves of under 5 gp: on cheap items a tick or two is a big percentage but not a real swing
+    const swingOf = (a) => { const v = a.filter((x) => x); if (v.length < 2) return 0; const hi_ = Math.max(...v), lo_ = Math.min(...v); return hi_ - lo_ < 5 ? 0 : (hi_ - lo_) / lo_; };
     const swing = Math.max(swingOf(hl), swingOf(hh));
     const prices = (Q) => {
       const wb = walk(lo, Q / share, true), ws = walk(hi, Q / share, false);
@@ -518,7 +519,7 @@ function evalItem(id, budget, C, forceQ) {
     if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
     if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
     if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
-    if (age >= 3600) why.push("One side hasn't traded in the last hour");
+    if (age >= 7200) why.push("One side hasn't traded in the last 2 hours");
     // a margin far wider than the item's typical spread over the day is usually a spike or a dead market
     if (r.cons != null && r.cons < 0.5) why.push("Margin is over twice its 24h average spread (" + full(margin24) + " gp), likely a spike");
     if (jump) why.push("Price moved sharply in the last hour, wait for it to settle");
