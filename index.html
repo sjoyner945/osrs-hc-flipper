@@ -258,7 +258,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <summary>How the prices work</summary>
   <div class="inner">
   <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now (the past hour's average instant-sell price), so it fills. The listing is never above the market now either (the past hour's average instant-buy price), so a peak that has passed doesn't set it (marked <i>moved in 4h</i>).</p>
+  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now, so it fills. "The market" is the past hour's volume-weighted average (VWAP) on each side, or the 4-hour VWAP if the past hour was thin on that side (trades in fewer than 3 five-minute windows, or under a quarter of a typical hour's volume). The listing is never above the market for buyers either, so a peak that has passed doesn't set it (marked <i>moved in 4h</i>).</p>
   <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the past hour's average instant-sell is already below your limit buy price, the buy offer goes 75% of the way from your limit buy down to it (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
   <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours (moves under 5 gp are ignored, so cheap items aren't caught by a tick or two).</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last 2 hours, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
@@ -451,20 +451,24 @@ function evalItem(id, budget, C, forceQ) {
       if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
     const ref = (L.high + L.low) / 2;
     // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
-    let rl = 0, rlv = 0, rh = 0, rhv = 0;
+    let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
     for (const b of recent) { const x = b[id]; if (!x) continue;
-      if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
-      if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
-    // "the market" for buying is the past hour's average instant-sell, not the single latest sale
-    const mkt = rlv ? rl / rlv : lo.reduce((s_, x) => s_ + x[0] * x[1], 0) / VL;
-    // buys stay at or above that (you want them filled); listings no higher than the past hour's average instant-buy
-    const nowLo = mkt, nowHi = rhv ? rh / rhv : L.high;
+      if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; rlb++; }
+      if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; rhb++; } }
+    // "the market" on each side is the past hour's VWAP, unless the past hour was thin on that side (trades in fewer
+    // than 3 five-minute windows, or under a quarter of a typical hour's volume): then the 4-hour VWAP, so one or two
+    // stray trades can't set it
+    const vw4Lo = lo.reduce((s_, x) => s_ + x[0] * x[1], 0) / VL, vw4Hi = hi.reduce((s_, x) => s_ + x[0] * x[1], 0) / VH;
+    const thinLo = rlb < 3 || rlv < 0.25 * VL / 4, thinHi = rhb < 3 || rhv < 0.25 * VH / 4;
+    const mkt = thinLo ? vw4Lo : rl / rlv, mktHi = thinHi ? vw4Hi : rh / rhv;
+    // buys stay at or above the market (you want them filled); listings no higher than the market for buyers
+    const nowLo = mkt, nowHi = mktHi;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
     const sigma = s24 || ref * 0.005;
-    // only list above the limit price when the past hour's buyers back it up, and by at most 2 std devs
-    const upHi = rhv ? Math.min(L.high, rh / rhv) : 0;
-    // "now" = the past hour's average trade on each side, so one stray print doesn't set current ROI
-    const curHi = rhv ? rh / rhv : L.high, curLo = rlv ? rl / rlv : L.low;
+    // only list above the limit price when buyers back it up, and by at most 2 std devs
+    const upHi = Math.min(L.high, mktHi);
+    // "now" = the same market VWAPs, so one stray print doesn't set current ROI
+    const curHi = mktHi, curLo = mkt;
     // has the past hour moved well away from the rest of the 4h window?
     const medLo4 = median(lo.map((x) => x[0])), medHi4 = median(hi.map((x) => x[0])), jumpTol = Math.max(3 * sigma, 0.1 * ref);
     const jump = (rlv && Math.abs(curLo - medLo4) > jumpTol) || (rhv && Math.abs(curHi - medHi4) > jumpTol);
