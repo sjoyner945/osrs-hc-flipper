@@ -814,6 +814,13 @@ function drawChart(host, r, mode) {
   for (const v of [lo + padY, (lo + hi) / 2, hi - padY]) { el("line", { x1: padL, x2: W - padR, y1: Y(v), y2: Y(v), stroke: "var(--line)" }); el("text", { x: padL - 4, y: Y(v) + 3, "text-anchor": "end" }, gp(v)); }
   el("line", { x1: padL, x2: W - padR, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "4 3" });
   el("line", { x1: padL, x2: W - padR, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "4 3" });
+  // VWAP of each side over the window shown
+  for (const [pi, vi, c, lab] of [[1, 2, "var(--good)", "sell VWAP"], [3, 4, "var(--gold)", "buy VWAP"]]) {
+    let pv = 0, v = 0; for (const q of pts) if (q[pi] && q[vi]) { pv += q[pi] * q[vi]; v += q[vi]; }
+    if (!v) continue; const y = Y(pv / v);
+    el("line", { x1: padL, x2: W - padR, y1: y, y2: y, stroke: c, "stroke-width": 2, "stroke-opacity": .35 });
+    el("text", { x: W - padR - 2, y: y - 3, "text-anchor": "end" }, lab + " " + full(pv / v));
+  }
   const line = (i, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1, "stroke-opacity": .45 }); seg = []; };
     let prevT = null; for (const q of pts) { if (!q[i] || (prevT != null && q[0] - prevT > step * (mode === "4h" ? 3 : 1))) flush(); if (q[i]) seg.push(X(q[0]).toFixed(1) + "," + Y(q[i]).toFixed(1)); prevT = q[0]; } flush(); };
   line(3, "var(--gold)"); line(1, "var(--good)");
@@ -839,7 +846,7 @@ function chartBlock(r, body) {
   const t = document.createElement("div"); t.className = "ctabs"; t.setAttribute("role", "group"); t.setAttribute("aria-label", "Chart range");
   const host = document.createElement("div"), cap = document.createElement("p"); cap.className = "note";
   const set = (m) => { [...t.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); drawChart(host, r, m);
-    cap.textContent = (m === "4h" ? "Each 5 minutes over the last 4 hours" : "Each hour over the last 24 hours") + ": green dots are instant-sells (where your buy fills), gold dots are instant-buys (where your listing fills); bigger dot = more traded, gap = no trades. Bars underneath show volume. Dashed lines are your buy (green) and list (gold). Hover a dot for details."; };
+    cap.textContent = (m === "4h" ? "Each 5 minutes over the last 4 hours" : "Each hour over the last 24 hours") + ": green dots are instant-sells (where your buy fills), gold dots are instant-buys (where your listing fills); bigger dot = more traded, gap = no trades. Bars underneath show volume. Dashed lines are your buy (green) and list (gold); the faint solid lines are each side's volume-weighted average price (VWAP) over the window. Hover a dot for details."; };
   for (const [m, label] of [["4h", "Last 4h · 5 min"], ["24h", "Last 24h · hourly"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.m = m; b.textContent = label; b.addEventListener("click", () => set(m)); t.appendChild(b); }
   bar.appendChild(t); body.append(bar, host, cap);
   return () => set("4h");
