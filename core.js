@@ -1,0 +1,371 @@
+/* GE Value Screener: ranking core. Pure functions over a data snapshot, so the page and Node (tests, the backtest
+   Action) run exactly the same logic. No DOM, no fetching.
+
+   const E = Core.engine(snapshot, settings)
+     snapshot: { world: "hc"|"main", map, latest, five: Map(ts -> block), hour: Map(ts -> block), main24, series,
+                 sets, exempt: Set(id), locks: [ids] }
+     settings: { cash, slots, share (percent), maxFill, minQty, minVol, minGp, f2p, weights, now (unix s, optional) }
+   E.analyse() -> ranked candidates (E.all holds every evaluated item, E.combos qualifying decants/set unpacks)
+   E.makePlan() -> { picks, left }
+*/
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Core = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+"use strict";
+const FACTORS = [
+  ["profit", "Profit per 4h cycle", 15, "Fill quantity × margin"],
+  ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
+  ["nowroi", "Current ROI", 10, "Latest instant-buy vs instant-sell spread"],
+  ["msig", "Margin ÷ std dev", 15, "Margin that survives normal price noise"],
+  ["cons", "24h margin holds", 10, "24h margin ÷ 4h margin"],
+  ["liq", "Traded volume", 10, "gp traded on the quieter side over 4h, busier is better"],
+  ["entry", "Now below buy price", 5, "Current instant-sell vs your limit buy"],
+  ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
+  ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
+  ["speed", "Fill speed", 5, "Hours to fill the target"],
+  ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"],
+  ["alch", "Near alch value", 10, "How close the buy price is to the high alch value after a nature rune; a floor under the price"]
+];
+
+const gp = (n) => { if (n == null || !isFinite(n)) return "–"; const a = Math.abs(n), s = n < 0 ? "-" : "";
+  if (a >= 1e7) return s + (a / 1e6).toFixed(1) + "m"; if (a >= 1e6) return s + (a / 1e6).toFixed(2) + "m"; if (a >= 1e5) return s + Math.round(a / 1e3) + "k"; if (a >= 1e4) return s + (a / 1e3).toFixed(1) + "k"; return s + Math.round(a).toLocaleString("en-GB"); };
+const full = (n) => n == null || !isFinite(n) ? "–" : Math.round(n).toLocaleString("en-GB");
+const pct = (n, d) => n == null || !isFinite(n) ? "–" : (n * 100).toFixed(d == null ? (Math.abs(n) < 0.1 ? 1 : 0) : d) + "%";
+const sgn = (n, d) => n == null || !isFinite(n) ? "–" : (n > 0 ? "+" : "") + n.toFixed(d);
+const hrs = (h) => !isFinite(h) ? "–" : h < 1 ? Math.max(1, Math.round(h * 60)) + "m" : h.toFixed(1) + "h";
+
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+const sd = (a) => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+const median = (a) => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
+// price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
+// the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
+// dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
+function walk(pts, need, asc) {
+  const s = pts.slice().sort((a, b) => asc ? a[0] - b[0] : b[0] - a[0]);
+  let cum = 0, prev = s.length ? s[0][0] : null;
+  for (const [p, v] of s) {
+    if (cum + v >= need) return prev + (p - prev) * Math.max(0, need - cum) / v;
+    cum += v; prev = p;
+  }
+  return s.length ? s[s.length - 1][0] : null;
+}
+
+
+function engine(S, O) {
+  S = S || {}; O = O || {};
+  const isMain = () => S.world === "main";
+  const DEFAULT_W = {}; FACTORS.forEach(([k, , d]) => DEFAULT_W[k] = d);
+  const WT = Object.assign({}, DEFAULT_W, O.weights || {});
+  const cache = { byName: null, nat: null };
+  let all = {}, rows = [], combos = [];
+  const BOND = "13190";
+  const tax = (p, id) => !isMain() || (S.exempt && S.exempt.has(String(id))) ? 0 : Math.min(Math.floor(p * 0.02), 5e6);
+  const net = (p, id) => p - tax(p, id);
+  // a bond bought on the GE is untradeable until you pay 10% of its value to convert it, so that comes off any resale
+  const fee = (id, ref) => String(id) === BOND ? Math.round(ref * 0.1) : 0;
+
+  function ctx() {
+    const cash = (+O.cash || 0), slots = +O.slots || 4;
+    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100));
+    const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, +O.minVol || 0), minGp = (+O.minGp || 0);
+    const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
+    const per = cash / slots, now = O.now || Date.now() / 1000;
+    const fiveE = [...S.five.entries()], lastFive = Math.max(...S.five.keys()), fives = fiveE.map((x) => x[1]);
+    const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hours = [...S.hour.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const recent2 = fiveE.filter((x) => x[0] > lastFive - 7200).map((x) => x[1]);
+    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours };
+  }
+  // everything about one item, sized for a given cash budget
+  function evalItem(id, budget, C, forceQ) {
+      const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours } = C;
+      const it = S.map[id], L = S.latest[id]; if (!it || !L || !L.high || !L.low) return null;
+      const lo = [], hi = []; let VL = 0, VH = 0;
+      for (const b of fives) { const x = b[id]; if (!x) continue;
+        if (x.avgLowPrice && x.lowPriceVolume) { lo.push([x.avgLowPrice, x.lowPriceVolume]); VL += x.lowPriceVolume; }
+        if (x.avgHighPrice && x.highPriceVolume) { hi.push([x.avgHighPrice, x.highPriceVolume]); VH += x.highPriceVolume; } }
+      if (!lo.length || !hi.length) return null;
+      const mids = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
+      for (const b of hours) { const x = b[id]; hHi.push(x && x.avgHighPrice || null); hLo.push(x && x.avgLowPrice || null); if (!x) continue;
+        const m = x.avgHighPrice && x.avgLowPrice ? (x.avgHighPrice + x.avgLowPrice) / 2 : (x.avgHighPrice || x.avgLowPrice); if (m) mids.push(m);
+        if (x.avgHighPrice) { highs.push(x.avgHighPrice); sh += x.avgHighPrice * x.highPriceVolume; sv += x.highPriceVolume; }
+        if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
+      const ref = (L.high + L.low) / 2;
+      // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
+      let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
+      for (const b of recent) { const x = b[id]; if (!x) continue;
+        if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; rlb++; }
+        if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; rhb++; } }
+      // "the market" on each side is the past hour's VWAP, unless the past hour was thin on that side (trades in fewer
+      // than 3 five-minute windows, or under a quarter of a typical hour's volume): then the 4-hour VWAP, so one or two
+      // stray trades can't set it
+      const vw4Lo = lo.reduce((s_, x) => s_ + x[0] * x[1], 0) / VL, vw4Hi = hi.reduce((s_, x) => s_ + x[0] * x[1], 0) / VH;
+      const thinLo = rlb < 3 || rlv < 0.25 * VL / 4, thinHi = rhb < 3 || rhv < 0.25 * VH / 4;
+      const mkt = thinLo ? vw4Lo : rl / rlv, mktHi = thinHi ? vw4Hi : rh / rhv;
+      // buys stay at or above the market (you want them filled); listings no higher than the market for buyers
+      const nowLo = mkt, nowHi = mktHi;
+      const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
+      const sigma = s24 || ref * 0.005;
+      // only list above the limit price when buyers back it up, and by at most 2 std devs
+      const upHi = Math.min(L.high, mktHi);
+      // "now" = the same market VWAPs, so one stray print doesn't set current ROI
+      const curHi = mktHi, curLo = mkt;
+      // has the past hour moved well away from the rest of the 4h window?
+      const medLo4 = median(lo.map((x) => x[0])), medHi4 = median(hi.map((x) => x[0])), jumpTol = Math.max(3 * sigma, 0.1 * ref);
+      const jump = (rlv && Math.abs(curLo - medLo4) > jumpTol) || (rhv && Math.abs(curHi - medHi4) > jumpTol);
+      // hour-by-hour over the 4h window: a collapse in the selling price, or prices swinging hour to hour
+      const bk = [0, 1, 2, 3].map(() => ({ l: 0, lv: 0, h: 0, hv: 0 }));
+      for (const [t, b] of C.fiveE) { const x = b[id], k = Math.floor((C.lastFive - t) / 3600); if (!x || k < 0 || k > 3) continue;
+        if (x.avgLowPrice && x.lowPriceVolume) { bk[k].l += x.avgLowPrice * x.lowPriceVolume; bk[k].lv += x.lowPriceVolume; }
+        if (x.avgHighPrice && x.highPriceVolume) { bk[k].h += x.avgHighPrice * x.highPriceVolume; bk[k].hv += x.highPriceVolume; } }
+      const hl = bk.map((b) => b.lv ? b.l / b.lv : null), hh = bk.map((b) => b.hv ? b.h / b.hv : null);
+      const oldLo = hl[3] ?? hl[2], crash = hl[0] && oldLo && oldLo - hl[0] >= 5 ? 1 - hl[0] / oldLo : 0;
+      // ignore moves of under 5 gp: on cheap items a tick or two is a big percentage but not a real swing
+      const swingOf = (a) => { const v = a.filter((x) => x); if (v.length < 2) return 0; const hi_ = Math.max(...v), lo_ = Math.min(...v); return hi_ - lo_ < 5 ? 0 : (hi_ - lo_) / lo_; };
+      const swing = Math.max(swingOf(hl), swingOf(hh));
+      const prices = (Q) => {
+        const wb = walk(lo, Q / share, true), ws = walk(hi, Q / share, false);
+        const ibuy = Math.round(Math.max(wb, nowLo)), isell = Math.round(Math.min(ws, nowHi));
+        // buy offer: when the market is already below our limit price, go 75% of the way down to it rather than overpay
+        const buy = mkt < ibuy ? Math.max(Math.ceil(mkt), Math.min(ibuy, Math.round(ibuy - 0.75 * (ibuy - mkt)))) : ibuy;
+        // listing: if buyers are paying more than our limit price right now, list most of the way up to them
+        const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
+        // 1 gp better than the level we worked out, so the offer sits at the front of the queue (not on cheap items,
+        // where 1 gp is a big slice of the price)
+        return { wb, ws, ibuy, isell, buy: buy >= 100 ? buy + 1 : buy, sell: sell >= 100 ? sell - 1 : sell };
+      };
+      // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
+      const fillCap = share * Math.min(VL, VH) * maxFill / 4;
+      const sizeQ = (price) => Math.floor(Math.min(it.l || Infinity, budget / price, fillCap));
+      let Q, P;
+      if (forceQ) { Q = forceQ; P = prices(Q); }   // a quantity you already hold: price for exactly that many
+      else {
+        Q = sizeQ(ref); P = prices(Q);
+        const Q2 = sizeQ(P.buy); if (Q2 !== Q) { Q = Q2; P = prices(Q); }
+        Q = Math.max(0, Math.min(Q, Math.floor(budget / P.buy)));
+      }
+      const { wb, ws, ibuy, isell, buy, sell } = P;
+      const anchored = wb < nowLo || ws > nowHi;
+      const conv = fee(id, ref), margin = net(sell, id) - conv - buy, roi = (net(isell, id) - conv - ibuy) / ibuy;
+      const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
+      const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
+      const margin24 = sv && lv ? sh / sv - lh / lv : null;
+      const medHi = median(highs), sdHi = sd(highs);
+      const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
+      const main = S.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
+      const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
+        trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
+        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+        z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
+      if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
+      if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
+      else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);
+      if (anchored && (ibuy - wb > sigma || ws - isell > sigma)) r.chips.push(["warn", "moved in 4h"]);
+      if (VH / VL < 0.5) r.chips.push(["warn", "more sellers than buyers"]); else if (VH / VL > 2) r.chips.push(["warn", "more buyers than sellers"]);
+      if (mids.length < 8) r.chips.push(["warn", "thin history"]);
+      if (margin / buy > 0.4) r.chips.push(["bad", "margin over 40%, check in game"]);
+      if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
+      if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.ok = false; return r; }
+      const why = r.why = [];
+      if (budget < buy) why.push("One costs more than your cash per slot");
+      else if (Q < minQty) why.push("Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
+      if (Math.min(VL, VH) * ref < minGp) why.push("Only " + gp(Math.min(VL, VH) * ref) + " gp traded on the quieter side in 4h (min " + gp(minGp) + ")");
+      if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
+      if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
+      if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
+      if (age >= 7200) why.push("One side hasn't traded in the last 2 hours");
+      // a margin far wider than the item's typical spread over the day is usually a spike or a dead market
+      if (r.cons != null && r.cons < 0.5) why.push("Margin is over twice its 24h average spread (" + full(margin24) + " gp), likely a spike");
+      if (jump) why.push("Price moved sharply in the last hour, wait for it to settle");
+      if (crash > 0.25) why.push("Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
+      if (swing > 0.25) why.push("Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
+      r.ok = !why.length;
+      return r;
+  }
+  function analyse() {
+    const C = ctx(), out = []; all = {};
+    for (const id in S.latest) { const r = evalItem(id, C.per, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
+    const nat = all[561] ? all[561].buy : S.latest[561] && S.latest[561].high; cache.nat = nat || null;
+    // alch floor: what high-alching returns as a share of the buy price, minus 1 (0 = alching gets your money back)
+    for (const id in all) { const r = all[id], ha = S.map[id] && S.map[id].ha; r.alchFloor = ha && nat ? (ha - nat) / r.buy - 1 : -1; }
+    applySeries();
+    combos = makeCombos(C);
+    score(out.concat(combos));
+    rows = out;
+    return out;
+  }
+  // fill the buy slots; each pick gets an even share of the cash still unspent, so money a limit-capped or
+  // volume-capped item can't use rolls on to the next slot, then any remainder tops up the picks
+  // decants and set unpacks as single picks: both legs must pass the same liquidity and stability checks as items
+  function legOk(r, C) { return r && r.age < 7200 && !r.spike && !r.jump && r.swing <= 0.25 && r.crash <= 0.25 && Math.min(r.VL, r.VH) * r.ref >= C.minGp && r.VL >= C.minVol && r.VH >= C.minVol; }
+  function sizeCombo(c, budget, C) {
+    const share = C.share;
+    if (c.kind === "decant") {
+      const a = c.a, b = c.b, pdBuy = a.buy / a.doses;
+      const doses = Math.floor(Math.min((a.limit || Infinity) * a.doses, share * a.VL * a.doses, share * b.VH * b.doses, budget / pdBuy));
+      const nA = Math.floor(doses / a.doses), nB = Math.floor(nA * a.doses / b.doses); if (nB < 1) return null;
+      const p4h = nB * net(b.sell, b.id) - nA * a.buy, fillH = Math.max(nA / (share * a.VL / 4), nB / (share * b.VH / 4));
+      if (p4h <= 0 || fillH > C.maxFill || nA < C.minQty) return null;
+      return Object.assign({}, c, { Q: nA, nB, buy: a.buy, sell: b.sell, p4h, fillH, ok: true,
+        meta: "Decant to (" + b.doses + ") at Bob Barter, list " + full(nB) + " × (" + b.doses + ")" });
+    }
+    const st = c.set, pcs = c.pieces;
+    const n = Math.floor(Math.min(st.limit || Infinity, share * st.VL, ...pcs.map((x) => share * x.VH), budget / st.buy)); if (n < Math.max(1, C.minQty)) return null;
+    const gets = pcs.reduce((s_, x) => s_ + net(x.sell, x.id), 0), p4h = n * (gets - st.buy);
+    const fillH = Math.max(n / (share * st.VL / 4), ...pcs.map((x) => n / (share * x.VH / 4)));
+    if (p4h <= 0 || fillH > C.maxFill) return null;
+    return Object.assign({}, c, { Q: n, buy: st.buy, sell: pcs.reduce((s_, x) => s_ + x.sell, 0), p4h, fillH, ok: true,
+      meta: "Unpack at the GE clerk, list " + pcs.map((x) => x.name + " @ " + full(x.sell)).join(", ") });
+  }
+  function makeCombos(C) {
+    const out = [], f2p = C.f2p;
+    for (const d of decant()) {
+      if (!legOk(d.a, C) || !legOk(d.b, C)) continue;
+      const c = sizeCombo({ kind: "decant", id: "dec:" + d.base, legId: d.a.id, name: d.base + " (" + d.a.doses + ") → (" + d.b.doses + ")", a: d.a, b: d.b, roi: d.roi,
+        liq: Math.min(d.a.liq, d.b.liq), trend: Math.min(d.a.trend ?? 0, d.b.trend ?? 0) }, C.per, C);
+      if (c) out.push(c);
+    }
+    if (S.sets) {
+      if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; }
+      for (const name in S.sets) {
+        const st = all[cache.byName[name.toLowerCase()]], pcs = S.sets[name].map((n) => all[cache.byName[n.toLowerCase()]]);
+        if (!legOk(st, C) || pcs.some((x) => !legOk(x, C)) || (f2p && [st, ...pcs].some((x) => x.members))) continue;
+        const gets = pcs.reduce((s_, x) => s_ + net(x.sell, x.id), 0); if (gets <= st.buy) continue;
+        const c = sizeCombo({ kind: "set", id: "set:" + name, legId: st.id, name: name + " → pieces", set: st, pieces: pcs, roi: (gets - st.buy) / st.buy,
+          liq: Math.min(st.liq, ...pcs.map((x) => x.liq)), trend: Math.min(st.trend ?? 0, ...pcs.map((x) => x.trend ?? 0)) }, C.per, C);
+        if (c) out.push(c);
+      }
+    }
+    return out;
+  }
+  function makePlan() {
+    const C = ctx(), picks = []; let left = C.cash;
+    const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
+    // each slot takes the item with the best score × profit at the cash it would get: with a small stack that is
+    // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
+    const held = new Set((S.locks || []).map(String)), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))).concat(combos), used = new Set();
+    const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
+    while (picks.length < C.slots && left >= 1) {
+      const budget = left / (C.slots - picks.length); let best = null;
+      for (const c of pool) { if (used.has(c.id)) continue;
+        const r = ev(c, budget); if (!r || !r.ok) continue;
+        const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
+      if (!best) break;
+      used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
+    }
+    for (let i = 0; i < picks.length && left >= 1; i++) {
+      const p = picks[i], r = ev(p, p.Q * p.buy + left);
+      if (r && r.ok && r.Q > p.Q) { left -= r.Q * r.buy - p.Q * p.buy; picks[i] = carry(p, r); }
+    }
+    picks.forEach((p) => { if (!p.kind) all[p.id] = p; });
+    return { picks, left };
+  }
+  // enrich with 7-day history and the HC-vs-main trend where we have the series
+  function applySeries() {
+    for (const id in S.series) { const r = all[id], s = S.series[id]; if (!r || !s.hc.length) continue;
+      const last7 = s.hc.slice(-28).map((p) => p[1]), sd7 = sd(last7);
+      if (sd7 && last7.length >= 8) { r.z = (r.ref - mean(last7)) / sd7; r.zBasis = "7d"; }
+      r.hist30 = s.hc;
+      if (s.main.length) { const mm = new Map(s.main), gaps = s.hc.filter((p) => mm.has(p[0])).map((p) => [p[0], p[1] / mm.get(p[0]) - 1]);
+        if (gaps.length > 4) { const g = gaps[gaps.length - 1][1], g7 = (gaps.find((p) => p[0] >= gaps[gaps.length - 1][0] - 7 * 86400) || gaps[0])[1];
+          r.gapTrend = Math.abs(g) < Math.abs(g7) ? "closing" : "widening"; } }
+    }
+  }
+  function score(list) {
+    const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
+      main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor };
+    const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0) || 1;
+    list.forEach((r) => r.score = 0);
+    for (const [k] of FACTORS) {
+      const xs = list.map((r) => [val[k](r), r]).filter((x) => x[0] != null && isFinite(x[0])).sort((a, b) => a[0] - b[0]);
+      const n = xs.length; xs.forEach(([, r], i) => r["f_" + k] = n > 1 ? i / (n - 1) : 0.5);
+      list.forEach((r) => { if (r["f_" + k] == null) r["f_" + k] = 0.5; r.score += WT[k] * r["f_" + k]; });
+    }
+    list.forEach((r) => { r.score = r.score / tot * 100; if (r.spike) r.score *= 0.5; });
+  }
+
+  // ---- decanting ----
+  function decant() {
+    const cash = (+O.cash || 0), per = cash / (+O.slots || 4);
+    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100)), f2p = !!O.f2p;
+    const groups = {};
+    for (const id in all) { const r = all[id]; if (!r.dose || / mix/i.test(r.name)) continue;
+      const m = r.name.match(/^(.*?)\s*\(([1-4])\)$/); if (!m) continue;
+      (groups[m[1]] = groups[m[1]] || []).push(Object.assign({ doses: +m[2] }, r)); }
+    const out = [];
+    for (const base in groups) { const g = groups[base]; if (g.length < 2 || (f2p && g[0].members)) continue;
+      let best = null;
+      for (const a of g) for (const b of g) { if (a === b) continue;
+        if (a.age > 3 * 3600 || b.age > 3 * 3600) continue;
+        const pdBuy = a.buy / a.doses, pdSell = net(b.sell, b.id) / b.doses, each = pdSell - pdBuy; if (each <= 0) continue;
+        const doses = Math.floor(Math.min((a.limit || Infinity) * a.doses, share * a.VL * a.doses, share * b.VH * b.doses, per / pdBuy));
+        if (doses < b.doses) continue;
+        const p4h = doses * each;
+        if (!best || p4h > best.p4h) best = { base, a, b, pdBuy, pdSell, each, doses, p4h, cost: doses * pdBuy, roi: each / pdBuy };
+      }
+      if (best) out.push(best);
+    }
+    return out;
+  }
+
+  // ---- rendering ----
+
+  function alchRows(maxPrice) {
+    const nr = all[561] ? all[561].buy : S.latest[561] && S.latest[561].high; cache.nat = nr || null; if (!nr) return [];
+    const C = ctx(), maxP = (+maxPrice || Infinity), VL = {};
+    for (const b of C.fives) for (const id in b) { const x = b[id]; if (x.lowPriceVolume) VL[id] = (VL[id] || 0) + x.lowPriceVolume; }
+    const out = [];
+    for (const id in S.latest) {
+      const it = S.map[id], L = S.latest[id]; if (!it || !it.ha || !L.low || (C.f2p && it.m) || C.now - L.lowTime > 3 * 3600) continue;
+      const r = all[id], buy = r ? r.buy : L.low; if (buy > maxP) continue;
+      const each = it.ha - buy - nr; if (each <= 0) continue;
+      const n = Math.floor(Math.min(it.l || Infinity, C.share * (VL[id] || 0), C.cash / buy)); if (n < 1) continue;
+      out.push({ id, name: it.n, buy, ha: it.ha, each, limit: it.l, n, p4h: n * each, cost: n * buy, hrs: n / 1200, thin: !r });
+    }
+    return out;
+  }
+
+  function sidePx(id, side) {
+    const r = all[id], L = S.latest[id], now = Date.now() / 1000; if (!L) return null;
+    let v24 = 0; for (const b of S.hour.values()) { const x = b[id]; if (x) v24 += (side === "buy" ? x.lowPriceVolume : x.highPriceVolume) || 0; }
+    if (r && r.age < 3 * 3600) return { id, p: side === "buy" ? r.buy : r.sell, vol: side === "buy" ? r.VL : r.VH, age: now - (side === "buy" ? L.lowTime : L.highTime), limit: r.limit, name: r.name };
+    const p = side === "buy" ? L.low : L.high, t = side === "buy" ? L.lowTime : L.highTime;
+    if (!p || now - t > 86400) return null;
+    return { id, p, vol: v24 / 6, age: now - t, limit: S.map[id].l, name: S.map[id].n };
+  }
+  function itemSets() {
+    if (!S.sets) return [];
+    const cash = (+O.cash || 0), slots = +O.slots || 4, per = cash / slots;
+    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100)), f2p = !!O.f2p;
+    if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; }
+    const out = [];
+    for (const name in S.sets) {
+      const sid = cache.byName[name.toLowerCase()], pids = S.sets[name].map((n) => cache.byName[n.toLowerCase()]);
+      if (!sid || pids.some((x) => !x) || (f2p && [sid, ...pids].some((x) => S.map[x].m))) continue;
+      // pack: buy every piece, sell the set
+      { const pcs = pids.map((x) => sidePx(x, "buy")), st = sidePx(sid, "sell");
+        if (st && pcs.every((x) => x) && pids.length <= slots) {
+          const cost = pcs.reduce((s, x) => s + x.p, 0), each = net(st.p, sid) - cost;
+          const n = Math.floor(Math.min(...pcs.map((x) => Math.min(x.limit || Infinity, share * x.vol)), share * st.vol, per * pids.length / cost));
+          if (each > 0 && n >= 1) out.push({ name, dir: "Pieces → set", cost, gets: st.p, each, n, slotsUsed: pids.length, age: Math.max(st.age, ...pcs.map((x) => x.age)),
+            how: "Buy " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") + "; list set @ " + full(st.p) }); } }
+      // unpack: buy the set, sell every piece
+      { const st = sidePx(sid, "buy"), pcs = pids.map((x) => sidePx(x, "sell"));
+        if (st && pcs.every((x) => x)) {
+          const gets = pcs.reduce((s, x) => s + net(x.p, x.id), 0), each = gets - st.p;
+          const n = Math.floor(Math.min(st.limit || Infinity, share * st.vol, ...pcs.map((x) => share * x.vol), per / st.p));
+          if (each > 0 && n >= 1) out.push({ name, dir: "Set → pieces", cost: st.p, gets, each, n, slotsUsed: 1, age: Math.max(st.age, ...pcs.map((x) => x.age)),
+            how: "Buy set @ " + full(st.p) + "; list " + pcs.map((x) => x.name + " @ " + full(x.p)).join(", ") }); } }
+    }
+    out.forEach((o) => { o.roi = o.each / o.cost; o.p4h = o.n * o.each; });
+    return out;
+  }
+
+  function idByName(name) { if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; } return cache.byName[String(name).toLowerCase()]; }
+  return {
+    analyse, makePlan, evalItem, ctx, decant, itemSets, alchRows, idByName, tax, net, fee, isMain,
+    get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
+  };
+}
+return { engine, FACTORS, BOND: "13190", walk, mean, sd, median, gp, full, pct, sgn, hrs };
+});
