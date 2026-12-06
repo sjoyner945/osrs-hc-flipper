@@ -1,7 +1,25 @@
 {
   "note": "Settings the backtest Action ranks with, per game mode. Defaults match the page's Settings, with cash set to a typical stack for each mode. Weights are the page defaults.",
   "settings": {
-    "hc":   { "cash": 350000,   "slots": 4, "share": 30, "maxFill": 4, "minQty": 1, "minVol": 5, "minGp": 50000, "f2p": false },
-    "main": { "cash": 50000000, "slots": 4, "share": 30, "maxFill": 4, "minQty": 1, "minVol": 5, "minGp": 50000, "f2p": false }
+    "hc": {
+      "cash": 10000000,
+      "slots": 4,
+      "share": 30,
+      "maxFill": 4,
+      "minQty": 1,
+      "minVol": 5,
+      "minGp": 50000,
+      "f2p": false
+    },
+    "main": {
+      "cash": 50000000,
+      "slots": 4,
+      "share": 30,
+      "maxFill": 4,
+      "minQty": 1,
+      "minVol": 5,
+      "minGp": 50000,
+      "f2p": false
+    }
   }
 }

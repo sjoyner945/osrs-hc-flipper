@@ -257,7 +257,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <details class="panel more" id="btBox">
   <summary>Backtest</summary>
   <div class="inner">
-    <p class="note">Every 30 minutes a GitHub Action ranks both game modes with the same logic as this page (cash 350k on Hardcore, 50m on the main game, other settings at their defaults). It logs the picks, the top 50 and 50 excluded items, then checks each one 4, 8 and 12 hours later against the prices that actually followed: your buy fills from 30% of the instant-sells at or below it, the listing goes up once the buy is complete, and anything unsold is valued at the last hour's selling price.</p>
+    <p class="note">Every 30 minutes a GitHub Action ranks both game modes with the same logic as this page (cash 10m on Hardcore, 50m on the main game, other settings at their defaults; only records made with the current settings are shown). It logs the picks, the top 50 and 50 excluded items, then checks each one 4, 8 and 12 hours later against the prices that actually followed: your buy fills from 30% of the instant-sells at or below it, the listing goes up once the buy is complete, and anything unsold is valued at the last hour's selling price.</p>
     <div class="lookbar">
       <select id="btMode" class="filter" aria-label="Game mode"><option value="hc">Hardcore</option><option value="main">Main game</option></select>
       <select id="btDays" class="filter" aria-label="Date range"><option value="1">Last day</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select>
@@ -784,7 +784,9 @@ async function loadBacktest() {
     const idx = await (await fetch(BT + "index.json", { cache: "no-store" })).json();
     const mode = $("btMode").value, days = +$("btDays").value, since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
     const pick = (list) => list.filter((f) => f.endsWith("-" + mode + ".jsonl.gz") && f.slice(0, 10) >= since);
-    const recs = (await Promise.all(pick(idx.records).map((f) => btLines("records/" + f)))).flat();
+    // only records made with the Action's current settings, so a settings change doesn't mix two experiments
+    const cur = idx.config && idx.config.settings && JSON.stringify(idx.config.settings[mode]);
+    const recs = (await Promise.all(pick(idx.records).map((f) => btLines("records/" + f)))).flat().filter((r) => !cur || r.settings === cur);
     const res = (await Promise.all(pick(idx.results).map((f) => btLines("results/" + f)))).flat();
     btData = { idx, recs, res };
     renderBacktest();
