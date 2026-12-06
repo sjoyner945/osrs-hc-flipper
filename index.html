@@ -936,9 +936,9 @@ function parseHistory(text) {
     else if (fromTotal && Math.abs(fromTotal - each) > Math.max(1, each * 0.01)) check = true; // total and each disagree: one was misread
     const name = t.replace(/[x×]\s*[\d,.]+/gi, " ").replace(/[\d,.]+\s*[x×]?(?![)])/g, " ").replace(/[^A-Za-z'() -]/g, " ").replace(/\s+/g, " ").trim();
     const m = matchItem(name);
-    if (check && m && D.latest[m.id]) { // pick whichever reading sits nearer today's price
+    if (check && m && D.latest[m.id]) { // keep the price each unless it is far from today's price
       const L = D.latest[m.id], ref = L.high && L.low ? (L.high + L.low) / 2 : L.high || L.low;
-      if (ref && Math.abs(Math.log(fromTotal / ref)) < Math.abs(Math.log(each / ref))) each = fromTotal; }
+      if (ref && Math.abs(Math.log(each / ref)) > Math.log(2) && Math.abs(Math.log(fromTotal / ref)) < Math.log(1.3)) each = fromTotal; } // only swap when the price each is way off and the total fits
     return { keep: !!m, side: r.side, id: m ? m.id : "", name: m ? m.n : name, qty: qty || 1, each: each || 0, raw: r.raw, check };
   });
 }
