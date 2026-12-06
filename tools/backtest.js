@@ -136,7 +136,10 @@ async function runMode(mode, meta) {
   const settingsKey = JSON.stringify(CONFIG.settings[mode]);
   const base = (r) => ({ ts: now, mode, settings: settingsKey, ref: r.ref, sigma: r.sigma, score: round(r.score, 2), zBasis: r.zBasis });
   const factors = (r) => { const o = {}; for (const [k] of Core.FACTORS) o[k] = [round(factorValue(k, r), 6), round(r["f_" + k], 4)]; return o; };
-  const itemRec = (r, extra) => Object.assign(base(r), {
+  // the latest trades at ranking time (Dec 6): the alternative bid "last instant-sell + 1" is scored from these
+  const lastOf = (id) => { const x = latest.data[id] || {};
+    return { lastLo: x.low != null ? x.low : null, lastLoT: x.lowTime || null, lastHi: x.high != null ? x.high : null, lastHiT: x.highTime || null }; };
+  const itemRec = (r, extra) => Object.assign(base(r), lastOf(r.id), {
     kind: "item", ids: [String(r.id)], Q: r.Q, buy: r.buy, list: r.sell, ibuy: r.ibuy, isell: r.isell, mkt: round(r.curLo, 2), mktHi: round(r.curHi, 2),
     margin: r.margin, fillQ: r.fillQ, fillTimeH: round(r.fillH, 3), p4h: r.p4h, factors: factors(r), failedChecks: r.failed || [], nf: nfOf(r),
     legs: [{ id: String(r.id), side: "buy", qty: r.Q, price: r.buy }, { id: String(r.id), side: "sell", qty: r.Q, price: r.sell }], bondFee: r.conv || 0
@@ -268,7 +271,21 @@ function evaluate(rec, H, five, share, net, checkInH) {
       lastList: sells.length === 1 ? px[0] : undefined, cuts: Math.max(0, ...steps)
     };
   };
-  return { v: EVAL_VERSION, checkInH: checkInH || 2, seq: run(false), par: run(true), predicted: rec.p4h };
+  const out = { v: EVAL_VERSION, checkInH: checkInH || 2, seq: run(false), par: run(true), predicted: rec.p4h };
+  // alternative bid (Dec 6, logged only): when the latest instant-sell is below the past-hour sell VWAP, the bid that
+  // filled at the VWAP has likely gone, so bid latest instant-sell + 1 gp instead. Scored the same way (seq only).
+  const alt = altBid(rec);
+  if (alt != null) {
+    const r2 = Object.assign({}, rec, { buy: alt, legs: rec.legs.map((l) => l.side === "buy" ? Object.assign({}, l, { price: alt }) : l) });
+    const a = evaluate(r2, H, five, share, net, checkInH);
+    if (a) out.alt = { buy: alt, seq: a.seq };
+  }
+  return out;
+}
+function altBid(rec) {
+  if (rec.kind !== "item" || rec.lastLo == null || rec.mkt == null || rec.buy < 100 || !(rec.lastLo < rec.mkt)) return null;
+  const b = rec.lastLo + 1;
+  return b < rec.buy ? b : null;
 }
 function exitPrice(blocks, id) {
   const last = blocks.slice(-12); let pv = 0, v = 0;
@@ -319,4 +336,4 @@ if (require.main === module) (async () => {
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice, EVAL_VERSION };
+module.exports = { evaluate, exitPrice, altBid, EVAL_VERSION };

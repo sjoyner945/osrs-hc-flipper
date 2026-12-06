@@ -102,3 +102,19 @@ test("each later check-in steps further into the gap: 0%, 25%, 50%… of the way
   assert.equal(r.cuts, 4);
   assert.equal(r.lastList, 110);
 });
+
+test("alternative bid: last instant-sell + 1 when it's below the past-hour sell VWAP", () => {
+  const { altBid } = require("../tools/backtest.js");
+  assert.equal(altBid(rec({ mkt: 5398, buy: 5400, lastLo: 5300 })), 5301);
+  assert.equal(altBid(rec({ mkt: 5398, buy: 5400, lastLo: 5398 })), null);   // not below the VWAP
+  assert.equal(altBid(rec({ mkt: 99, buy: 99, lastLo: 90 })), null);         // under 100 gp: no queue step
+  assert.equal(altBid(rec({ mkt: 5398, buy: 5400 })), null);                 // older records lack lastLo
+});
+
+test("alternative bid is scored alongside the real one", () => {
+  const five = blocks(48, (k) => [k < 12 ? 100 : 95, 100, 120, 100]);
+  const r = evaluate(rec({ mkt: 100, buy: 100, lastLo: 94 }), 4, five, 0.3, net, 2);
+  assert.equal(r.alt.buy, 95);
+  assert.ok(r.alt.seq.realised > r.seq.realised);   // fills an hour later, 5 gp cheaper
+  assert.equal(evaluate(rec(), 4, five, 0.3, net, 2).alt, undefined);
+});

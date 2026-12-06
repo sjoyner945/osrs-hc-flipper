@@ -147,6 +147,11 @@ as soon as bought is also recorded); from v4, unsold listings are cut down the s
 splits into profit on sales made, stock held sold to buyers now, and stock held if the listing fills later (all after tax). Data lives on the
 `backtest-data` branch and is shown in the page's Backtest panel.
 
+Item records also carry the latest trades at ranking time (`lastLo`, `lastLoT`, `lastHi`, `lastHiT`). When the latest
+instant-sell is below the past-hour sell VWAP (mkt) and the bid is 100 gp or more, the evaluator also scores an
+alternative bid of lastLo + 1 gp (if lower than the real bid) and stores it as `alt: { buy, seq }` in the result. Logged
+only; it tests whether the bid should follow the last trade once the bidder behind the hour's VWAP has gone.
+
 ## Changes log
 
 - Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
@@ -161,3 +166,6 @@ splits into profit on sales made, stock held sold to buyers now, and stock held 
   selling to buyers after 8h, in both the ranking and the backtest (evaluator v4). Golden: see commit.
 - Dec 6, 2026: new-factors spec measures 1–5 and the market index, logged with weight 0 (no ranking change; golden
   output unchanged). The backtest Action now keeps 7 days of hourly blocks.
+- Dec 6, 2026: records log the latest trades; the evaluator also scores the alternative bid lastLo + 1 (logged only, no
+  ranking change; golden output unchanged). On the day's records it would have changed about 45% of bids, a median
+  ~2% lower, with about 10% fewer buys filling and higher P/L in 3 of 4 mode × horizon tests.
