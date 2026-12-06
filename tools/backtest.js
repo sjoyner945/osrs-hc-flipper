@@ -153,8 +153,9 @@ async function runMode(mode, meta) {
   const rf = path.join(DIR, "records", day(now) + "-" + mode + ".jsonl.gz");
   const existing = readLines(rf);
   // at most one logging round every 25 minutes per mode, however often the Action fires
-  const lastTs = existing.length ? existing[existing.length - 1].ts : 0;
-  const logged = now - lastTs >= 1500;
+  // (a settings change logs straight away, so a new experiment starts without waiting)
+  const last = existing.length ? existing[existing.length - 1] : null;
+  const logged = !last || now - last.ts >= 1500 || last.settings !== settingsKey;
   if (logged) writeLines(rf, existing.concat(recs));
 
   // ---- 2. evaluate earlier records whose horizon has passed ----
