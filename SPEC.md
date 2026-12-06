@@ -114,6 +114,29 @@ sharp mover, has swing and collapse ≤ 25%, meets the minimum gp and units, and
 max fill time and the minimum quantity. They're scored on profit, ROI, traded volume (smallest leg), fill speed and
 trend (weakest leg); other factors rank 0.5.
 
+## New factors (new-factors spec, Dec 6): logged, weight 0
+
+Computed for every item, shown in the pop-out and logged with every backtest record (`nf` and `factors`); they don't
+change the ranking until the backtest shows they predict realised ROI. Constants are in `NF` in core.js.
+
+| # | Factor | Value | Better |
+| --- | --- | --- | --- |
+| 13 | Volume steadiness | min(N_eff sells, N_eff buys) ÷ 48, N_eff = 1 ÷ Σ(block share)² over the 48 five-minute blocks | higher |
+| 14 | Margin persistence | share of two-sided hours in 7 days with net(avgHigh) − fee − avgLow ≥ margin; needs 24 such hours | higher |
+| 15 | Flow imbalance | ΔI = I(last hour, or 2 if under 20 units) − I(24h), I = (buys − sells) ÷ (buys + sells) | higher |
+| 16 | Crash risk | max(0, −5th percentile of H-hour log returns over 7 days) × buy ÷ margin, H = buy + sell time (2–24h); needs 20 returns | lower |
+
+Also logged: market-wide time-of-day ratios ρ_L (next 2h vs last 4h, sells) and ρ_H (2–4h ahead, buys), clamped
+0.25–2 (measure 1, version A); V_eff = V × min(1, N_eff ÷ 12) per side; persistence over the last 24h; the worst H-hour
+move; z vs the market index. Tags: "one-off dump" (one block > 50% of a side's 4h volume), "margin rarely seen"
+(persistence < 25%), "crashed this week" (a H-hour move below −20%).
+
+Market index (F2): each hour, the gp-weighted mean change in log mid of the 300 items with the most gp traded over the
+last 24h, two-sided hours only, chained from 100. The Action keeps 7 days of hourly blocks and writes
+`hist7-<mode>.json.gz` (prices and index) to the backtest-data branch; the page loads it in the background.
+The backtest panel compares buy-fill errors with and without ρ and V_eff. Not yet built: measure 1 version B (per-item
+profile), measure 6 (track record, needs 14 days of records) and the update-day flag.
+
 ## Backtest (review spec, change 1)
 
 `tools/backtest.js`, run every 30 minutes by `.github/workflows/backtest.yml`, ranks both modes with this core (settings in
@@ -136,3 +159,5 @@ splits into profit on sales made, stock held sold to buyers now, and stock held 
   (same fill model as v2).
 - Dec 6, 2026: the unwind assumption is now Sam's re-pricing ladder (cut every 2h towards the sellers' price) instead of
   selling to buyers after 8h, in both the ranking and the backtest (evaluator v4). Golden: see commit.
+- Dec 6, 2026: new-factors spec measures 1–5 and the market index, logged with weight 0 (no ranking change; golden
+  output unchanged). The backtest Action now keeps 7 days of hourly blocks.

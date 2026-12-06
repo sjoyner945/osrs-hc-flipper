@@ -25,8 +25,31 @@ const FACTORS = [
   ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
   ["speed", "Fill speed", 5, "Hours to fill the target"],
   ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"],
-  ["alch", "Near alch value", 10, "How close the buy price is to the high alch value after a nature rune; a floor under the price"]
+  ["alch", "Near alch value", 10, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
+  // new-factors spec (Dec 6): measured and logged with weight 0 until the backtest shows they predict realised ROI
+  ["steady", "Volume steadiness", 0, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2)"],
+  ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
+  ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
+  ["crash", "Crash risk", 0, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"]
 ];
+// constants for the new-factors spec
+const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };
+// market index (spec F2): each hour, the gp-weighted mean change in log mid of the 300 items with the most gp traded
+// over the last 24h (two-sided hours only), chained from 100 at the start. h7 = { ts: [hour starts, oldest first],
+// items: { id: [lows, highs, lowVols, highVols] } }
+function marketIndex(h7, basket) {
+  if (!h7 || !h7.ts || h7.ts.length < 2) return null;
+  const n = h7.ts.length, last24 = Math.max(0, n - 24), gpOf = {};
+  for (const id in h7.items) { const [lo, hi, lv, hv] = h7.items[id]; let g = 0; for (let i = last24; i < n; i++) g += (lo[i] || 0) * (lv[i] || 0) + (hi[i] || 0) * (hv[i] || 0); if (g > 0) gpOf[id] = g; }
+  const ids = Object.keys(gpOf).sort((a, b) => gpOf[b] - gpOf[a]).slice(0, basket || NF.INDEX_BASKET);
+  const v = [100];
+  for (let i = 1; i < n; i++) { let num = 0, den = 0;
+    for (const id of ids) { const [lo, hi] = h7.items[id]; if (lo[i] && hi[i] && lo[i - 1] && hi[i - 1]) { num += gpOf[id] * Math.log((lo[i] + hi[i]) / (lo[i - 1] + hi[i - 1])); den += gpOf[id]; } }
+    v.push(v[i - 1] * Math.exp(den ? num / den : 0)); }
+  return { ts: h7.ts.slice(), v, basket: ids.length };
+}
+// percentile of a sorted array, linear between points
+const pctl = (a, q) => { if (!a.length) return null; const x = (a.length - 1) * q, i = Math.floor(x); return i + 1 < a.length ? a[i] + (x - i) * (a[i + 1] - a[i]) : a[i]; };
 
 const gp = (n) => { if (n == null || !isFinite(n)) return "–"; const a = Math.abs(n), s = n < 0 ? "-" : "";
   if (a >= 1e7) return s + (a / 1e6).toFixed(1) + "m"; if (a >= 1e6) return s + (a / 1e6).toFixed(2) + "m"; if (a >= 1e5) return s + Math.round(a / 1e3) + "k"; if (a >= 1e4) return s + (a / 1e3).toFixed(1) + "k"; return s + Math.round(a).toLocaleString("en-GB"); };
@@ -96,7 +119,15 @@ function engine(S, O) {
     const fiveE = [...S.five.entries()], lastFive = Math.max(...S.five.keys()), fives = fiveE.map((x) => x[1]);
     const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hoursE = [...S.hour.entries()].sort((a, b) => a[0] - b[0]), hours = hoursE.map((x) => x[1]);
     const recent2 = fiveE.filter((x) => x[0] > lastFive - 7200).map((x) => x[1]);
-    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE };
+    // spec measure 1, version A: how busy the same clock hours were yesterday vs the last 4 hours, market-wide, per side.
+    // The buy leg runs over the next check-in interval [0, C); the sell leg, listed at the check-in, over [C, 2C).
+    const tot = (b) => { let l = 0, h = 0; for (const id in b) { const x = b[id]; l += x.lowPriceVolume || 0; h += x.highPriceVolume || 0; } return [l, h]; };
+    const hv = hoursE.map(([t, b]) => [t, ...tot(b)]), lastH = hv.length ? hv[hv.length - 1][0] : 0;
+    const rate = (a, b, side) => { const xs = hv.filter((x) => x[0] >= a && x[0] < b); return xs.length ? xs.reduce((s_, x) => s_ + x[side], 0) / xs.length : null; };
+    const ahead = (aH, bH, side) => { const r0 = rate(lastH + 3600 - 86400 + aH * 3600, lastH + 3600 - 86400 + bH * 3600, side), r1 = rate(lastH - 3 * 3600, lastH + 3600, side);
+      return r0 != null && r1 ? Math.min(NF.TOD_MAX, Math.max(NF.TOD_MIN, r0 / r1)) : null; };
+    const rhoL = ahead(0, CHECKIN_H, 1), rhoH = ahead(CHECKIN_H, 2 * CHECKIN_H, 2);
+    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE, rhoL, rhoH };
   }
   // everything about one item, sized for a given cash budget
   function evalItem(id, budget, C, forceQ) {
@@ -227,6 +258,7 @@ function engine(S, O) {
       r.roi = roi - (margin - evMargin) / ibuy;   // limit ROI after drift and the unwind risk
       if (drift > 0 && drift >= 0.2 * margin) r.chips.push(["warn", "falling ~" + (-slope * 100).toFixed(1) + "%/h, costs ~" + gp(drift) + " each over a " + hrs(holdH) + " hold"]);
       else if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
+      newMeasures(r, id, C, conv);
       if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
       const why = r.why = [], failed = r.failed = [];
       // spec check numbers kept with each reason so logged records stay comparable across versions
@@ -248,7 +280,49 @@ function engine(S, O) {
       r.ok = !why.length;
       return r;
   }
+  // ---- new-factors spec, measures 1–5 and F2: computed and logged, no effect on the ranking yet ----
+  function newMeasures(r, id, C, conv) {
+    const { fives, recent, recent2, hours, share } = C;
+    // measure 1 (version A, market-wide): expected volume over each leg's window ÷ the last 4 hours
+    r.rhoL = C.rhoL; r.rhoH = C.rhoH;
+    // measure 2: steadiness. N_eff = 1 ÷ Σ(share of each 5-minute block)²; 48 = perfectly even, 1 = all in one block
+    const conc = (k) => { let V = 0; const vs = []; for (const b of fives) { const v = (b[id] && b[id][k]) || 0; vs.push(v); V += v; }
+      if (!V) return null; let h = 0, mx = 0; for (const v of vs) { const q = v / V; h += q * q; mx = Math.max(mx, q); } return { neff: 1 / h, max: mx }; };
+    const cL = conc("lowPriceVolume"), cH = conc("highPriceVolume");
+    r.neffL = cL ? cL.neff : null; r.neffH = cH ? cH.neff : null; r.maxL = cL ? cL.max : null; r.maxH = cH ? cH.max : null;
+    r.steady = cL && cH ? Math.min(cL.neff, cH.neff) / 48 : null;
+    r.veffL = cL ? r.VL * Math.min(1, cL.neff / NF.N_REF) : null; r.veffH = cH ? r.VH * Math.min(1, cH.neff / NF.N_REF) : null;
+    if ((cL && cL.max > NF.DUMP_SHARE) || (cH && cH.max > NF.DUMP_SHARE)) r.chips.push(["warn", "one-off dump"]);
+    // measure 4: flow imbalance. I = (buys − sells) ÷ (buys + sells), last hour (or 2) vs the 24h mix
+    const units = (bs) => { let h = 0, l = 0; for (const b of bs) { const x = b[id]; if (!x) continue; h += x.highPriceVolume || 0; l += x.lowPriceVolume || 0; } return [h, l]; };
+    let [h1, l1] = units(recent); if (h1 + l1 < NF.IMB_MIN_UNITS) [h1, l1] = units(recent2);
+    const [h24, l24] = units(hours);
+    r.flowNow = h1 + l1 >= NF.IMB_MIN_UNITS ? (h1 - l1) / (h1 + l1) : null; r.flow24 = h24 + l24 > 0 ? (h24 - l24) / (h24 + l24) : null;
+    r.flow = r.flowNow != null && r.flow24 != null ? r.flowNow - r.flow24 : null;
+    // measure 3: margin persistence. Share of two-sided hours where avg instant-buy (after tax and fee) − avg instant-sell ≥ margin
+    const persistOf = (pairs, need) => { if (!(r.margin > 0)) return null; let n = 0, ok = 0; for (const [lo, hi] of pairs) if (lo && hi) { n++; if (net(hi, id) - conv - lo >= r.margin) ok++; } return n >= need ? ok / n : null; };
+    r.persist24 = persistOf(hours.map((b) => [b[id] && b[id].avgLowPrice, b[id] && b[id].avgHighPrice]), 8);
+    const h7 = S.hist7 && S.hist7.items && S.hist7.items[id];
+    r.persist = h7 ? persistOf(h7[0].map((lo, i) => [lo, h7[1][i]]), 24) : null;
+    if (r.persist != null && r.persist < NF.PERSIST_TAG) r.chips.push(["warn", "margin rarely seen"]);
+    // measure 5: crash risk from 7 days of two-sided hourly mids, over the hold H = buy time + sell time (2–24h)
+    r.crash = r.q05 = r.worst = r.worstAt = null; r.crashH = null;
+    if (h7 && r.margin > 0 && r.Q > 0) {
+      const tb = r.Q / (share * r.VL / 4), ts_ = r.Q / (share * r.VH / 4), H = Math.min(24, Math.max(2, Math.round(tb + ts_)));
+      const mid = new Map(); S.hist7.ts.forEach((t, i) => { if (h7[0][i] && h7[1][i]) mid.set(t, Math.log((h7[0][i] + h7[1][i]) / 2)); });
+      const rets = []; let worst = null;
+      for (const [t, m] of mid) { const m2 = mid.get(t + H * 3600); if (m2 != null) { const x = m2 - m; rets.push(x); if (!worst || x < worst[0]) worst = [x, t]; } }
+      r.crashH = H;
+      if (rets.length >= 20) { rets.sort((a, b) => a - b); r.q05 = pctl(rets, 0.05); r.crash = Math.max(0, -r.q05) * r.buy / r.margin; r.worst = worst[0]; r.worstAt = worst[1]; }
+      if (worst && Math.exp(worst[0]) - 1 < -NF.CRASH_TAG) r.chips.push(["bad", "crashed this week"]);
+    }
+    // F2: cheapness relative to the market index (logged next to factor 8, which stays absolute for now)
+    r.zRel = null; const ix = cache.index;
+    if (h7 && ix) { const xs = []; ix.ts.forEach((t, i) => { const lo = h7[0][i], hi = h7[1][i]; if (lo && hi) xs.push(Math.log((lo + hi) / 2) - Math.log(ix.v[i])); });
+      const s7 = sd(xs); if (xs.length >= 24 && s7) r.zRel = (Math.log(r.ref) - Math.log(ix.v[ix.v.length - 1]) - mean(xs)) / s7; }
+  }
   function analyse() {
+    if (S.hist7 && cache.index === undefined) cache.index = S.index || marketIndex(S.hist7);
     const C = ctx(), out = []; all = {};
     for (const id in S.latest) { const r = evalItem(id, C.per, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
     const nat = all[561] ? all[561].buy : S.latest[561] && S.latest[561].high; cache.nat = nat || null;
@@ -339,7 +413,8 @@ function engine(S, O) {
   }
   function score(list) {
     const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
-      main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor };
+      main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor,
+      steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash };
     const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
     noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);
@@ -432,8 +507,8 @@ function engine(S, O) {
   function idByName(name) { if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; } return cache.byName[String(name).toLowerCase()]; }
   return {
     analyse, makePlan, evalItem, ctx, decant, itemSets, alchRows, idByName, tax, net, fee, isMain,
-    get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
+    get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, CHECKIN_H, LADDER, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

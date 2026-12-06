@@ -2,7 +2,7 @@
 /* Shadow backtest (review spec, change 1). Run by .github/workflows/backtest.yml every 30 minutes.
 
    For each game mode it:
-     1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 24h), fetching only what's missing;
+     1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 7 days), fetching only what's missing;
      2. runs the same ranking core as the page (core.js) with the settings in tools/backtest-config.json;
      3. logs a record for every pick, the top 50 ranked items and 50 randomly sampled excluded items;
      4. evaluates earlier records at 4h, 8h and 12h against the blocks that followed them (no look-ahead).
@@ -13,6 +13,7 @@
      results/YYYY-MM-DD-<mode>.jsonl.gz   one line per record and horizon
      cache/blocks-<mode>.json.gz          block cache (not needed by the page)
      cache/meta.json.gz                   mapping, sets, tax-exempt list (refreshed daily)
+     hist7-<mode>.json.gz                 7 days of hourly prices for the page (new-factors spec) and the market index
      index.json                           files available, last run, config
 */
 "use strict";
@@ -23,7 +24,7 @@ const UA = "frawere";                       // the User-Agent this project uses 
 const BASES = { hc: "https://prices.runescape.wiki/api/v2/osrs-hc/", main: "https://prices.runescape.wiki/api/v2/osrs/" };
 const WIKI = "https://oldschool.runescape.wiki/api.php";
 const HORIZONS = [4, 8, 12];
-const KEEP_DAYS = 30, FIVE_KEEP_H = 13, MAX_FETCH = 200, CONCURRENCY = 4;
+const KEEP_DAYS = 30, FIVE_KEEP_H = 13, HOUR_KEEP_H = 168, MAX_FETCH = 200, CONCURRENCY = 4;
 const TOP_N = 50, EXCLUDED_N = 50;
 const DIR = path.resolve(process.argv[2] || "data");
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "backtest-config.json"), "utf8"));
@@ -96,7 +97,7 @@ async function runMode(mode, meta) {
   for (let ts = T5 - 300; ts >= from5 && jobs.length < MAX_FETCH; ts -= 300) {
     if (!cache.five[ts]) jobs.push(async () => { const j = await get(B + "5m?timestamp=" + ts); if (j && j.data) cache.five[ts] = pack(j.data); });
   }
-  for (let k = 1; k < 24; k++) {
+  for (let k = 1; k < HOUR_KEEP_H; k++) {
     const ts = T1 - k * 3600;
     if (!cache.hour[ts]) jobs.push(async () => { const j = await get(B + "1h?timestamp=" + ts); if (j && j.data) cache.hour[ts] = pack(j.data); });
   }
@@ -104,15 +105,26 @@ async function runMode(mode, meta) {
   if (mode === "hc") jobs.push(async () => { const j = await get(BASES.main + "24h"); main24 = (j && j.data) || {}; });
   await pool(jobs, CONCURRENCY);
   for (const ts of Object.keys(cache.five)) if (+ts < T5 - FIVE_KEEP_H * 3600) delete cache.five[ts];
-  for (const ts of Object.keys(cache.hour)) if (+ts <= T1 - 24 * 3600) delete cache.hour[ts];
+  for (const ts of Object.keys(cache.hour)) if (+ts <= T1 - HOUR_KEEP_H * 3600) delete cache.hour[ts];
   writeGz(cf, cache);
 
   // ---- 1. rank and log ----
   const now = T5 + 300;
   const five = new Map(), hour = new Map();
   for (const ts of Object.keys(cache.five).map(Number).filter((t) => t > T5 - 48 * 300).sort((a, b) => b - a)) five.set(ts, unpack(cache.five[ts]));
-  for (const ts of Object.keys(cache.hour).map(Number).sort((a, b) => b - a)) hour.set(ts, unpack(cache.hour[ts]));
-  const snap = { world: mode, map: meta.map, latest: latest.data, five, hour, main24, series: {}, sets: meta.sets, exempt: new Set(meta.exempt), locks: [] };
+  for (const ts of Object.keys(cache.hour).map(Number).filter((t) => t > T1 - 24 * 3600).sort((a, b) => b - a)) hour.set(ts, unpack(cache.hour[ts]));
+  // 7 days of hourly blocks as per-item arrays (new-factors spec): { ts: [oldest → newest], items: { id: [lows, highs, lowVols, highVols] } }
+  const hts = Object.keys(cache.hour).map(Number).sort((a, b) => a - b), hist7 = { ts: hts, items: {} };
+  hts.forEach((t, i) => { const b = cache.hour[t]; for (const id in b) { const x = b[id];
+    const a = hist7.items[id] || (hist7.items[id] = [new Array(hts.length).fill(0), new Array(hts.length).fill(0), new Array(hts.length).fill(0), new Array(hts.length).fill(0)]);
+    a[0][i] = x[0] || 0; a[1][i] = x[2] || 0; a[2][i] = x[1] || 0; a[3][i] = x[3] || 0; } });
+  const index = Core.marketIndex(hist7);
+  // for the page: prices only, items with at least 24 two-sided hours, plus the index (volumes stay here)
+  const pageItems = {};
+  for (const id in hist7.items) { const [lo, hi] = hist7.items[id]; let n = 0; for (let i = 0; i < lo.length; i++) if (lo[i] && hi[i]) n++;
+    if (n >= 24) pageItems[id] = [lo.map((x) => Math.round(x)), hi.map((x) => Math.round(x))]; }
+  writeGz(path.join(DIR, "hist7-" + mode + ".json.gz"), { at: T1, ts: hts, index: index && { v: index.v.map((x) => round(x, 3)), basket: index.basket }, items: pageItems });
+  const snap = { world: mode, map: meta.map, latest: latest.data, five, hour, main24, series: {}, sets: meta.sets, exempt: new Set(meta.exempt), locks: [], hist7, index };
   const settings = Object.assign({}, CONFIG.settings[mode], { now });
   // the exact inputs of this run, overwritten each time: lets any run be reproduced, and seeds test fixtures
   const packMap = (m) => { const o = {}; for (const [ts, d] of m) o[ts] = pack(d); return o; };
@@ -126,7 +138,7 @@ async function runMode(mode, meta) {
   const factors = (r) => { const o = {}; for (const [k] of Core.FACTORS) o[k] = [round(factorValue(k, r), 6), round(r["f_" + k], 4)]; return o; };
   const itemRec = (r, extra) => Object.assign(base(r), {
     kind: "item", ids: [String(r.id)], Q: r.Q, buy: r.buy, list: r.sell, ibuy: r.ibuy, isell: r.isell, mkt: round(r.curLo, 2), mktHi: round(r.curHi, 2),
-    margin: r.margin, fillQ: r.fillQ, fillTimeH: round(r.fillH, 3), p4h: r.p4h, factors: factors(r), failedChecks: r.failed || [],
+    margin: r.margin, fillQ: r.fillQ, fillTimeH: round(r.fillH, 3), p4h: r.p4h, factors: factors(r), failedChecks: r.failed || [], nf: nfOf(r),
     legs: [{ id: String(r.id), side: "buy", qty: r.Q, price: r.buy }, { id: String(r.id), side: "sell", qty: r.Q, price: r.sell }], bondFee: r.conv || 0
   }, extra);
   plan.picks.forEach((p, i) => {
@@ -265,9 +277,16 @@ function exitPrice(blocks, id) {
   for (let i = blocks.length - 1; i >= 0; i--) { const x = blocks[i].d[id]; if (x && x[0] != null) return x[0]; }
   return null;
 }
+// new-factors spec measures, logged with every item record so the backtest can judge them before they carry weight
+function nfOf(r) {
+  const o = {}; for (const k of ["rhoL", "rhoH", "VL", "VH", "neffL", "neffH", "maxL", "maxH", "veffL", "veffH", "steady", "flowNow", "flow24", "flow",
+    "persist", "persist24", "crash", "q05", "worst", "crashH", "zRel", "drift", "pSell", "evMargin"]) o[k] = round(r[k], 5);
+  return o;
+}
 function factorValue(k, r) {
   const v = { profit: r.p4h, roi: r.roi, nowroi: r.nowRoi, msig: r.msig, entry: r.entry, cons: r.cons, cheap: r.z == null ? null : -r.z,
-    main: r.gap == null ? null : -r.gap, speed: r.fillH == null ? null : -r.fillH, liq: r.liq, trend: r.trend, alch: r.alchFloor }[k];
+    main: r.gap == null ? null : -r.gap, speed: r.fillH == null ? null : -r.fillH, liq: r.liq, trend: r.trend, alch: r.alchFloor,
+    steady: r.steady, persist: r.persist, flow: r.flow, crash: r.crash == null ? null : -r.crash }[k];
   return v == null || !isFinite(v) ? null : v;
 }
 const round = (x, d) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;

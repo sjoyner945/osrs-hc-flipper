@@ -65,6 +65,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   </div>
   <div class="status">
     <span class="pill" id="srcPill"><span class="dot"></span><span id="srcText">Loading…</span></span>
+    <span class="pill" id="mktPill" hidden title="Market index: gp-weighted price change of the 300 most-traded items"></span>
     <button id="refreshBtn" type="button">Refresh</button>
   </div>
 </header>
@@ -313,8 +314,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261206d"></script>
-<script src="history.js?v=20261206d"></script>
+<script src="core.js?v=20261206e"></script>
+<script src="history.js?v=20261206e"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -335,7 +336,9 @@ const tax = (p, id) => E ? E.tax(p, id) : 0, net = (p, id) => p - tax(p, id), fe
 const ctx = () => E.ctx(), evalItem = (id, budget, C, forceQ) => E.evalItem(id, budget, C, forceQ), makePlan = () => E.makePlan();
 function makeEngine() {
   const locked = locks().filter((x) => x.w === WORLD).map((x) => String(x.id));
-  E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked },
+  const h7 = D.hist7 && D.hist7.world === WORLD ? D.hist7 : null;
+  E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked,
+    hist7: h7 || undefined, index: h7 ? h7.index : undefined },
     { cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, minQty: +$("minQty").value || 1,
       minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: bumpMap() });
   return E;
@@ -568,7 +571,11 @@ const FVAL = {
   main: (r) => [r.gap == null ? null : -r.gap, r.gap == null ? "–" : sgn(r.gap * 100, 0) + "% (" + full(r.mainRef) + ")"], speed: (r) => [-r.fillH, hrs(r.fillH)],
   liq: (r) => [r.liq, gp(r.liq) + " gp (" + (r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)) + ")"],
   trend: (r) => [r.trend, r.trend == null ? "–" : sgn(r.trend * 100, 1) + "% over 24h"],
-  alch: (r) => [r.alchFloor, r.alchFloor == null ? "–" : "alch nets " + pct(r.alchFloor + 1, 0) + " of buy"]
+  alch: (r) => [r.alchFloor, r.alchFloor == null ? "–" : "alch nets " + pct(r.alchFloor + 1, 0) + " of buy"],
+  steady: (r) => [r.steady, r.steady == null ? "–" : "like " + Math.round(r.neffL) + " / " + Math.round(r.neffH) + " even 5-min blocks of 48 (sells / buys); biggest " + pct(Math.max(r.maxL, r.maxH), 0)],
+  persist: (r) => [r.persist, (r.persist == null ? "– 7d" : pct(r.persist, 0) + " of hours (7d)") + (r.persist24 == null ? "" : " · " + pct(r.persist24, 0) + " (24h)")],
+  flow: (r) => [r.flow, r.flow == null ? "–" : "buys " + pct((1 + r.flowNow) / 2, 0) + " of trades lately vs " + pct((1 + r.flow24) / 2, 0) + " usual"],
+  crash: (r) => [r.crash == null ? null : -r.crash, r.crash == null ? "–" : r.crash.toFixed(1) + "× margin (bad case " + sgn((Math.exp(r.q05) - 1) * 100, 0) + "% over " + r.crashH + "h)"]
 };
 function rankOf(k, v) {
   if (v == null || !isFinite(v)) return null;
@@ -663,6 +670,13 @@ function openDetail(id) {
   const b = document.createElement("td"); b.textContent = sum.toFixed(0); ft.append(a, b); t.tFoot.appendChild(ft);
   body.appendChild(t);
   p("Rank is where this item sits among the " + rows.length + " items that pass the filters right now (bar full = best).");
+  // new-factors spec: shown and logged, weight 0 until the backtest says they help
+  const bits = [];
+  if (r.rhoL != null) bits.push("next 2h volume vs the last 4h (whole market): sells " + pct(r.rhoL, 0) + " (your buy), buys " + pct(r.rhoH, 0) + " in the 2h after (your listing)");
+  if (r.veffL != null) bits.push("volume counted for fills if dumps were discounted: " + full(Math.round(r.veffL)) + " / " + full(Math.round(r.veffH)) + " of " + full(r.VL) + " / " + full(r.VH));
+  if (r.worst != null) bits.push("worst " + r.crashH + "h move this week " + sgn((Math.exp(r.worst) - 1) * 100, 0) + "% (" + new Date(r.worstAt * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ")");
+  if (r.zRel != null) bits.push("vs the market index it's " + sgn(r.zRel, 1) + " sd from its 7-day level");
+  if (bits.length) p("Being tested (weight 0 for now): " + bits.join(" · ") + ".");
   if (r.why && r.why.length) { const h = p("Not in the ranked list because:"); h.style.color = "var(--ink)"; const ul = document.createElement("ul"); ul.className = "why";
     r.why.forEach((w) => { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }); body.appendChild(ul); }
   if (r.chips.length) body.appendChild(chipsEl(r));
@@ -764,7 +778,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderHolds(); renderPicks(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -805,6 +819,7 @@ async function load(first) {
     status("Loading 30-day history…", "live");
     const ids = rows.slice().sort((a, b) => b.score - a.score).slice(0, 40).map((r) => r.id);
     if (await loadSeries(ids)) renderAll();
+    loadHist7().then((ok) => { if (ok) renderAll(); }).catch(() => {});
     $("banner").hidden = true;
     status((isMain() ? "Main game" : "Hardcore") + " · live " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · 4h of trades", "live");
   } catch (e) {
@@ -815,6 +830,20 @@ async function load(first) {
   if (pendingSwitch) { pendingSwitch = false; load(true); }
 }
 
+// ---- 7 days of hourly prices and the market index, written hourly by the backtest Action (new-factors spec) ----
+async function loadHist7() {
+  if (D.hist7 && D.hist7.world === WORLD && Date.now() - D.hist7.got < 3600e3) return false;
+  const w = WORLD, r = await fetch(BT + "hist7-" + w + ".json.gz"); if (!r.ok) return false;
+  const j = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text());
+  if (w !== WORLD) return false;
+  D.hist7 = { world: w, got: Date.now(), ts: j.ts, items: j.items, index: j.index ? { ts: j.ts, v: j.index.v } : null };
+  return true;
+}
+function renderMarket() {
+  const ix = E && E.index, el = $("mktPill"); if (!ix || ix.v.length < 25) { el.hidden = true; return; }
+  const v = ix.v, d24 = v[v.length - 1] / v[v.length - 25] - 1, d7 = v[v.length - 1] / v[0] - 1;
+  el.hidden = false; el.textContent = "Market " + sgn(d24 * 100, 1) + "% 24h · " + sgn(d7 * 100, 1) + "% " + Math.round(v.length / 24) + "d";
+}
 // ---- backtest panel: reads the backtest-data branch written by the Action ----
 const BT = "https://raw.githubusercontent.com/sjoyner945/osrs-hc-flipper/backtest-data/";
 const btCache = {};
@@ -869,6 +898,17 @@ function renderBacktest() {
   if (split) html.push('<div class="summary">' + [["From sales made", sum(picks, (x) => x.o.salesPL)], ["Stock held, sold to buyers now", sum(picks, (x) => x.o.heldNow)], ["Stock held, if the listings fill", sum(picks, (x) => x.o.heldAtList)]]
     .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + gp(v) + "</div></div>").join("") + '</div><p class="note">All after tax. Realised = sales made + stock held sold to buyers now (the worst case).</p>');
   html.push('<p class="note">' + picks.length + " picks, " + ranked.length + " ranked and " + excl.length + " excluded records evaluated at " + H + "h. Predicted profit scales each pick's per-4h estimate to the horizon.</p>");
+  // new-factors spec, measures 1 and 2: does scaling by time of day (ρ) or discounting dumps (V_eff) predict buy fills
+  // better? Predicted share of the buy filled within H hours vs what the evaluator saw, mean absolute error
+  const fx = J.filter((x) => x.r.kind === "item" && x.r.nf && x.r.nf.VL > 0 && x.r.Q > 0 && x.o.boughtFrac != null);
+  if (fx.length >= 10) {
+    const sh = (btData.idx.config && btData.idx.config.settings && btData.idx.config.settings[WORLD] ? btData.idx.config.settings[WORLD].share : 30) / 100;
+    const predF = (x, rho, eff) => Math.min(1, sh * (eff && x.r.nf.veffL != null ? x.r.nf.veffL : x.r.nf.VL) * (rho && x.r.nf.rhoL != null ? x.r.nf.rhoL : 1) * H / 4 / x.r.Q);
+    const mae = (rho, eff) => avg(fx, (x) => Math.abs(predF(x, rho, eff) - x.o.boughtFrac));
+    html.push("<h3 style=\"font:600 1.05rem var(--display);margin:8px 0 4px\">Buy fill model (new-factors spec)</h3><div class=\"tbl\"><table><thead><tr><th>Model</th><th>Mean error in share bought</th></tr></thead><tbody>" +
+      [["Today's (last 4h volume)", mae(false, false)], ["× time of day (ρ)", mae(true, false)], ["Dumps discounted (V_eff)", mae(false, true)], ["Both", mae(true, true)]]
+        .map(([k, e]) => "<tr><td>" + k + "</td><td>" + pct(e, 1) + "</td></tr>").join("") + "</tbody></table></div><p class=\"note\">" + fx.length + " item records. Lower is better; the new measures only move into the fill model once they win here.</p>");
+  }
   // ROI by score decile
   const sc = ranked.filter((x) => x.r.score != null).sort((a, b) => a.r.score - b.r.score), dec = [];
   for (let d = 0; d < 10; d++) { const part = sc.slice(Math.floor(d * sc.length / 10), Math.floor((d + 1) * sc.length / 10)); if (part.length) dec.push([d + 1, part.length, Math.min(...part.map((x) => x.r.score)), Math.max(...part.map((x) => x.r.score)), avg(part, (x) => x.o.roi)]); }
