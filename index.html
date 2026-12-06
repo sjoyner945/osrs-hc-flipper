@@ -116,6 +116,9 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .price:hover .v { text-decoration: underline dotted; }
 .lockbtn { font-size: .75rem; padding: 2px 10px; min-height: 30px; margin-left: 8px; vertical-align: middle; }
 .price input { font: 500 1.05rem var(--mono); width: 7.5ch; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); padding: 2px 6px; min-height: 36px; }
+#trRows input, #trRows select { font: 15px var(--mono); padding: 4px 6px; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+#trRows input.it { font-family: var(--body); width: 16em; } #trRows input.n { width: 7.5em; text-align: right; }
+#trRows td:last-child { font: .72rem var(--body); color: var(--muted); white-space: normal; max-width: 260px; }
 .empty { padding: 16px; color: var(--muted); font-size: .85rem; }
 .lookbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .lookbar #lookup { flex: 1 1 240px; }
@@ -188,6 +191,24 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
   <div class="panel list" id="lookRes" hidden></div>
 </section>
+
+<details class="panel more" id="trBox">
+  <summary>My trades</summary>
+  <div class="inner">
+    <p class="note">Upload a screenshot of the Grand Exchange history and the page reads the trades from it. The game's pixel font is hard to read reliably, so check each row before saving: fix the item, side, quantity or price where needed. Trades are saved in this browser only, separately for each game mode.</p>
+    <div class="lookbar">
+      <label class="filter" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:40px;background:var(--bg)">
+        <input id="trFile" type="file" accept="image/*" multiple style="width:0;height:0;opacity:0;position:absolute"> <span>Upload screenshot</span></label>
+      <button type="button" id="trAdd">Add a trade by hand</button>
+    </div>
+    <p class="note" id="trStatus"></p>
+    <div id="trReview" hidden>
+      <div class="tbl"><table><thead><tr><th>Keep</th><th>Side</th><th>Item</th><th>Qty</th><th>Price each</th><th>Read as</th></tr></thead><tbody id="trRows"></tbody></table></div>
+      <div class="lookbar" style="margin-top:8px"><button type="button" id="trSave">Save trades</button><button type="button" id="trCancel">Discard</button></div>
+    </div>
+    <div id="trSaved"></div>
+  </div>
+</details>
 
 <details class="panel more" id="setBox">
   <summary id="setSum">Settings</summary>
@@ -717,7 +738,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderHolds(); renderPicks(); renderLookup(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderHolds(); renderPicks(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -864,6 +885,124 @@ $("wReset").addEventListener("click", () => { FACTORS.forEach(([k, , d]) => W[k]
 INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
 $("lookup").addEventListener("input", renderLookup);
+
+// ---- my trades: read GE history screenshots in the browser (Tesseract.js), review, save per browser and mode ----
+function trades() { try { return JSON.parse(localStorage.getItem("hcvalue.trades") || "[]"); } catch (e) { return []; } }
+function saveTrades(a) { try { localStorage.setItem("hcvalue.trades", JSON.stringify(a)); } catch (e) {} }
+let tessP = null;
+function tesseract() {
+  if (!tessP) tessP = new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    sc.onload = () => ok(window.Tesseract); sc.onerror = () => { tessP = null; bad(new Error("couldn't load the text reader")); }; document.head.appendChild(sc); });
+  return tessP;
+}
+// the game's yellow/orange/white text on dark brown: scale up 3x and turn bright pixels black on white, which suits OCR
+function prepImage(file) {
+  return new Promise((ok, bad) => { const img = new Image(); img.onload = () => {
+    const k = Math.min(3, 4000 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+    for (let i = 0; i < px.length; i += 4) { const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2], v = Math.max(px[i], px[i + 1], px[i + 2]) > 150 && lum > 95 ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; }
+    g.putImageData(d, 0, 0); URL.revokeObjectURL(img.src); ok(c); }; img.onerror = () => bad(new Error("not an image")); img.src = URL.createObjectURL(file); });
+}
+// fuzzy item match: best name by trigram overlap
+let triIdx = null;
+const tris = (t) => { t = " " + t.toLowerCase().replace(/[^a-z0-9() ]/g, "") + " "; const o = new Set(); for (let i = 0; i < t.length - 2; i++) o.add(t.slice(i, i + 3)); return o; };
+function matchItem(text) {
+  if (!D.map) return null;
+  if (!triIdx) triIdx = Object.keys(D.map).map((id) => [id, D.map[id].n, tris(D.map[id].n)]);
+  const q = tris(text); if (q.size < 2) return null;
+  let best = null;
+  for (const [id, n, t] of triIdx) { let c = 0; for (const x of q) if (t.has(x)) c++; const sc = 2 * c / (q.size + t.size); if (!best || sc > best.sc) best = { id, n, sc }; }
+  return best && best.sc >= 0.45 ? best : null;
+}
+const num = (t) => +String(t).replace(/[,.\s]/g, "").replace(/[oO]/g, "0").replace(/[lI|]/g, "1");
+// one history row = a line (or two) containing Bought or Sold, a quantity, an item name and a price
+function parseHistory(text) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), rows = []; let cur = null;
+  for (const l of lines) {
+    const side = /\bbought\b|\bbuy/i.test(l) ? "buy" : /\bsold\b|\bsell/i.test(l) ? "sell" : null;
+    if (side) { if (cur) rows.push(cur); cur = { side, raw: l }; } else if (cur) cur.raw += " " + l;
+  }
+  if (cur) rows.push(cur);
+  return rows.map((r) => {
+    const t = r.raw.replace(/\b(bought|sold|buy|sell|coins?|gp|each|ea)\b/gi, " "), tn = t.replace(/\(\d\)/g, " ");
+    const nums = [...tn.matchAll(/\d[\d,.]*/g)].map((m) => ({ v: num(m[0]), i: m.index, s: m[0] }));
+    const eachM = r.raw.match(/\(?\s*([\d,.]+)\s*(?:ea|each)\b/i), xM = r.raw.match(/([\d,.]+)\s*[x×]\s/i) || r.raw.match(/\s[x×]\s*([\d,.]+)/i);
+    let qty = xM ? num(xM[1]) : null, each = eachM ? num(eachM[1]) : null;
+    const big = nums.map((x) => x.v).filter((v) => v > 0);
+    if (qty == null && big.length) qty = big.length > 1 ? Math.min(...big) : 1;
+    if (each == null && big.length) { const total = Math.max(...big); each = qty ? Math.round(total / qty) : total; }
+    const name = t.replace(/[x×]\s*[\d,.]+/gi, " ").replace(/[\d,.]+\s*[x×]?(?![)])/g, " ").replace(/[^A-Za-z'() -]/g, " ").replace(/\s+/g, " ").trim();
+    const m = matchItem(name);
+    return { keep: !!m, side: r.side, id: m ? m.id : "", name: m ? m.n : name, qty: qty || 1, each: each || 0, raw: r.raw };
+  });
+}
+let review = [];
+function renderReview() {
+  $("trReview").hidden = !review.length; const tb = $("trRows"); tb.innerHTML = "";
+  review.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    const keep = document.createElement("input"); keep.type = "checkbox"; keep.checked = r.keep; keep.setAttribute("aria-label", "Keep row " + (i + 1)); keep.addEventListener("change", () => r.keep = keep.checked);
+    const side = document.createElement("select"); side.innerHTML = '<option value="buy">Bought</option><option value="sell">Sold</option>'; side.value = r.side; side.addEventListener("change", () => r.side = side.value);
+    const it = document.createElement("input"); it.className = "it"; it.value = r.name; it.setAttribute("list", "trItems"); it.setAttribute("aria-label", "Item");
+    it.addEventListener("change", () => { const id = Object.keys(D.map).find((k) => D.map[k].n.toLowerCase() === it.value.trim().toLowerCase()); const m = id ? { id, n: D.map[id].n } : matchItem(it.value);
+      r.id = m ? m.id : ""; r.name = m ? m.n : it.value; it.value = r.name; it.style.borderColor = r.id ? "" : "var(--hc)"; if (r.id) { r.keep = true; keep.checked = true; } });
+    if (!r.id) it.style.borderColor = "var(--hc)";
+    const q = document.createElement("input"); q.className = "n"; q.inputMode = "decimal"; q.value = full(r.qty); q.setAttribute("aria-label", "Quantity"); q.addEventListener("change", () => { r.qty = amount(q.value); q.value = full(r.qty); });
+    const e = document.createElement("input"); e.className = "n"; e.inputMode = "decimal"; e.value = full(r.each); e.setAttribute("aria-label", "Price each"); e.addEventListener("change", () => { r.each = amount(e.value); e.value = full(r.each); });
+    const raw = document.createElement("td"); raw.textContent = r.raw || "added by hand";
+    [keep, side, it, q, e].forEach((x) => { const td = document.createElement("td"); td.appendChild(x); tr.appendChild(td); }); tr.appendChild(raw);
+    tb.appendChild(tr);
+  });
+  if (!$("trItems") && D.map) { const dl = document.createElement("datalist"); dl.id = "trItems"; dl.innerHTML = Object.values(D.map).map((x) => '<option value="' + x.n.replace(/"/g, "&quot;") + '">').join(""); document.body.appendChild(dl); }
+}
+$("trFile").addEventListener("change", async () => {
+  const files = [...$("trFile").files]; $("trFile").value = ""; if (!files.length) return;
+  if (!D.map) { $("trStatus").textContent = "Item list still loading, try again in a moment."; return; }
+  try {
+    $("trStatus").textContent = "Loading the text reader…"; const T = await tesseract();
+    const worker = await T.createWorker("eng"); let found = 0;
+    for (const [i, f] of files.entries()) {
+      $("trStatus").textContent = "Reading screenshot " + (i + 1) + " of " + files.length + "…";
+      const { data } = await worker.recognize(await prepImage(f));
+      const rows = parseHistory(data.text); found += rows.length; review = review.concat(rows);
+    }
+    await worker.terminate();
+    $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below; rows outlined red need the item fixing." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
+    renderReview();
+  } catch (e) { $("trStatus").textContent = "Couldn't read the screenshot (" + e.message + "). You can still add trades by hand."; }
+});
+$("trAdd").addEventListener("click", () => { review.push({ keep: true, side: "buy", id: "", name: "", qty: 1, each: 0, raw: "" }); renderReview(); });
+$("trCancel").addEventListener("click", () => { review = []; renderReview(); $("trStatus").textContent = ""; });
+$("trSave").addEventListener("click", () => {
+  const ok = review.filter((r) => r.keep && r.id && r.qty > 0 && r.each > 0), bad = review.filter((r) => r.keep && !(r.id && r.qty > 0 && r.each > 0)).length;
+  const a = trades(); ok.forEach((r) => a.push({ w: WORLD, id: String(r.id), side: r.side, qty: r.qty, each: r.each, at: Date.now() })); saveTrades(a);
+  review = []; renderReview(); $("trStatus").textContent = "Saved " + ok.length + " trade" + (ok.length === 1 ? "" : "s") + (bad ? "; skipped " + bad + " with a missing item, quantity or price" : "") + "."; renderTrades();
+});
+// saved trades: average-cost matching per item gives realised profit and what's still held
+function renderTrades() {
+  const box = $("trSaved"), mine = trades().map((t, i) => Object.assign({ i }, t)).filter((t) => t.w === WORLD);
+  if (!mine.length) { box.innerHTML = ""; return; }
+  const per = {};
+  for (const t of mine) { const p = per[t.id] = per[t.id] || { id: t.id, held: 0, cost: 0, realised: 0, bought: 0, sold: 0 };
+    if (t.side === "buy") { p.held += t.qty; p.cost += t.qty * t.each; p.bought += t.qty; }
+    else { const avg = p.held ? p.cost / p.held : t.each, q = Math.min(t.qty, p.held || t.qty); p.realised += q * (net(t.each, t.id) - avg); p.held = Math.max(0, p.held - t.qty); p.cost = p.held * avg; p.sold += t.qty; } }
+  const total = Object.values(per).reduce((s, p) => s + p.realised, 0);
+  const rowsH = Object.values(per).map((p) => { const n = D.map && D.map[p.id] ? D.map[p.id].n : "Item " + p.id, avg = p.held ? p.cost / p.held : 0;
+    return "<tr><td>" + n.replace(/</g, "&lt;") + "</td><td>" + full(p.bought) + "</td><td>" + full(p.sold) + "</td><td>" + full(p.held) + "</td><td>" + (p.held ? full(avg) : "–") + '</td><td class="' + (p.realised >= 0 ? "pos" : "neg") + '">' + gp(p.realised) + "</td><td>" +
+      (p.held ? '<button type="button" class="lockbtn" data-lock="' + p.id + '" data-q="' + p.held + '" data-p="' + Math.round(avg) + '">Lock to sell</button>' : "") + "</td></tr>"; }).join("");
+  const log = mine.slice().reverse().map((t) => "<tr><td>" + (t.side === "buy" ? "Bought" : "Sold") + "</td><td>" + (D.map && D.map[t.id] ? D.map[t.id].n : t.id).replace(/</g, "&lt;") + "</td><td>" + full(t.qty) + "</td><td>" + full(t.each) + "</td><td>" + new Date(t.at).toLocaleDateString("en-GB") + '</td><td><button type="button" class="lockbtn" data-del="' + t.i + '">Delete</button></td></tr>').join("");
+  box.innerHTML = '<h3 style="font:600 1.05rem var(--display);margin:10px 0 4px">Realised profit: <span class="' + (total >= 0 ? "pos" : "neg") + '">' + gp(total) + "</span>" + (isMain() ? " after tax" : "") + "</h3>" +
+    '<div class="tbl"><table><thead><tr><th>Item</th><th>Bought</th><th>Sold</th><th>Holding</th><th>Avg cost</th><th>Realised</th><th></th></tr></thead><tbody>' + rowsH + "</tbody></table></div>" +
+    '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:.85rem;min-height:36px">All saved trades (' + mine.length + ")</summary>" +
+    '<div class="tbl"><table><thead><tr><th>Side</th><th>Item</th><th>Qty</th><th>Each</th><th>Saved</th><th></th></tr></thead><tbody>' + log + "</tbody></table></div></details>";
+}
+$("trSaved").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.del != null) { const a = trades(); a.splice(+b.dataset.del, 1); saveTrades(a); renderTrades(); }
+  if (b.dataset.lock) { const a = locks(); a.push({ id: b.dataset.lock, w: WORLD, qty: +b.dataset.q, paid: +b.dataset.p, at: Date.now() }); saveLocks(a); toast("Locked"); renderAll(); }
+});
+$("trBox").addEventListener("toggle", () => { if ($("trBox").open) renderTrades(); });
 $("lookQty").addEventListener("input", renderLookup);
 $("dClose").addEventListener("click", () => $("dlg").close());
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
