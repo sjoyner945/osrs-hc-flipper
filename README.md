@@ -16,6 +16,7 @@ browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v
   adjustable weights. Thin and one-sided markets are filtered out. Tap any item for its factor breakdown.
 - **Look up:** buy and list prices for any item, optionally for a quantity you want to sell.
 - **Locked:** lock an item you've bought; it stays pinned with a live list price (and profit vs what you paid) until you tap Sold. Kept in your browser.
+- **My trades:** upload Grand Exchange history screenshots; the page reads them in the browser (Tesseract.js), you check and fix each row, then it keeps a trade log with realised profit, what you still hold and a button to lock holdings at average cost. Kept in your browser, per game mode.
 - **High alch:** items buyable below their high alch value after a nature rune.
 - **Zero-time conversions:** decanting (Bob Barter) and item set pack/unpack at the GE clerk (set recipes read from
   the wiki's Item set page).
