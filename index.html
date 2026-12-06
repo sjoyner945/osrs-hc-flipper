@@ -258,7 +258,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours (moves under 5 gp are ignored, so cheap items aren't caught by a tick or two).</p>
   <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last 2 hours, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
   <p class="note" style="margin-top:6px"><b>Volume balance.</b> Lopsided buy:sell volume isn't penalised (consumables are mostly bought, for example), but quantity and fill time are always sized on the quieter side. Items past 2:1 get a tag so you can see it.</p>
-  <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (quantity × margin, where quantity is the smallest of the buy limit, your cash ÷ buy price and your share of the thinner side's 4h volume) · limit ROI · current ROI · margin ÷ hourly std dev · 24h margin holding up vs the 4h one · traded volume (gp on the quieter side) · current price below your buy price · cheap vs 7-day history · cheap vs main game · fill speed · 24h trend (last 4 hours' average vs the first 4 of the day). Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
+  <p class="note" style="margin-top:6px"><b>Decants and sets in the picks.</b> A decant (buy one dose size, sell another) or a set unpack (buy the set, sell the pieces) can take a buy slot when every item involved passes the same volume and stability checks, and it scores well on profit, ROI, traded volume and fill speed. Its other factors count as middling. <b>Offers</b> are 1 gp in front of the computed price (buy +1, list −1) on items of 100 gp or more.</p>
+  <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (quantity × margin, where quantity is the smallest of the buy limit, your cash ÷ buy price and your share of the thinner side's 4h volume) · limit ROI · current ROI · margin ÷ hourly std dev · 24h margin holding up vs the 4h one · traded volume (gp on the quieter side) · current price below your buy price · cheap vs 7-day history · cheap vs main game · fill speed · 24h trend (last 4 hours' average vs the first 4 of the day) · near alch value (high alch minus a nature rune, as a share of the buy price; a floor under the price). Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
   <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
   </div>
 </details>
@@ -298,7 +299,8 @@ const FACTORS = [
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
   ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
   ["speed", "Fill speed", 5, "Hours to fill the target"],
-  ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"]
+  ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"],
+  ["alch", "Near alch value", 10, "How close the buy price is to the high alch value after a nature rune; a floor under the price"]
 ];
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
@@ -449,7 +451,7 @@ function evalItem(id, budget, C, forceQ) {
       if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; }
       if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; } }
     // "the market" for buying is the past hour's average instant-sell, not the single latest sale
-    const mkt = rlv ? rl / rlv : L.low;
+    const mkt = rlv ? rl / rlv : lo.reduce((s_, x) => s_ + x[0] * x[1], 0) / VL;
     // buys stay at or above that (you want them filled); listings no higher than the past hour's average instant-buy
     const nowLo = mkt, nowHi = rhv ? rh / rhv : L.high;
     const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
@@ -478,7 +480,9 @@ function evalItem(id, budget, C, forceQ) {
       const buy = mkt < ibuy ? Math.max(Math.ceil(mkt), Math.min(ibuy, Math.round(ibuy - 0.75 * (ibuy - mkt)))) : ibuy;
       // listing: if buyers are paying more than our limit price right now, list most of the way up to them
       const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
-      return { wb, ws, ibuy, isell, buy, sell };
+      // 1 gp better than the level we worked out, so the offer sits at the front of the queue (not on cheap items,
+      // where 1 gp is a big slice of the price)
+      return { wb, ws, ibuy, isell, buy: buy >= 100 ? buy + 1 : buy, sell: sell >= 100 ? sell - 1 : sell };
     };
     // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
     const fillCap = share * Math.min(VL, VH) * maxFill / 4;
@@ -531,31 +535,79 @@ function evalItem(id, budget, C, forceQ) {
 function analyse() {
   const C = ctx(), out = []; all = {};
   for (const id in D.latest) { const r = evalItem(id, C.per, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
+  const nat = all[561] ? all[561].buy : D.latest[561] && D.latest[561].high; D.nat = nat || null;
+  // alch floor: what high-alching returns as a share of the buy price, minus 1 (0 = alching gets your money back)
+  for (const id in all) { const r = all[id], ha = D.map[id] && D.map[id].ha; r.alchFloor = ha && nat ? (ha - nat) / r.buy - 1 : -1; }
   applySeries();
-  score(out);
+  combos = makeCombos(C);
+  score(out.concat(combos));
   return out;
 }
 // fill the buy slots; each pick gets an even share of the cash still unspent, so money a limit-capped or
 // volume-capped item can't use rolls on to the next slot, then any remainder tops up the picks
+// decants and set unpacks as single picks: both legs must pass the same liquidity and stability checks as items
+let combos = [];
+function legOk(r, C) { return r && r.age < 7200 && !r.spike && !r.jump && r.swing <= 0.25 && r.crash <= 0.25 && Math.min(r.VL, r.VH) * r.ref >= C.minGp && r.VL >= C.minVol && r.VH >= C.minVol; }
+function sizeCombo(c, budget, C) {
+  const share = C.share;
+  if (c.kind === "decant") {
+    const a = c.a, b = c.b, pdBuy = a.buy / a.doses;
+    const doses = Math.floor(Math.min((a.limit || Infinity) * a.doses, share * a.VL * a.doses, share * b.VH * b.doses, budget / pdBuy));
+    const nA = Math.floor(doses / a.doses), nB = Math.floor(nA * a.doses / b.doses); if (nB < 1) return null;
+    const p4h = nB * net(b.sell, b.id) - nA * a.buy, fillH = Math.max(nA / (share * a.VL / 4), nB / (share * b.VH / 4));
+    if (p4h <= 0 || fillH > C.maxFill || nA < C.minQty) return null;
+    return Object.assign({}, c, { Q: nA, nB, buy: a.buy, sell: b.sell, p4h, fillH, ok: true,
+      meta: "Decant to (" + b.doses + ") at Bob Barter, list " + full(nB) + " × (" + b.doses + ")" });
+  }
+  const st = c.set, pcs = c.pieces;
+  const n = Math.floor(Math.min(st.limit || Infinity, share * st.VL, ...pcs.map((x) => share * x.VH), budget / st.buy)); if (n < Math.max(1, C.minQty)) return null;
+  const gets = pcs.reduce((s_, x) => s_ + net(x.sell, x.id), 0), p4h = n * (gets - st.buy);
+  const fillH = Math.max(n / (share * st.VL / 4), ...pcs.map((x) => n / (share * x.VH / 4)));
+  if (p4h <= 0 || fillH > C.maxFill) return null;
+  return Object.assign({}, c, { Q: n, buy: st.buy, sell: pcs.reduce((s_, x) => s_ + x.sell, 0), p4h, fillH, ok: true,
+    meta: "Unpack at the GE clerk, list " + pcs.map((x) => x.name + " @ " + full(x.sell)).join(", ") });
+}
+function makeCombos(C) {
+  const out = [], f2p = C.f2p;
+  for (const d of decant()) {
+    if (!legOk(d.a, C) || !legOk(d.b, C)) continue;
+    const c = sizeCombo({ kind: "decant", id: "dec:" + d.base, legId: d.a.id, name: d.base + " (" + d.a.doses + ") → (" + d.b.doses + ")", a: d.a, b: d.b, roi: d.roi,
+      liq: Math.min(d.a.liq, d.b.liq), trend: Math.min(d.a.trend ?? 0, d.b.trend ?? 0) }, C.per, C);
+    if (c) out.push(c);
+  }
+  if (D.sets) {
+    if (!D.byName) { D.byName = {}; for (const id in D.map) D.byName[D.map[id].n.toLowerCase()] = id; }
+    for (const name in D.sets) {
+      const st = all[D.byName[name.toLowerCase()]], pcs = D.sets[name].map((n) => all[D.byName[n.toLowerCase()]]);
+      if (!legOk(st, C) || pcs.some((x) => !legOk(x, C)) || (f2p && [st, ...pcs].some((x) => x.members))) continue;
+      const gets = pcs.reduce((s_, x) => s_ + net(x.sell, x.id), 0); if (gets <= st.buy) continue;
+      const c = sizeCombo({ kind: "set", id: "set:" + name, legId: st.id, name: name + " → pieces", set: st, pieces: pcs, roi: (gets - st.buy) / st.buy,
+        liq: Math.min(st.liq, ...pcs.map((x) => x.liq)), trend: Math.min(st.trend ?? 0, ...pcs.map((x) => x.trend ?? 0)) }, C.per, C);
+      if (c) out.push(c);
+    }
+  }
+  return out;
+}
 function makePlan() {
   const C = ctx(), picks = []; let left = C.cash;
   const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
   // each slot takes the item with the best score × profit at the cash it would get: with a small stack that is
   // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
-  const held = lockedIds(), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))), used = new Set();
+  const held = lockedIds(), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))).concat(combos), used = new Set();
+  const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
   while (picks.length < C.slots && left >= 1) {
     const budget = left / (C.slots - picks.length); let best = null;
     for (const c of pool) { if (used.has(c.id)) continue;
-      const r = evalItem(c.id, budget, C); if (!r || !r.ok) continue;
+      const r = ev(c, budget); if (!r || !r.ok) continue;
       const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
     if (!best) break;
     used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
   }
   for (let i = 0; i < picks.length && left >= 1; i++) {
-    const p = picks[i], r = evalItem(p.id, p.Q * p.buy + left, C);
+    const p = picks[i], r = ev(p, p.Q * p.buy + left);
     if (r && r.ok && r.Q > p.Q) { left -= r.Q * r.buy - p.Q * p.buy; picks[i] = carry(p, r); }
   }
-  picks.forEach((p) => all[p.id] = p);
+  picks.forEach((p) => { if (!p.kind) all[p.id] = p; });
   return { picks, left };
 }
 // enrich with 7-day history and the HC-vs-main trend where we have the series
@@ -571,7 +623,7 @@ function applySeries() {
 }
 function score(list) {
   const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
-    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend };
+    main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor };
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1;
   list.forEach((r) => r.score = 0);
   for (const [k] of FACTORS) {
@@ -715,7 +767,11 @@ function renderPicks() {
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  for (const r of plan) g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH), lockBtn(r.id, r.name, r.Q, r.buy)));
+  for (const r of plan) {
+    if (r.kind) { g.appendChild(rowEl({ id: r.legId, name: r.name }, r.Q, r.buy, r.sell, r.meta + " · ≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH),
+      r.kind === "decant" ? lockBtn(r.b.id, r.b.name, r.nB, Math.round(r.Q * r.buy / r.nB)) : null)); continue; }
+    g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH), lockBtn(r.id, r.name, r.Q, r.buy)));
+  }
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {
@@ -724,7 +780,8 @@ const FVAL = {
   cons: (r) => [r.cons, r.margin24 == null ? "–" : full(r.margin24) + " vs " + full(r.margin)], cheap: (r) => [r.z == null ? null : -r.z, r.z == null ? "–" : sgn(r.z, 1) + " sd (" + r.zBasis + ")"],
   main: (r) => [r.gap == null ? null : -r.gap, r.gap == null ? "–" : sgn(r.gap * 100, 0) + "% (" + full(r.mainRef) + ")"], speed: (r) => [-r.fillH, hrs(r.fillH)],
   liq: (r) => [r.liq, gp(r.liq) + " gp (" + (r.bal >= 1 ? r.bal.toFixed(1) + " : 1" : "1 : " + (1 / r.bal).toFixed(1)) + ")"],
-  trend: (r) => [r.trend, r.trend == null ? "–" : sgn(r.trend * 100, 1) + "% over 24h"]
+  trend: (r) => [r.trend, r.trend == null ? "–" : sgn(r.trend * 100, 1) + "% over 24h"],
+  alch: (r) => [r.alchFloor, r.alchFloor == null ? "–" : "alch nets " + pct(r.alchFloor + 1, 0) + " of buy"]
 };
 function rankOf(k, v) {
   if (v == null || !isFinite(v)) return null;
