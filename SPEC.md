@@ -33,6 +33,11 @@ Settings (defaults): cash 100k, buy slots 4, share 30%, max hours to fill 4, min
 
 ## Step 1: quantity and prices
 
+0. **One-off dumps.** On each side, if one 5-minute block holds over half of the 4h volume, that block's volume is
+   weighted 0.5 × (1 − age ÷ 4h) (half when fresh, nothing at 4h old) everywhere below: VL / VH, the price walk, the
+   4h and past-hour VWAPs, and so the quantity, fill time and checks 4, 5 and 7. Hourly buckets for checks 11 and 12 and
+   the new-factor measures use raw volume.
+
 1. **Interpolated limit prices.** Sort the 4h blocks of one side (instant-sells ascending for buying, instant-buys descending for selling), accumulate volume to need = Q ÷ share, and interpolate inside the crossing block: previous price + (this − previous) × (need − cumulative before) ÷ block volume. When need falls inside the first block, "previous" is that block's own price, so the result is its price. If volume never reaches need, use the last price. Results: **wb**, **ws**.
 2. **Market anchors.** mkt = past-hour instant-sell VWAP; mktHi = past-hour instant-buy VWAP. A side is "thin" if it traded in fewer than 3 of the 12 five-minute blocks of the past hour, or under 25% of VL ÷ 4 (VH ÷ 4); then the 4h VWAP is used.
 3. **Limit prices.** ibuy = round(max(wb, mkt)); isell = round(min(ws, mktHi)).
@@ -184,3 +189,8 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   unchanged; main Dragonfruit sapling 94 → 106 (buy 131,819 → 133,119), item 2507 7956 → 7177, picks unchanged.
 - Dec 6, 2026: the backtest logs every ranked Hardcore item and the main game's top 150 (was the top 50), so the whole
   score range is tested. Records grow about 3×.
+- Dec 6, 2026: one-off dumps discounted by age (step 1.0). On Dec 6's records, items whose 4h volume was mostly one
+  dump over 2h old did worst (Hardcore 4h −1.8% vs 0.0% without a dump; main 8h −2.2% vs +0.4%, buys filling 30% vs
+  79%); fresh dumps did no worse. Golden: Hardcore ranked 121 → 109, one pick replaced (25578 out, 11113 in) and
+  others resized; main ranked 583 → 554, two picks replaced (Dragonfruit sapling and 2507 out; a Super attack
+  decant and 20074 in).

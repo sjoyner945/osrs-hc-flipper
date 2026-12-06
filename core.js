@@ -67,7 +67,8 @@ const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (
 // sellers' price at each later check-in, then sold to buyers (tune from the backtest)
 const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
 const SHORT_H = 6, SHORT_MIN = 5;
-const MAX_PICK_SHARE = 1 / 3;   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
+const MAX_PICK_SHARE = 1 / 3;
+const DUMP_FRESH_W = 0.5;      // a one-off dump's volume counts at this weight when fresh, falling to 0 at 4h old   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
@@ -135,10 +136,20 @@ function engine(S, O) {
   function evalItem(id, budget, C, forceQ) {
       const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours, hoursE } = C;
       const it = S.map[id], L = S.latest[id]; if (!it || !L || !L.high || !L.low) return null;
+      // one-off dumps (Dec 6): when one 5-minute block holds over half of a side's 4h volume, that block counts at
+      // half its volume when fresh, falling to nothing at 4h old, in every volume, VWAP and price walk below. A single
+      // dump hours ago says little about what will fill now (Bow string: 47k sold at 79 3.5h earlier, 86-87 since).
+      const dumpW = (k) => { let V = 0, mx = 0, mt = null;
+        for (const [t, b] of C.fiveE) { const v = (b[id] && b[id][k]) || 0; V += v; if (v > mx) { mx = v; mt = t; } }
+        if (!V || mx <= NF.DUMP_SHARE * V) return null;
+        return { t: mt, w: Math.max(0, DUMP_FRESH_W * (1 - (C.lastFive - mt) / (4 * 3600))) }; };
+      const dL = dumpW("lowPriceVolume"), dH = dumpW("highPriceVolume");
+      const wL = (t) => dL && t === dL.t ? dL.w : 1, wH = (t) => dH && t === dH.t ? dH.w : 1;
       const lo = [], hi = []; let VL = 0, VH = 0;
-      for (const b of fives) { const x = b[id]; if (!x) continue;
-        if (x.avgLowPrice && x.lowPriceVolume) { lo.push([x.avgLowPrice, x.lowPriceVolume]); VL += x.lowPriceVolume; }
-        if (x.avgHighPrice && x.highPriceVolume) { hi.push([x.avgHighPrice, x.highPriceVolume]); VH += x.highPriceVolume; } }
+      for (const [t, b] of C.fiveE) { const x = b[id]; if (!x) continue;
+        const vl = (x.lowPriceVolume || 0) * wL(t), vh = (x.highPriceVolume || 0) * wH(t);
+        if (x.avgLowPrice && vl > 0) { lo.push([x.avgLowPrice, vl]); VL += vl; }
+        if (x.avgHighPrice && vh > 0) { hi.push([x.avgHighPrice, vh]); VH += vh; } }
       if (!lo.length || !hi.length) return null;
       const mids = [], mids2 = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
       for (const b of hours) { const x = b[id]; hHi.push(x && x.avgHighPrice || null); hLo.push(x && x.avgLowPrice || null); if (!x) continue;
@@ -163,9 +174,10 @@ function engine(S, O) {
       const slope6 = pts6.length >= SHORT_MIN ? trendOf(pts6) : null;
       // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
       let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
-      for (const b of recent) { const x = b[id]; if (!x) continue;
-        if (x.avgLowPrice && x.lowPriceVolume) { rl += x.avgLowPrice * x.lowPriceVolume; rlv += x.lowPriceVolume; rlb++; }
-        if (x.avgHighPrice && x.highPriceVolume) { rh += x.avgHighPrice * x.highPriceVolume; rhv += x.highPriceVolume; rhb++; } }
+      for (const [t, b] of C.fiveE) { if (t <= C.lastFive - 3600) continue; const x = b[id]; if (!x) continue;
+        const vl = (x.lowPriceVolume || 0) * wL(t), vh = (x.highPriceVolume || 0) * wH(t);
+        if (x.avgLowPrice && vl > 0) { rl += x.avgLowPrice * vl; rlv += vl; rlb++; }
+        if (x.avgHighPrice && vh > 0) { rh += x.avgHighPrice * vh; rhv += vh; rhb++; } }
       // "the market" on each side is the past hour's VWAP, unless the past hour was thin on that side (trades in fewer
       // than 3 five-minute windows, or under a quarter of a typical hour's volume): then the 4-hour VWAP, so one or two
       // stray trades can't set it
