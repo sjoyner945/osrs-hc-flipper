@@ -114,6 +114,10 @@ async function runMode(mode, meta) {
   for (const ts of Object.keys(cache.hour).map(Number).sort((a, b) => b - a)) hour.set(ts, unpack(cache.hour[ts]));
   const snap = { world: mode, map: meta.map, latest: latest.data, five, hour, main24, series: {}, sets: meta.sets, exempt: new Set(meta.exempt), locks: [] };
   const settings = Object.assign({}, CONFIG.settings[mode], { now });
+  // the exact inputs of this run, overwritten each time: lets any run be reproduced, and seeds test fixtures
+  const packMap = (m) => { const o = {}; for (const [ts, d] of m) o[ts] = pack(d); return o; };
+  writeGz(path.join(DIR, "cache", "snapshot-" + mode + ".json.gz"), { mode, now, settings, map: meta.map, latest: latest.data,
+    five: packMap(five), hour: packMap(hour), main24, sets: meta.sets, exempt: meta.exempt });
   const E = Core.engine(snap, settings);
   const rows = E.analyse(), plan = E.makePlan();
   const recs = [], seen = new Set();
