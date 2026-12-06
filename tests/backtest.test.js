@@ -82,3 +82,23 @@ test("split: sales made + stock held sold now = realised; held at list values th
   const unsold = 30 - r.sold;
   assert.ok(Math.abs(r.heldAtList - unsold * (tax(120) - 100)) <= 1);
 });
+
+test("an unsold listing is cut to the buyers' price at the next check-in, then sells there", () => {
+  // buyers pay 112, never the 120 list: listed at the 2h check-in, cut to 112 at 4h, sells after that
+  const five = blocks(96, () => [100, 100, 112, 100]);
+  const r = evaluate(rec(), 8, five, 0.3, net).seq;
+  assert.equal(r.boughtFrac, 1);
+  assert.ok(r.cuts >= 1);
+  assert.equal(r.lastList, 112);
+  assert.equal(r.soldFrac, 1);
+  assert.equal(r.salesPL, 30 * 12);
+});
+
+test("each later check-in steps further into the gap: 0%, 25%, 50%… of the way to the sellers' price", () => {
+  // buyers 140 (with almost no volume at that price), sellers 100: list 150 never fills, so the price is cut repeatedly
+  const five = blocks(144, () => [100, 100, 140, 0.0001]);
+  const r = evaluate(rec({ list: 150, legs: [{ id: "1", side: "buy", qty: 30, price: 100 }, { id: "1", side: "sell", qty: 30, price: 150 }] }), 12, five, 0.3, net).seq;
+  // listed at 2h; cuts at 4h (140), 6h (130), 8h (120), 10h (110)
+  assert.equal(r.cuts, 4);
+  assert.equal(r.lastList, 110);
+});

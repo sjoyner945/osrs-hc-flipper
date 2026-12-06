@@ -67,10 +67,11 @@ the residuals around that line, so a daily cycle on a flat item reads as 0. Hold
 drift = max(0, −slope) × hold × list price, per unit. Rising prices add nothing. adjMargin = margin − drift;
 limit ROI and margin ÷ σ are taken after drift.
 
-**Unwind risk.** VHat = instant-buy volume in the last 4h in 5-minute blocks priced at or above the list. Sell time =
-Q ÷ (share × VHat ÷ 4) (infinite with no such volume). pSell = 1 − e^(−8h ÷ sell time) (UNWIND_H = 8, to tune from
-the backtest's sell fill rates). If it doesn't sell you sell to buyers now: unwind = max(0, buy − (net(market
-instant-sell) − fee)), which includes tax on the main game. evMargin = pSell × adjMargin − (1 − pSell) × unwind.
+**Unwind risk.** Unsold listings are re-priced at each 2h check-in (CHECKIN_H): first to the buyers' price now (mktHi),
+then LADDER = 0.25, 0.5, 0.75 of the way from mktHi to the sellers' price (mkt), never raised, then sold at mkt.
+chance(p) = 1 − e^(−2h × share × V(p) ÷ 4 ÷ Q), where V(p) = instant-buy volume in the last 4h in 5-minute blocks priced
+at or above p. pSell = chance(list). exitIfNot = expected net proceeds per unit down the ladder (tax at each price).
+evMargin = pSell × adjMargin + (1 − pSell) × (exitIfNot − fee − buy − drift).
 p4h = fillQ × evMargin; limit ROI is reduced by (margin − evMargin) ÷ ibuy. Tagged "falling ~x%/h" when drift ≥ 20% of
 the margin.
 
@@ -119,7 +120,7 @@ trend (weakest leg); other factors rank 0.5.
 `tools/backtest-config.json`) and logs the picks, top 50 and 50 random excluded items with their check numbers. Each
 record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
 bid; listings fill from share × instant-buy volume at or above the list, what was bought is listed at each 2h check-in (a variant listing
-as soon as bought is also recorded); unsold stock is valued at the last hour's instant-sell VWAP after tax. Each result
+as soon as bought is also recorded); from v4, unsold listings are cut down the same ladder as the ranking assumes; unsold stock is valued at the last hour's instant-sell VWAP after tax. Each result
 splits into profit on sales made, stock held sold to buyers now, and stock held if the listing fills later (all after tax). Data lives on the
 `backtest-data` branch and is shown in the page's Backtest panel.
 
@@ -133,3 +134,5 @@ splits into profit on sales made, stock held sold to buyers now, and stock held 
 - Dec 6, 2026: unwind risk (check 14), tax-aware on the main game. Golden: Hardcore ranked 120 → 119, picks reordered
   with one change; main ranked 588 → 561, picks unchanged. Backtest evaluator v3 adds salesPL, heldNow and heldAtList
   (same fill model as v2).
+- Dec 6, 2026: the unwind assumption is now Sam's re-pricing ladder (cut every 2h towards the sellers' price) instead of
+  selling to buyers after 8h, in both the ranking and the backtest (evaluator v4). Golden: see commit.

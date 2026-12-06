@@ -40,8 +40,9 @@ const sd = (a) => { if (a.length < 2) return null; const m = mean(a); return Mat
 const median = (a) => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
 // Theil–Sen slope of [x, y] points: the median of the slopes between every pair
 const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) if (p[j][0] !== p[i][0]) s.push((p[j][1] - p[i][1]) / (p[j][0] - p[i][0])); return median(s); };
-// hours a listing gets before we assume you sell to buyers instead (tune from the backtest's sell fill rates)
-const UNWIND_H = 8;
+// unsold listings are re-priced at each check-in: to the buyers' price now, then this far into the gap to the
+// sellers' price at each later check-in, then sold to buyers (tune from the backtest)
+const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
@@ -187,20 +188,26 @@ function engine(S, O) {
       // nothing, so we don't chase pumps. Profit, ROI and margin ÷ std dev use the margin after this.
       const holdH = Math.max(2, fillH + 1), drift = slope != null && slope < 0 && isFinite(holdH) ? Math.round(-slope * holdH * sell) : 0;
       const adjMargin = margin - drift;
-      // the listing may not sell: then you get out by selling to buyers now, losing the gap from your buy to the
-      // instant-sell price plus tax (2% on the main game, so this matters most there). Chance it sells within
-      // UNWIND_H hours from the time your share of the last 4h's buyer volume at or above your list price takes to
-      // fill it (the same rule the backtest uses): 1 − e^(−UNWIND_H ÷ sell time).
-      const VHat = hi.reduce((s_, x) => s_ + (x[0] >= sell ? x[1] : 0), 0);
-      const sellH = Q > 0 && VHat > 0 ? Q / (share * VHat / 4) : Infinity, pSell = isFinite(sellH) ? 1 - Math.exp(-UNWIND_H / Math.max(sellH, 1e-6)) : 0;
-      const unwind = Math.max(0, buy - (net(curLo, id) - conv)), evMargin = pSell * adjMargin - (1 - pSell) * unwind;
+      // the listing may not sell. Then, at each 2h check-in, you re-list at the price buyers are paying now and step
+      // further into the gap to the sellers' price each time (LADDER: 0%, 25%, 50%, 75% of the way), never raising it,
+      // and finally sell to buyers at the instant-sell price. Each step's chance of selling within its 2h comes from
+      // your share of the last 4h's buyer volume at or above that price (the rule the backtest uses):
+      // 1 − e^(−2h ÷ time to sell Q). Tax is taken at each price, so this matters most on the main game.
+      const volAt = (p) => hi.reduce((s_, x) => s_ + (x[0] >= p ? x[1] : 0), 0);
+      const chance = (p) => { const v = volAt(p); return Q > 0 && v > 0 ? 1 - Math.exp(-CHECKIN_H * share * v / 4 / Q) : 0; };
+      const VHat = volAt(sell), sellH = Q > 0 && VHat > 0 ? Q / (share * VHat / 4) : Infinity, pSell = chance(sell);
+      let left = 1, got = 0, px = sell;
+      for (const f of LADDER) { px = Math.min(px, Math.round(curHi - f * (curHi - curLo))); const q = chance(px); got += left * q * net(px, id); left *= 1 - q; }
+      got += left * net(Math.round(curLo), id);
+      const exitIfNot = got, unwind = Math.max(0, buy + conv - exitIfNot);
+      const evMargin = pSell * adjMargin + (1 - pSell) * (exitIfNot - conv - buy - drift);
       const medHi = median(highs), sdHi = sd(highs);
       const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
       const main = S.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
       const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
         // factor 11 uses hours in which both sides traded, and needs 8 of them (spec change 8)
         trend: mids2.length >= 8 ? (mean(mids2.slice(-4)) - mean(mids2.slice(0, 4))) / mean(mids2.slice(0, 4)) : null,
-        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * evMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, holdH, drift, adjMargin, sellH, pSell, unwind, evMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * evMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, holdH, drift, adjMargin, sellH, pSell, exitIfNot, unwind, evMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
         z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
       if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
       if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
@@ -229,7 +236,7 @@ function engine(S, O) {
       if (crash > 0.25) fail(11, "Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
       if (swing > 0.25) fail(12, "Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
       if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour: over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
-      if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + UNWIND_H + "h, and getting out then costs " + gp(unwind) + " each");
+      if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + CHECKIN_H + "h, and cutting the price to get out then costs ~" + gp(unwind) + " each");
       r.ok = !why.length;
       return r;
   }
@@ -420,5 +427,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
   };
 }
-return { engine, fractionalRanks, FACTORS, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, CHECKIN_H, LADDER, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

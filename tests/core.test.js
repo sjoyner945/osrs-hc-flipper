@@ -156,16 +156,17 @@ test("a flat item with hour-to-hour noise has no drift; a rising one adds nothin
   for (const id of [1, 2]) { const r = E.all[id]; assert.equal(r.drift, 0); assert.ok(!r.failed.includes(13)); assert.equal(r.adjMargin, r.margin); assert.equal(r.p4h, r.fillQ * r.evMargin); }
 });
 
-test("unwind risk: a listing buyers rarely reach costs the gap plus tax on the main game", () => {
-  // item 1: buyers pay 1100 in only 1 of every 6 five-minute blocks, 1050 otherwise; item 2: the same market, Hardcore
+test("unsold listings step down every 2h: tax makes that cost more on the main game", () => {
+  // buyers pay 1100 in only 1 of every 6 five-minute blocks, 1050 otherwise; same market on main and Hardcore
   const it = { low: 1000, high: 1100, limit: 50, blockHigh: (k) => k % 6 ? 1050 : 1100 };
   const M = Core.engine(market({ 1: it }, { world: "main" }), SETTINGS); M.analyse();
   const H = Core.engine(market({ 1: it }), SETTINGS); H.analyse();
   const m = M.all[1], h = H.all[1];
   assert.ok(m.pSell > 0 && m.pSell < 1);
-  assert.ok(m.unwind >= m.buy - Math.floor(1000 * 0.98));   // tax on the main game
-  assert.ok(m.unwind > h.unwind);
-  assert.ok(Math.abs(m.evMargin - (m.pSell * m.adjMargin - (1 - m.pSell) * m.unwind)) < 1e-9);
+  assert.ok(m.exitIfNot < h.exitIfNot);                       // tax on every step down
+  assert.ok(h.exitIfNot <= h.sell && h.exitIfNot >= 1000);    // between the list and the sellers' price
+  const ev = m.pSell * m.adjMargin + (1 - m.pSell) * (m.exitIfNot - m.conv - m.buy - m.drift);
+  assert.ok(Math.abs(m.evMargin - ev) < 1e-9);
   assert.equal(m.p4h, m.fillQ * m.evMargin);
 });
 

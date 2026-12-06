@@ -201,43 +201,59 @@ function doneSet(mode, ts) {
      volume at or above the list price. Unfilled buys stay open.
    - par: listings fill from the start, as if bought stock could be sold immediately (an upper bound).
    Anything bought but unsold at the horizon is valued at the window's last-hour instant-sell VWAP, after tax. */
-const EVAL_VERSION = 3;   // 3: same fill model as 2, plus salesPL / heldNow / heldAtList
+const EVAL_VERSION = 4;   // 4: unsold listings re-priced down at each check-in; salesPL / heldNow / heldAtList
 function evaluate(rec, H, five, share, net, checkInH) {
   const end = rec.ts + H * 3600, C = (checkInH || 2) * 3600;
   const blocks = Object.keys(five).map(Number).filter((t) => t >= rec.ts && t < end).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
   if (!blocks.length) return null;
   const buys = rec.legs.filter((l) => l.side === "buy"), sells = rec.legs.filter((l) => l.side === "sell");
   const run = (parallel) => {
-    const got = buys.map(() => 0), sold = sells.map(() => 0);
+    const got = buys.map(() => 0), sold = sells.map(() => 0), px = sells.map((l) => l.price), steps = sells.map(() => 0), rev = sells.map(() => 0);
     const fracNow = () => Math.min(...buys.map((l, i) => got[i] / l.qty));
+    // the last hour's VWAPs before time t: [instant-sell, instant-buy]
+    const vwaps = (id, t) => { let a = 0, av = 0, b_ = 0, bv = 0;
+      for (const b of blocks) { if (b.t >= t || b.t < t - 3600) continue; const x = b.d[id]; if (!x) continue;
+        if (x[0] != null && x[1]) { a += x[0] * x[1]; av += x[1]; } if (x[2] != null && x[3]) { b_ += x[2] * x[3]; bv += x[3]; } }
+      return [av ? a / av : null, bv ? b_ / bv : null]; };
     let listed = parallel ? 1 : 0, nextCheck = rec.ts + C;   // listed = fraction of each sell leg put up so far
     for (const b of blocks) {
-      if (!parallel && b.t >= nextCheck) { listed = fracNow(); while (nextCheck <= b.t) nextCheck += C; }
+      if (b.t >= nextCheck) {
+        // check-in: whatever was already listed and hasn't sold is re-priced (v4): to the buyers' price now, then a
+        // step further into the gap to the sellers' price each check-in (Core.LADDER), then at the sellers' price;
+        // never raised. Then list what was bought since (sequential model).
+        sells.forEach((l, i) => { if ((parallel ? fracNow() : listed) <= 0 || sold[i] >= (parallel ? fracNow() : listed) * l.qty - 1e-9) return;
+          const [lo, hi] = vwaps(l.id, b.t), k = steps[i]++; if (lo == null || hi == null) return;
+          const f = k < Core.LADDER.length ? Core.LADDER[k] : 1; px[i] = Math.min(px[i], Math.round(hi - f * (hi - lo))); });
+        if (!parallel) listed = fracNow();
+        while (nextCheck <= b.t) nextCheck += C;
+      }
       buys.forEach((l, i) => { const x = b.d[l.id]; if (x && x[0] != null && x[0] <= l.price) got[i] = Math.min(l.qty, got[i] + share * x[1]); });
       const avail = parallel ? fracNow() : listed;
-      sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= l.price) sold[i] = Math.min(avail * l.qty, sold[i] + share * x[3]); });
+      sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= px[i]) { const before = sold[i];
+        sold[i] = Math.min(avail * l.qty, sold[i] + share * x[3]); if (sold[i] > before) rev[i] += (sold[i] - before) * (net(px[i], l.id) - (rec.bondFee || 0)); } });
     }
     const frac = fracNow();
     let proceeds = 0, cost = 0, unsoldValue = 0, unsoldAtList = 0, adverse = false;
     buys.forEach((l, i) => cost += got[i] * l.price);
     sells.forEach((l, i) => {
       const can = frac * l.qty, s_ = Math.min(sold[i], can), u = can - s_, exit = exitPrice(blocks, l.id);
-      proceeds += s_ * (net(l.price, l.id) - (rec.bondFee || 0));
+      proceeds += sold[i] > 0 ? rev[i] * s_ / sold[i] : 0;
       unsoldValue += u * ((exit != null ? net(exit, l.id) : 0) - (rec.bondFee || 0));
-      unsoldAtList += u * (net(l.price, l.id) - (rec.bondFee || 0));
+      unsoldAtList += u * (net(px[i], l.id) - (rec.bondFee || 0));
       if (rec.kind === "item" && exit != null && exit < rec.buy) adverse = true;
     });
     const planned = buys.reduce((s_, l) => s_ + l.qty * l.price, 0);
     const realised = proceeds + unsoldValue - cost;
-    // the split (v3): profit on what sold, and the stock still held valued two ways, both after tax: sold to buyers
-    // now (the worst case, what "realised" uses) and if the listing fills later
+    // the split: profit on what sold, and the stock still held valued two ways, both after tax: sold to buyers now
+    // (the worst case, what "realised" uses) and if the current listing fills
     const soldShare = frac > 0 && sells.length ? sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0;
     return {
       bought: round(frac * (buys[0] ? buys[0].qty : 0), 2), boughtFrac: round(frac, 4),
       sold: round(sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty), 0), 2),
-      soldFrac: round(frac > 0 ? sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0, 4),
+      soldFrac: round(soldShare, 4),
       realised: round(realised, 0), roi: round(planned ? realised / planned : 0, 5), adverse,
-      salesPL: round(proceeds - cost * soldShare, 0), heldNow: round(unsoldValue - cost * (1 - soldShare), 0), heldAtList: round(unsoldAtList - cost * (1 - soldShare), 0)
+      salesPL: round(proceeds - cost * soldShare, 0), heldNow: round(unsoldValue - cost * (1 - soldShare), 0), heldAtList: round(unsoldAtList - cost * (1 - soldShare), 0),
+      lastList: sells.length === 1 ? px[0] : undefined, cuts: Math.max(0, ...steps)
     };
   };
   return { v: EVAL_VERSION, checkInH: checkInH || 2, seq: run(false), par: run(true), predicted: rec.p4h };
