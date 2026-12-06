@@ -89,7 +89,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .row { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px 8px; }
   .iname, .meta { grid-column: 1 / -1; } .meta { grid-row: 2; margin-bottom: 4px; }
   .price { grid-row: 3; justify-items: start; min-width: 0; container-type: inline-size; }
-  .price .v { font-size: min(1.15rem, 17cqi); }
+  .price .v.long { font-size: min(1.15rem, 17cqi); }
   .price.qty { grid-column: 1; } .price.buy { grid-column: 2; } .price.sell { grid-column: 3; }
 }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
@@ -101,7 +101,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dprices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; container-type: inline-size; min-width: 0; }
 /* seven-figure prices shrink to fit their box instead of spilling into the next one */
-.dprices .price .v { font-size: min(1.15rem, 17cqi); }
+.dprices .price .v.long { font-size: min(1.15rem, 17cqi); }
 .dchart { width: 100%; height: auto; display: block; touch-action: manipulation; }
 .ckey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 2px; font-size: .75rem; color: var(--muted); }
 .ckey span { display: inline-flex; align-items: center; gap: 5px; }
@@ -462,7 +462,7 @@ function itemLink(r, cls) { const a = document.createElement("a"); a.href = item
 function priceBtn(cls, label, price) {
   const b = document.createElement("button"); b.type = "button"; b.className = "price " + cls;
   const k = document.createElement("span"); k.className = "k"; k.textContent = label;
-  const v = document.createElement("span"); v.className = "v"; v.textContent = price ? full(price) : "–";
+  const v = document.createElement("span"); v.className = "v"; v.textContent = price ? full(price) : "–"; if (v.textContent.length > 7) v.classList.add("long");
   b.append(k, v);
   if (!price) { b.disabled = true; return b; }
   b.setAttribute("aria-label", label + " " + full(price) + ", copy");
