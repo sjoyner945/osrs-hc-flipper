@@ -146,7 +146,7 @@ profile), measure 6 (track record, needs 14 days of records) and the update-day 
 ## Backtest (review spec, change 1)
 
 `tools/backtest.js`, run every 30 minutes by `.github/workflows/backtest.yml`, ranks both modes with this core (settings in
-`tools/backtest-config.json`) and logs the picks, top 50 and 50 random excluded items with their check numbers. Each
+`tools/backtest-config.json`) and logs the picks, the ranked items (all of them on Hardcore, the top 150 on the main game) and 50 random excluded items with their check numbers. Each
 record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
 bid; listings fill from share × instant-buy volume at or above the list, what was bought is listed at each 2h check-in (a variant listing
 as soon as bought is also recorded); from v4, unsold listings are cut down the same ladder as the ranking assumes; unsold stock is valued at the last hour's instant-sell VWAP after tax. Each result
@@ -182,3 +182,5 @@ only; it tests whether the bid should follow the last trade once the bidder behi
 - Dec 6, 2026: the per-pick cap raised to a third of cash (or one slot's share if bigger). On Dec 6's runs 8 of 48
   Hardcore picks and 2 of 48 main-game picks had taken more. Golden against the version before any cap: Hardcore
   unchanged; main Dragonfruit sapling 94 → 106 (buy 131,819 → 133,119), item 2507 7956 → 7177, picks unchanged.
+- Dec 6, 2026: the backtest logs every ranked Hardcore item and the main game's top 150 (was the top 50), so the whole
+  score range is tested. Records grow about 3×.

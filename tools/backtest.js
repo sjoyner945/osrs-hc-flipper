@@ -4,7 +4,7 @@
    For each game mode it:
      1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 7 days), fetching only what's missing;
      2. runs the same ranking core as the page (core.js) with the settings in tools/backtest-config.json;
-     3. logs a record for every pick, the top 50 ranked items and 50 randomly sampled excluded items;
+     3. logs a record for every pick, the ranked items (all on Hardcore, top 150 on the main game) and 50 randomly sampled excluded items;
      4. evaluates earlier records at 4h, 8h and 12h against the blocks that followed them (no look-ahead).
 
    Usage: node tools/backtest.js <data-dir>      (data-dir = a checkout of the backtest-data branch)
@@ -25,7 +25,7 @@ const BASES = { hc: "https://prices.runescape.wiki/api/v2/osrs-hc/", main: "http
 const WIKI = "https://oldschool.runescape.wiki/api.php";
 const HORIZONS = [4, 8, 12];
 const KEEP_DAYS = 30, FIVE_KEEP_H = 13, HOUR_KEEP_H = 168, MAX_FETCH = 200, CONCURRENCY = 4;
-const TOP_N = 50, EXCLUDED_N = 50;
+const TOP_N = { hc: Infinity, main: 150 }, EXCLUDED_N = 50;   // Dec 6: every ranked Hardcore item, the main game's top 150
 const DIR = path.resolve(process.argv[2] || "data");
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "backtest-config.json"), "utf8"));
 
@@ -156,7 +156,7 @@ async function runMode(mode, meta) {
     Object.assign(rec, { picked: true, slotIndex: i, sample: "pick" });
     recs.push(rec); seen.add(rec.kind + rec.ids.join(","));
   });
-  rows.slice().sort((a, b) => b.score - a.score).slice(0, TOP_N).forEach((r) => {
+  rows.slice().sort((a, b) => b.score - a.score).slice(0, TOP_N[mode]).forEach((r) => {
     const rec = itemRec(r, { picked: false, slotIndex: null, sample: "top" });
     const key = "item" + rec.ids.join(",");
     if (seen.has(key)) { const p = recs.find((x) => x.kind + x.ids.join(",") === key); if (p) p.alsoTop = true; return; }
