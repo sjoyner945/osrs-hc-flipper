@@ -1,0 +1,78 @@
+{
+ "about": "Hardcore weight sets compared per finished UTC day (tools/analysis/weight-nightly.js); gp made incl. unsold, summed over the gap's start times and 30%/all trading",
+ "days": {
+  "2026-12-10": {
+   "gaps": {
+    "30": {
+     "live": 4465006,
+     "table": 4263426,
+     "smooth": 4539231,
+     "fixed": 4465006
+    },
+    "60": {
+     "live": 5888808,
+     "table": 6487434,
+     "smooth": 6245048,
+     "fixed": 6967009
+    },
+    "120": {
+     "live": 9454642,
+     "table": 8977064,
+     "smooth": 8767353,
+     "fixed": 9335370
+    },
+    "240": {
+     "live": 6180134,
+     "table": 5337155,
+     "smooth": 5828146,
+     "fixed": 5873112
+    },
+    "480": {
+     "live": 3917272,
+     "table": 3917272,
+     "smooth": 3593370,
+     "fixed": 3499822
+    }
+   },
+   "chosen": true,
+   "scoredAt": "2026-12-11T00:39:57.965Z"
+  },
+  "2026-12-11": {
+   "gaps": {
+    "30": {
+     "live": 2475753,
+     "table": 1938850,
+     "smooth": 2201375,
+     "fixed": 2475753
+    },
+    "60": {
+     "live": 3746100,
+     "table": 2475299,
+     "smooth": 2724860,
+     "fixed": 2595053
+    },
+    "120": {
+     "live": 6021801,
+     "table": 4993183,
+     "smooth": 4458664,
+     "fixed": 5609993
+    },
+    "240": {
+     "live": 3566033,
+     "table": 3371747,
+     "smooth": 2751535,
+     "fixed": 2751535
+    },
+    "480": {
+     "live": 1793485,
+     "table": 1793485,
+     "smooth": 1920710,
+     "fixed": 1722860
+    }
+   },
+   "chosen": false,
+   "scoredAt": "2026-12-12T00:38:52.192Z"
+  }
+ },
+ "updated": "2026-12-12T00:38:52.192Z"
+}

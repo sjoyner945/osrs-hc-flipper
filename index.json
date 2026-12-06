@@ -1,0 +1,88 @@
+{
+ "updated": 1797110331,
+ "config": {
+  "note": "Settings the backtest Action ranks with, per game mode. checkInH: hours between check-ins, when bought stock gets listed. Weights are the page defaults. share: % of the trading at our price (100 in both modes from Dec 11, as on the page). tradesViewer: the 'share as' name whose page views are matched to Edd's buys.",
+  "settings": {
+   "hc": {
+    "cash": 10000000,
+    "slots": 4,
+    "share": 100,
+    "maxFill": 4,
+    "minQty": 1,
+    "minVol": 5,
+    "minGp": 50000,
+    "f2p": false
+   },
+   "main": {
+    "cash": 900000000,
+    "slots": 4,
+    "share": 100,
+    "maxFill": 4,
+    "minQty": 1,
+    "minVol": 5,
+    "minGp": 50000,
+    "f2p": false
+   }
+  },
+  "checkInH": 2,
+  "tradesViewer": "Edd"
+ },
+ "horizons": [
+  4,
+  8,
+  12
+ ],
+ "records": [
+  "2026-12-06-hc.jsonl.gz",
+  "2026-12-06-main.jsonl.gz",
+  "2026-12-07-hc.jsonl.gz",
+  "2026-12-07-main.jsonl.gz",
+  "2026-12-08-hc.jsonl.gz",
+  "2026-12-08-main.jsonl.gz",
+  "2026-12-09-hc.jsonl.gz",
+  "2026-12-09-main.jsonl.gz",
+  "2026-12-10-hc.jsonl.gz",
+  "2026-12-10-main.jsonl.gz",
+  "2026-12-11-hc.jsonl.gz",
+  "2026-12-11-main.jsonl.gz",
+  "2026-12-12-hc.jsonl.gz",
+  "2026-12-12-main.jsonl.gz"
+ ],
+ "results": [
+  "2026-12-06-hc.jsonl.gz",
+  "2026-12-06-main.jsonl.gz",
+  "2026-12-07-hc.jsonl.gz",
+  "2026-12-07-main.jsonl.gz",
+  "2026-12-08-hc.jsonl.gz",
+  "2026-12-08-main.jsonl.gz",
+  "2026-12-09-hc.jsonl.gz",
+  "2026-12-09-main.jsonl.gz",
+  "2026-12-10-hc.jsonl.gz",
+  "2026-12-10-main.jsonl.gz",
+  "2026-12-11-hc.jsonl.gz",
+  "2026-12-11-main.jsonl.gz",
+  "2026-12-12-hc.jsonl.gz",
+  "2026-12-12-main.jsonl.gz"
+ ],
+ "lastRun": {
+  "hc": {
+   "picks": 4,
+   "records": 630,
+   "evaluated": 1711
+  },
+  "main": {
+   "picks": 4,
+   "records": 879,
+   "evaluated": 2327
+  },
+  "trades": {
+   "files": 2,
+   "offers": 746,
+   "flips": 337
+  },
+  "sim": {
+   "runs": 241,
+   "blocks": 1478
+  }
+ }
+}

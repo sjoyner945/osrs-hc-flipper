@@ -1,0 +1,78 @@
+{
+ "about": "Main game weight sets compared per finished UTC day (tools/analysis/weight-nightly.js); gp made incl. unsold (after GE tax in the main game), summed over the gap's start times and 30%/all trading",
+ "days": {
+  "2026-12-10": {
+   "gaps": {
+    "30": {
+     "live": 2583094,
+     "search": 3057243,
+     "profit10": 2492490,
+     "safer20": 2295266
+    },
+    "60": {
+     "live": 4331148,
+     "search": -2632556,
+     "profit10": 1649454,
+     "safer20": 2647757
+    },
+    "120": {
+     "live": 6751176,
+     "search": 5702468,
+     "profit10": 6605441,
+     "safer20": 1593815
+    },
+    "240": {
+     "live": 4938387,
+     "search": 5312310,
+     "profit10": 5178085,
+     "safer20": 5434201
+    },
+    "480": {
+     "live": 4023191,
+     "search": -12454085,
+     "profit10": 3483047,
+     "safer20": 3790826
+    }
+   },
+   "chosen": true,
+   "scoredAt": "2026-12-11T00:57:35.143Z"
+  },
+  "2026-12-11": {
+   "gaps": {
+    "30": {
+     "live": 2008429,
+     "search": -12026864,
+     "profit10": 597865,
+     "safer20": 2147934
+    },
+    "60": {
+     "live": 6251520,
+     "search": 211645,
+     "profit10": 6154940,
+     "safer20": 6164970
+    },
+    "120": {
+     "live": 9177956,
+     "search": 1628746,
+     "profit10": 9571598,
+     "safer20": 11199865
+    },
+    "240": {
+     "live": 5595939,
+     "search": -712281,
+     "profit10": 4863588,
+     "safer20": 4969234
+    },
+    "480": {
+     "live": 3263233,
+     "search": -7372761,
+     "profit10": 3036046,
+     "safer20": -3794119
+    }
+   },
+   "chosen": false,
+   "scoredAt": "2026-12-12T00:57:24.738Z"
+  }
+ },
+ "updated": "2026-12-12T00:57:24.738Z"
+}
