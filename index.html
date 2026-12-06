@@ -254,6 +254,21 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
 </details>
 
+<details class="panel more" id="btBox">
+  <summary>Backtest</summary>
+  <div class="inner">
+    <p class="note">Every 30 minutes a GitHub Action ranks both game modes with the same logic as this page (cash 350k on Hardcore, 50m on the main game, other settings at their defaults). It logs the picks, the top 50 and 50 excluded items, then checks each one 4, 8 and 12 hours later against the prices that actually followed: your buy fills from 30% of the instant-sells at or below it, the listing goes up once the buy is complete, and anything unsold is valued at the last hour's selling price.</p>
+    <div class="lookbar">
+      <select id="btMode" class="filter" aria-label="Game mode"><option value="hc">Hardcore</option><option value="main">Main game</option></select>
+      <select id="btDays" class="filter" aria-label="Date range"><option value="1">Last day</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select>
+      <select id="btH" class="filter" aria-label="Horizon"><option value="4" selected>4h later</option><option value="8">8h later</option><option value="12">12h later</option></select>
+      <select id="btSeq" class="filter" aria-label="Fill order"><option value="seq" selected>List after buy fills</option><option value="par">Buy and list together</option></select>
+      <button type="button" id="btCsv">Export CSV</button>
+    </div>
+    <div id="btOut"><p class="note">Open to load.</p></div>
+  </div>
+</details>
+
 <details class="panel more">
   <summary>How the prices work</summary>
   <div class="inner">
@@ -487,6 +502,7 @@ function renderAlch() {
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
 function renderPicks() {
   const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
+  if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
   const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
@@ -511,7 +527,9 @@ function rankOf(k, v) {
   if (v == null || !isFinite(v)) return null;
   const xs = rows.map((x) => FVAL[k](x)[0]).filter((x) => x != null && isFinite(x));
   if (xs.length < 2) return 0.5;
-  return xs.filter((x) => x < v).length / (xs.length - 1);
+  // same average-rank rule as the core: ties share the middle of their run
+  const less = xs.filter((x) => x < v).length, eq = xs.filter((x) => x === v).length;
+  return Math.min(1, Math.max(0, (less + Math.max(0, eq - 1) / 2) / (xs.length - 1)));
 }
 // detail chart: every 5-minute block of the last 4 hours (dot size = volume, gaps = no trades), or 24h hourly,
 // with a volume strip underneath and your buy / list levels
@@ -594,8 +612,8 @@ function openDetail(id) {
     const c5 = document.createElement("td"); c5.textContent = pts.toFixed(1);
     tr.append(c1, c2, c3, c4, c5); t.tBodies[0].appendChild(tr);
   }
-  const ft = document.createElement("tr"), a = document.createElement("td"); a.colSpan = 4; a.textContent = "Score" + (r.spike ? " (halved: sell spike)" : "");
-  const b = document.createElement("td"); b.textContent = (r.spike ? sum / 2 : sum).toFixed(0); ft.append(a, b); t.tFoot.appendChild(ft);
+  const ft = document.createElement("tr"), a = document.createElement("td"); a.colSpan = 4; a.textContent = "Score" + (r.spike ? " (sell spike: kept out of picks)" : "");
+  const b = document.createElement("td"); b.textContent = sum.toFixed(0); ft.append(a, b); t.tFoot.appendChild(ft);
   body.appendChild(t);
   p("Rank is where this item sits among the " + rows.length + " items that pass the filters right now (bar full = best).");
   if (r.why && r.why.length) { const h = p("Not in the ranked list because:"); h.style.color = "var(--ink)"; const ul = document.createElement("ul"); ul.className = "why";
@@ -749,6 +767,90 @@ async function load(first) {
   busy = false; $("refreshBtn").disabled = false;
   if (pendingSwitch) { pendingSwitch = false; load(true); }
 }
+
+// ---- backtest panel: reads the backtest-data branch written by the Action ----
+const BT = "https://raw.githubusercontent.com/sjoyner945/osrs-hc-flipper/backtest-data/";
+const btCache = {};
+async function btLines(file) {
+  if (btCache[file]) return btCache[file];
+  const r = await fetch(BT + file); if (!r.ok) return [];
+  const txt = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text();
+  return (btCache[file] = txt.split("\n").filter(Boolean).map((l) => JSON.parse(l)));
+}
+let btData = null;
+async function loadBacktest() {
+  const out = $("btOut"); out.innerHTML = '<p class="note">Loading backtest data…</p>';
+  try {
+    const idx = await (await fetch(BT + "index.json", { cache: "no-store" })).json();
+    const mode = $("btMode").value, days = +$("btDays").value, since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const pick = (list) => list.filter((f) => f.endsWith("-" + mode + ".jsonl.gz") && f.slice(0, 10) >= since);
+    const recs = (await Promise.all(pick(idx.records).map((f) => btLines("records/" + f)))).flat();
+    const res = (await Promise.all(pick(idx.results).map((f) => btLines("results/" + f)))).flat();
+    btData = { idx, recs, res };
+    renderBacktest();
+  } catch (e) { out.innerHTML = '<p class="note">No backtest data yet. The Action writes its first records within 30 minutes of being set up, and results 4 hours after that.</p>'; }
+}
+function spearman(xs, ys) {
+  const rk = (a) => { const s = a.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]), r = new Array(a.length);
+    for (let i = 0; i < s.length; ) { let j = i; while (j + 1 < s.length && s[j + 1][0] === s[i][0]) j++; for (let k = i; k <= j; k++) r[s[k][1]] = (i + j) / 2; i = j + 1; } return r; };
+  const a = rk(xs), b = rk(ys), n = a.length; if (n < 5) return null;
+  const ma = mean(a), mb = mean(b); let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) { num += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
+  return da && db ? num / Math.sqrt(da * db) : null;
+}
+function btJoined() {
+  const H = +$("btH").value, v = $("btSeq").value, byId = new Map();
+  for (const x of btData.res) if (x.h === H) byId.set(x.id, x[v]);
+  return btData.recs.map((r) => ({ r, o: byId.get(r.id) })).filter((x) => x.o);
+}
+function renderBacktest() {
+  const out = $("btOut"); if (!btData) return;
+  const J = btJoined(), picks = J.filter((x) => x.r.picked), ranked = J.filter((x) => x.r.sample !== "excluded"), excl = J.filter((x) => x.r.sample === "excluded");
+  const H = +$("btH").value;
+  if (!J.length) { out.innerHTML = '<p class="note">' + btData.recs.length + " records logged in this range; none has reached " + H + "h yet. Last run: " + (btData.idx.updated ? new Date(btData.idx.updated * 1000).toLocaleString("en-GB") : "–") + ".</p>"; return; }
+  const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0), avg = (a, f) => a.length ? sum(a, f) / a.length : null;
+  const pred = sum(picks, (x) => x.r.p4h * H / 4), real = sum(picks, (x) => x.o.realised);
+  const adverse = picks.filter((x) => x.o.adverse), loss = median(adverse.map((x) => x.o.realised));
+  const html = [];
+  html.push('<div class="summary">' + [["Pick profit: predicted", gp(pred)], ["Pick profit: realised", gp(real)], ["Buy fill rate", pct(avg(picks, (x) => x.o.boughtFrac), 0)],
+    ["Sell fill rate", pct(avg(picks.filter((x) => x.o.boughtFrac > 0), (x) => x.o.soldFrac), 0)], ["Adverse moves", picks.length ? pct(adverse.length / picks.length, 0) + (adverse.length ? " · median " + gp(loss) : "") : "–"]]
+    .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.4rem">' + v + "</div></div>").join("") + "</div>");
+  html.push('<p class="note">' + picks.length + " picks, " + ranked.length + " ranked and " + excl.length + " excluded records evaluated at " + H + "h. Predicted profit scales each pick's per-4h estimate to the horizon.</p>");
+  // ROI by score decile
+  const sc = ranked.filter((x) => x.r.score != null).sort((a, b) => a.r.score - b.r.score), dec = [];
+  for (let d = 0; d < 10; d++) { const part = sc.slice(Math.floor(d * sc.length / 10), Math.floor((d + 1) * sc.length / 10)); if (part.length) dec.push([d + 1, part.length, Math.min(...part.map((x) => x.r.score)), Math.max(...part.map((x) => x.r.score)), avg(part, (x) => x.o.roi)]); }
+  html.push("<h3 style=\"font:600 1.05rem var(--display);margin:8px 0 4px\">Realised ROI by score decile</h3><div class=\"tbl\"><table><thead><tr><th>Decile</th><th>Records</th><th>Score range</th><th>Mean realised ROI</th></tr></thead><tbody>" +
+    dec.map((d) => "<tr><td>" + d[0] + "</td><td>" + d[1] + "</td><td>" + d[2].toFixed(0) + "–" + d[3].toFixed(0) + '</td><td class="' + (d[4] >= 0 ? "pos" : "neg") + '">' + pct(d[4], 2) + "</td></tr>").join("") + "</tbody></table></div>");
+  // factor correlations
+  html.push("<h3 style=\"font:600 1.05rem var(--display);margin:12px 0 4px\">Factor rank vs realised ROI (Spearman)</h3><div class=\"tbl\"><table><thead><tr><th>Factor</th><th>Weight</th><th>Records</th><th>Correlation</th></tr></thead><tbody>" +
+    FACTORS.map(([k, label]) => { const pts = ranked.filter((x) => x.r.factors && x.r.factors[k] && x.r.factors[k][1] != null); const c = spearman(pts.map((x) => x.r.factors[k][1]), pts.map((x) => x.o.roi));
+      return "<tr><td>" + label + "</td><td>" + W[k] + "</td><td>" + pts.length + '</td><td class="' + (c == null ? "" : c > 0 ? "pos" : "neg") + '">' + (c == null ? "–" : sgn(c, 2)) + "</td></tr>"; }).join("") + "</tbody></table></div>");
+  // filter effectiveness
+  const passROI = avg(ranked, (x) => x.o.roi), names = { 1: "Members", 2: "Affordable", 3: "Minimum quantity", 4: "Value traded", 5: "Units traded", 6: "Margin floor", 7: "Fill time", 8: "Recency", 9: "Spread sanity", 10: "Sharp move", 11: "Collapse", 12: "Swing" };
+  const rowsF = Object.keys(names).map((n) => { const g = excl.filter((x) => (x.r.failedChecks || []).includes(+n)); return [n, names[n], g.length, avg(g, (x) => x.o.roi)]; }).filter((x) => x[2]);
+  html.push("<h3 style=\"font:600 1.05rem var(--display);margin:12px 0 4px\">Excluded items vs items that passed</h3><p class=\"note\">Items that passed averaged " + pct(passROI, 2) + ". A filter whose excluded items do as well is not earning its place.</p><div class=\"tbl\"><table><thead><tr><th>Check</th><th>Excluded records</th><th>Their mean realised ROI</th></tr></thead><tbody>" +
+    rowsF.map((f) => "<tr><td>" + f[0] + ". " + f[1] + "</td><td>" + f[2] + '</td><td class="' + (f[3] >= 0 ? "pos" : "neg") + '">' + pct(f[3], 2) + "</td></tr>").join("") + "</tbody></table></div>");
+  out.innerHTML = html.join("");
+}
+function backtestCsv() {
+  if (!btData) return;
+  const byRec = new Map(); for (const x of btData.res) { if (!byRec.has(x.id)) byRec.set(x.id, []); byRec.get(x.id).push(x); }
+  const head = ["id", "ts", "time", "mode", "kind", "ids", "sample", "picked", "slot", "score", "Q", "buy", "list", "margin", "fillQ", "fillTimeH", "p4h", "failedChecks", "horizon",
+    "seq_boughtFrac", "seq_soldFrac", "seq_realised", "seq_roi", "seq_adverse", "par_boughtFrac", "par_soldFrac", "par_realised", "par_roi"].concat(FACTORS.flatMap(([k]) => [k + "_value", k + "_rank"]));
+  const q = (v) => v == null ? "" : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const lines = [head.join(",")];
+  for (const r of btData.recs) for (const x of (byRec.get(r.id) || [{ h: "" }])) {
+    lines.push([r.id, r.ts, new Date(r.ts * 1000).toISOString(), r.mode, r.kind, r.ids.join(" "), r.sample, r.picked, r.slotIndex, r.score, r.Q, r.buy, r.list, r.margin, r.fillQ, r.fillTimeH, r.p4h,
+      (r.failedChecks || []).join(" "), x.h, x.seq && x.seq.boughtFrac, x.seq && x.seq.soldFrac, x.seq && x.seq.realised, x.seq && x.seq.roi, x.seq && x.seq.adverse,
+      x.par && x.par.boughtFrac, x.par && x.par.soldFrac, x.par && x.par.realised, x.par && x.par.roi].concat(FACTORS.flatMap(([k]) => r.factors && r.factors[k] ? r.factors[k] : ["", ""])).map(q).join(","));
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  a.download = "backtest-" + $("btMode").value + "-" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+$("btBox").addEventListener("toggle", () => { if ($("btBox").open && !btData) loadBacktest(); });
+["btMode", "btDays"].forEach((k) => $(k).addEventListener("change", loadBacktest));
+["btH", "btSeq"].forEach((k) => $(k).addEventListener("change", renderBacktest));
+$("btCsv").addEventListener("click", () => { if (btData) backtestCsv(); else loadBacktest().then(backtestCsv); });
 
 buildWeights();
 showWorld();

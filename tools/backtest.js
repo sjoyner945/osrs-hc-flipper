@@ -1,0 +1,275 @@
+#!/usr/bin/env node
+/* Shadow backtest (review spec, change 1). Run by .github/workflows/backtest.yml every 30 minutes.
+
+   For each game mode it:
+     1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 24h), fetching only what's missing;
+     2. runs the same ranking core as the page (core.js) with the settings in tools/backtest-config.json;
+     3. logs a record for every pick, the top 50 ranked items and 50 randomly sampled excluded items;
+     4. evaluates earlier records at 4h, 8h and 12h against the blocks that followed them (no look-ahead).
+
+   Usage: node tools/backtest.js <data-dir>      (data-dir = a checkout of the backtest-data branch)
+   Files written under data-dir:
+     records/YYYY-MM-DD-<mode>.jsonl.gz   one JSON record per line
+     results/YYYY-MM-DD-<mode>.jsonl.gz   one line per record and horizon
+     cache/blocks-<mode>.json.gz          block cache (not needed by the page)
+     cache/meta.json.gz                   mapping, sets, tax-exempt list (refreshed daily)
+     index.json                           files available, last run, config
+*/
+"use strict";
+const fs = require("fs"), path = require("path"), zlib = require("zlib");
+const Core = require("../core.js");
+
+const UA = "frawere";                       // the User-Agent this project uses with the wiki API
+const BASES = { hc: "https://prices.runescape.wiki/api/v2/osrs-hc/", main: "https://prices.runescape.wiki/api/v2/osrs/" };
+const WIKI = "https://oldschool.runescape.wiki/api.php";
+const HORIZONS = [4, 8, 12];
+const KEEP_DAYS = 30, FIVE_KEEP_H = 13, MAX_FETCH = 200, CONCURRENCY = 4;
+const TOP_N = 50, EXCLUDED_N = 50;
+const DIR = path.resolve(process.argv[2] || "data");
+const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "backtest-config.json"), "utf8"));
+
+// ---------- io ----------
+const readGz = (f, dflt) => { try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()); } catch (e) { return dflt; } };
+const writeGz = (f, obj) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, zlib.gzipSync(JSON.stringify(obj))); };
+const readLines = (f) => { try { return zlib.gunzipSync(fs.readFileSync(f)).toString().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch (e) { return []; } };
+const writeLines = (f, rows) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, zlib.gzipSync(rows.map((r) => JSON.stringify(r)).join("\n") + "\n")); };
+const day = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+
+async function get(url, tries = 3) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { headers: { "User-Agent": UA } });
+      if (r.ok) return await r.json();
+      if (r.status === 404) return null;
+    } catch (e) { /* retry */ }
+    await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+  }
+  throw new Error("fetch failed: " + url);
+}
+async function pool(jobs, n) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < jobs.length) await jobs[i++](); })); }
+
+// blocks are stored compactly: { ts: { id: [avgLow, lowVol, avgHigh, highVol] } }
+const pack = (data) => { const o = {}; for (const id in data) { const x = data[id]; o[id] = [x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]; } return o; };
+const unpack = (o) => { const d = {}; for (const id in o) { const x = o[id]; d[id] = { avgLowPrice: x[0], lowPriceVolume: x[1], avgHighPrice: x[2], highPriceVolume: x[3] }; } return d; };
+
+// ---------- shared metadata (daily) ----------
+async function loadMeta() {
+  const f = path.join(DIR, "cache", "meta.json.gz"), m = readGz(f, null);
+  if (m && Date.now() - m.at < 864e5) return m;
+  const mapping = await get(BASES.hc + "mapping"), map = {};
+  for (const x of mapping) map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0, ha: x.highalch || 0 };
+  const byName = {}; for (const id in map) byName[map[id].n.toLowerCase()] = id;
+  let sets = null, exempt = [];
+  try {
+    const j = await get(WIKI + "?action=parse&page=Item_set&prop=wikitext&format=json&formatversion=2");
+    sets = {};
+    for (const sg of j.parse.wikitext.split("{{#vardefineecho:set").slice(1)) {
+      const mm = sg.match(/GEP\|([^}|]+)/); if (!mm) continue;
+      const pi = sg.indexOf("vardefineecho:pieces"), pe = sg.indexOf("vardefineecho:profit"); if (pi < 0) continue;
+      const parts = [...sg.slice(pi, pe > pi ? pe : undefined).matchAll(/\{\{GEP\|([^}|]+)\}\}/g)].map((x) => x[1].trim());
+      if (parts.length) sets[mm[1].trim()] = parts;
+    }
+  } catch (e) { console.warn("sets:", e.message); }
+  try {
+    const j = await get(WIKI + "?action=query&list=categorymembers&cmtitle=Category:Items_exempt_from_Grand_Exchange_tax&cmlimit=500&cmnamespace=0&format=json&formatversion=2");
+    exempt = j.query.categorymembers.map((x) => byName[x.title.toLowerCase()]).filter(Boolean);
+  } catch (e) { console.warn("exempt:", e.message); }
+  exempt.push("13190");
+  const meta = { at: Date.now(), map, sets, exempt };
+  writeGz(f, meta);
+  return meta;
+}
+
+// ---------- per mode ----------
+async function runMode(mode, meta) {
+  const B = BASES[mode], cf = path.join(DIR, "cache", "blocks-" + mode + ".json.gz");
+  const cache = readGz(cf, { five: {}, hour: {} });
+  const [latest, f0, h0] = await Promise.all([get(B + "latest"), get(B + "5m"), get(B + "1h")]);
+  const T5 = f0.timestamp, T1 = h0.timestamp;
+  cache.five[T5] = pack(f0.data); cache.hour[T1] = pack(h0.data);
+
+  // which blocks we need: 4h window for ranking, plus everything since the oldest record still awaiting evaluation
+  const pending = pendingRecords(mode);
+  const oldest = pending.length ? Math.min(...pending.map((r) => r.ts)) : T5;
+  const from5 = Math.max(T5 - FIVE_KEEP_H * 3600, Math.min(T5 - 47 * 300, oldest - (oldest % 300)));
+  const jobs = [];
+  for (let ts = T5 - 300; ts >= from5 && jobs.length < MAX_FETCH; ts -= 300) {
+    if (!cache.five[ts]) jobs.push(async () => { const j = await get(B + "5m?timestamp=" + ts); if (j && j.data) cache.five[ts] = pack(j.data); });
+  }
+  for (let k = 1; k < 24; k++) {
+    const ts = T1 - k * 3600;
+    if (!cache.hour[ts]) jobs.push(async () => { const j = await get(B + "1h?timestamp=" + ts); if (j && j.data) cache.hour[ts] = pack(j.data); });
+  }
+  let main24 = {};
+  if (mode === "hc") jobs.push(async () => { const j = await get(BASES.main + "24h"); main24 = (j && j.data) || {}; });
+  await pool(jobs, CONCURRENCY);
+  for (const ts of Object.keys(cache.five)) if (+ts < T5 - FIVE_KEEP_H * 3600) delete cache.five[ts];
+  for (const ts of Object.keys(cache.hour)) if (+ts <= T1 - 24 * 3600) delete cache.hour[ts];
+  writeGz(cf, cache);
+
+  // ---- 1. rank and log ----
+  const now = T5 + 300;
+  const five = new Map(), hour = new Map();
+  for (const ts of Object.keys(cache.five).map(Number).filter((t) => t > T5 - 48 * 300).sort((a, b) => b - a)) five.set(ts, unpack(cache.five[ts]));
+  for (const ts of Object.keys(cache.hour).map(Number).sort((a, b) => b - a)) hour.set(ts, unpack(cache.hour[ts]));
+  const snap = { world: mode, map: meta.map, latest: latest.data, five, hour, main24, series: {}, sets: meta.sets, exempt: new Set(meta.exempt), locks: [] };
+  const settings = Object.assign({}, CONFIG.settings[mode], { now });
+  const E = Core.engine(snap, settings);
+  const rows = E.analyse(), plan = E.makePlan();
+  const recs = [], seen = new Set();
+  const settingsKey = JSON.stringify(CONFIG.settings[mode]);
+  const base = (r) => ({ ts: now, mode, settings: settingsKey, ref: r.ref, sigma: r.sigma, score: round(r.score, 2), zBasis: r.zBasis });
+  const factors = (r) => { const o = {}; for (const [k] of Core.FACTORS) o[k] = [round(factorValue(k, r), 6), round(r["f_" + k], 4)]; return o; };
+  const itemRec = (r, extra) => Object.assign(base(r), {
+    kind: "item", ids: [String(r.id)], Q: r.Q, buy: r.buy, list: r.sell, ibuy: r.ibuy, isell: r.isell, mkt: round(r.curLo, 2), mktHi: round(r.curHi, 2),
+    margin: r.margin, fillQ: r.fillQ, fillTimeH: round(r.fillH, 3), p4h: r.p4h, factors: factors(r), failedChecks: r.failed || [],
+    legs: [{ id: String(r.id), side: "buy", qty: r.Q, price: r.buy }, { id: String(r.id), side: "sell", qty: r.Q, price: r.sell }], bondFee: r.conv || 0
+  }, extra);
+  plan.picks.forEach((p, i) => {
+    let rec;
+    if (p.kind === "decant") rec = Object.assign(base(p), { kind: "decant", ids: [String(p.a.id), String(p.b.id)], Q: p.Q, buy: p.a.buy, list: p.b.sell, margin: null, fillQ: p.Q,
+      fillTimeH: round(p.fillH, 3), p4h: round(p.p4h, 0), factors: factors(p), failedChecks: [],
+      legs: [{ id: String(p.a.id), side: "buy", qty: p.Q, price: p.a.buy }, { id: String(p.b.id), side: "sell", qty: p.nB, price: p.b.sell }], bondFee: 0 });
+    else if (p.kind === "set") rec = Object.assign(base(p), { kind: "set", ids: [String(p.set.id), ...p.pieces.map((x) => String(x.id))], Q: p.Q, buy: p.set.buy, list: p.sell, margin: null,
+      fillQ: p.Q, fillTimeH: round(p.fillH, 3), p4h: round(p.p4h, 0), factors: factors(p), failedChecks: [],
+      legs: [{ id: String(p.set.id), side: "buy", qty: p.Q, price: p.set.buy }, ...p.pieces.map((x) => ({ id: String(x.id), side: "sell", qty: p.Q, price: x.sell }))], bondFee: 0 });
+    else { const orig = rows.find((x) => x.id === p.id); rec = itemRec(p, { factors: factors(orig || p) }); }
+    Object.assign(rec, { picked: true, slotIndex: i, sample: "pick" });
+    recs.push(rec); seen.add(rec.kind + rec.ids.join(","));
+  });
+  rows.slice().sort((a, b) => b.score - a.score).slice(0, TOP_N).forEach((r) => {
+    const rec = itemRec(r, { picked: false, slotIndex: null, sample: "top" });
+    const key = "item" + rec.ids.join(",");
+    if (seen.has(key)) { const p = recs.find((x) => x.kind + x.ids.join(",") === key); if (p) p.alsoTop = true; return; }
+    recs.push(rec); seen.add(key);
+  });
+  const excluded = Object.values(E.all).filter((r) => !r.ok && r.failed && r.failed.length && r.Q >= 1 && r.buy > 0);
+  shuffle(excluded).slice(0, EXCLUDED_N).forEach((r) => recs.push(itemRec(r, { picked: false, slotIndex: null, sample: "excluded", score: null })));
+  recs.forEach((r) => r.id = r.ts + "-" + mode + "-" + r.kind + "-" + r.ids.join("."));
+  const rf = path.join(DIR, "records", day(now) + "-" + mode + ".jsonl.gz");
+  const existing = readLines(rf);
+  // at most one logging round every 25 minutes per mode, however often the Action fires
+  const lastTs = existing.length ? existing[existing.length - 1].ts : 0;
+  const logged = now - lastTs >= 1500;
+  if (logged) writeLines(rf, existing.concat(recs));
+
+  // ---- 2. evaluate earlier records whose horizon has passed ----
+  const lastBlockEnd = Math.max(...Object.keys(cache.five).map(Number)) + 300;
+  const net = (p, id) => E.net(p, id);
+  const byDay = {};
+  for (const rec of pendingRecords(mode)) {
+    const done = doneSet(mode, rec.ts);
+    for (const H of HORIZONS) {
+      if (done.has(rec.id + "@" + H) || rec.ts + H * 3600 > lastBlockEnd) continue;
+      const res = evaluate(rec, H, cache.five, CONFIG.settings[mode].share / 100, net);
+      if (!res) continue;
+      (byDay[day(rec.ts)] = byDay[day(rec.ts)] || []).push(Object.assign({ id: rec.id, h: H }, res));
+    }
+  }
+  for (const d in byDay) { const f = path.join(DIR, "results", d + "-" + mode + ".jsonl.gz"); writeLines(f, readLines(f).concat(byDay[d])); }
+  return { picks: plan.picks.length, records: logged ? recs.length : 0, evaluated: Object.values(byDay).reduce((s, a) => s + a.length, 0) };
+}
+
+// records from the last 13h that still lack a result for some horizon
+function pendingRecords(mode) {
+  const nowS = Date.now() / 1000, out = [];
+  for (const d of [day(nowS - 86400), day(nowS)]) {
+    const recs = readLines(path.join(DIR, "records", d + "-" + mode + ".jsonl.gz"));
+    if (!recs.length) continue;
+    const done = doneSet(mode, recs[0].ts);
+    for (const r of recs) if (r.ts > nowS - 13.5 * 3600 && HORIZONS.some((H) => !done.has(r.id + "@" + H))) out.push(r);
+  }
+  return out;
+}
+const doneCache = {};
+function doneSet(mode, ts) {
+  const f = path.join(DIR, "results", day(ts) + "-" + mode + ".jsonl.gz");
+  if (!doneCache[f]) doneCache[f] = new Set(readLines(f).map((x) => x.id + "@" + x.h));
+  return doneCache[f];
+}
+
+/* Evaluate a record over horizon H hours using only blocks that start after rec.ts.
+   Sequential (the semi-AFK default): buys fill first at `share` of instant-sell volume priced at or below each bid;
+   listings go up only once every buy leg is complete, then fill at `share` of instant-buy volume at or above the list.
+   Parallel variant: both legs fill from the start. Anything bought but unsold is valued at the instant-sell VWAP of the
+   window's last hour, after tax. */
+function evaluate(rec, H, five, share, net) {
+  const end = rec.ts + H * 3600;
+  const blocks = Object.keys(five).map(Number).filter((t) => t >= rec.ts && t < end).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
+  if (!blocks.length) return null;
+  const buys = rec.legs.filter((l) => l.side === "buy"), sells = rec.legs.filter((l) => l.side === "sell");
+  const run = (parallel) => {
+    const got = buys.map(() => 0); let tBuyDone = null;
+    for (const b of blocks) {
+      buys.forEach((l, i) => { const x = b.d[l.id]; if (x && x[0] != null && x[0] <= l.price) got[i] = Math.min(l.qty, got[i] + share * x[1]); });
+      if (tBuyDone == null && buys.every((l, i) => got[i] >= l.qty)) { tBuyDone = b.t; if (!parallel) break; }
+    }
+    const frac = Math.min(...buys.map((l, i) => got[i] / l.qty));
+    const sold = sells.map(() => 0);
+    for (const b of blocks) {
+      if (!parallel && (tBuyDone == null || b.t <= tBuyDone)) continue;
+      sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= l.price) sold[i] += share * x[3]; });
+    }
+    let proceeds = 0, cost = 0, unsoldValue = 0, adverse = false;
+    buys.forEach((l, i) => cost += got[i] * l.price);
+    sells.forEach((l, i) => {
+      const can = frac * l.qty, s = Math.min(sold[i], can), u = can - s, exit = exitPrice(blocks, l.id);
+      proceeds += s * (net(l.price, l.id) - (rec.bondFee || 0));
+      unsoldValue += u * ((exit != null ? net(exit, l.id) : 0) - (rec.bondFee || 0));
+      if (rec.kind === "item" && exit != null && exit < rec.buy) adverse = true;
+    });
+    const planned = buys.reduce((s, l) => s + l.qty * l.price, 0);
+    const realised = proceeds + unsoldValue - cost;
+    return {
+      bought: round(frac * (buys[0] ? buys[0].qty : 0), 2), boughtFrac: round(frac, 4),
+      sold: round(sells.reduce((s, l, i) => s + Math.min(sold[i], frac * l.qty), 0), 2),
+      soldFrac: round(frac > 0 ? sells.reduce((s, l, i) => s + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0, 4),
+      realised: round(realised, 0), roi: round(planned ? realised / planned : 0, 5), adverse
+    };
+  };
+  const seq = run(false), par = run(true);
+  return { seq, par, predicted: rec.p4h };
+}
+function exitPrice(blocks, id) {
+  const last = blocks.slice(-12); let pv = 0, v = 0;
+  for (const b of last) { const x = b.d[id]; if (x && x[0] != null && x[1]) { pv += x[0] * x[1]; v += x[1]; } }
+  if (v) return pv / v;
+  for (let i = blocks.length - 1; i >= 0; i--) { const x = blocks[i].d[id]; if (x && x[0] != null) return x[0]; }
+  return null;
+}
+function factorValue(k, r) {
+  const v = { profit: r.p4h, roi: r.roi, nowroi: r.nowRoi, msig: r.msig, entry: r.entry, cons: r.cons, cheap: r.z == null ? null : -r.z,
+    main: r.gap == null ? null : -r.gap, speed: r.fillH == null ? null : -r.fillH, liq: r.liq, trend: r.trend, alch: r.alchFloor }[k];
+  return v == null || !isFinite(v) ? null : v;
+}
+const round = (x, d) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function prune() {
+  const cutoff = day(Date.now() / 1000 - KEEP_DAYS * 86400);
+  for (const sub of ["records", "results"]) {
+    const d = path.join(DIR, sub); if (!fs.existsSync(d)) continue;
+    for (const f of fs.readdirSync(d)) if (f.slice(0, 10) < cutoff) fs.unlinkSync(path.join(d, f));
+  }
+}
+function writeIndex(summary) {
+  const list = (sub) => { const d = path.join(DIR, sub); return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith(".jsonl.gz")).sort() : []; };
+  fs.writeFileSync(path.join(DIR, "index.json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), config: CONFIG, horizons: HORIZONS,
+    records: list("records"), results: list("results"), lastRun: summary }, null, 1));
+}
+
+if (require.main === module) (async () => {
+  fs.mkdirSync(DIR, { recursive: true });
+  const meta = await loadMeta();
+  const summary = {};
+  for (const mode of ["hc", "main"]) {
+    try { summary[mode] = await runMode(mode, meta); }
+    catch (e) { console.error(mode, e); summary[mode] = { error: String(e.message || e) }; }
+  }
+  prune();
+  writeIndex(summary);
+  console.log(JSON.stringify(summary));
+  if (Object.values(summary).every((s) => s.error)) process.exit(1);
+})();
+
+module.exports = { evaluate, exitPrice };

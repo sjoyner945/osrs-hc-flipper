@@ -1,0 +1,38 @@
+name: Backtest log
+# Shadow backtest (review spec, change 1): every 30 minutes, rank both game modes with core.js, log the picks, the top 50
+# and a sample of excluded items, and evaluate earlier records at 4h, 8h and 12h. Data lives on the backtest-data
+# branch, which is rewritten as a single commit each run so the repo stays small and the Pages site isn't affected.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: backtest-data
+          path: data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: node --test tests/*.test.js
+      - name: Log and evaluate
+        run: node tools/backtest.js data
+      - name: Save data (single rolling commit)
+        working-directory: data
+        run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --amend -q -m "Backtest data (rolling; rewritten each run)" || git commit -q -m "Backtest data (rolling; rewritten each run)"
+          git push -q -f origin HEAD:backtest-data

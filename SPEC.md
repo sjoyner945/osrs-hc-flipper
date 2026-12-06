@@ -1,0 +1,113 @@
+# GE Value Screener: ranking spec
+
+Kept in step with `core.js`: every change to the ranking logic updates this file in the same commit. Check numbers
+(1–12) and factor numbers (1–12) are stable, so logged backtest records stay comparable across versions.
+
+## Data
+
+| Data | Endpoint | Window | Used for |
+| --- | --- | --- | --- |
+| Item metadata | `/mapping` | cached 24h | name, buy limit, members, high alch, potion doses |
+| Latest trades | `/latest` | latest instant-buy and instant-sell | recency, ref, listing ceiling |
+| 5-minute blocks | `/5m?timestamp=` × 48 | last 4h | interpolated prices, volumes, market VWAPs, stability checks |
+| Hourly blocks | `/1h?timestamp=` × 24 | last 24h | σ, 24h spread, 24h trend, sell spike |
+| Main game 24h | main `/24h` | last 24h | factor 9 (Hardcore mode only) |
+| 30-day series | `/timeseries?lookback=30d` | top 40 by score, hourly | factor 8, 7-day basis (page only; the backtest Action uses 24h) |
+| Sets, tax exemptions | OSRS Wiki `api.php` | cached 7 days | set recipes, main-game tax-exempt list |
+
+Game mode: Hardcore (`/api/v2/osrs-hc/`, no tax) or main game (`/api/v2/osrs/`, 2% tax).
+
+## Definitions
+
+- **Instant-sell (low)** fills your buys; **instant-buy (high)** fills your listings. **VL / VH**: units of each over the 4h window.
+- **VWAP**: Σ(block price × volume) ÷ Σ volume for one side over a window.
+- **share**: fraction of volume you capture (default 30%). **budget**: cash for one slot. **Q**: quantity.
+- **ref** = (latest instant-buy + latest instant-sell) ÷ 2.
+- **σ** = std dev of hourly mid-prices over 24h; 0.5% of ref if there's no history.
+- **net(p)** = p − tax. Tax = 0 on Hardcore; main game floor(2% × p), max 5m, 0 for wiki tax-exempt items.
+- **Bond fee**: Old school bonds only, 10% of ref off any resale. ref stands in for the GE guide price, which lags and isn't in the API.
+- **margin** = net(list) − bond fee − buy, at the offer prices (after the queue step).
+- **fill time** = max(Q ÷ (share × VL ÷ 4), Q ÷ (share × VH ÷ 4)). **fillQ** = min(Q, share × VL, share × VH). **p4h** = fillQ × margin.
+
+Settings (defaults): cash 100k, buy slots 4, share 30%, max hours to fill 4, minimum quantity 1, minimum units each side 5, minimum gp on the quieter side 50k.
+
+## Step 1: quantity and prices
+
+1. **Interpolated limit prices.** Sort the 4h blocks of one side (instant-sells ascending for buying, instant-buys descending for selling), accumulate volume to need = Q ÷ share, and interpolate inside the crossing block: previous price + (this − previous) × (need − cumulative before) ÷ block volume. When need falls inside the first block, "previous" is that block's own price, so the result is its price. If volume never reaches need, use the last price. Results: **wb**, **ws**.
+2. **Market anchors.** mkt = past-hour instant-sell VWAP; mktHi = past-hour instant-buy VWAP. A side is "thin" if it traded in fewer than 3 of the 12 five-minute blocks of the past hour, or under 25% of VL ÷ 4 (VH ÷ 4); then the 4h VWAP is used.
+3. **Limit prices.** ibuy = round(max(wb, mkt)); isell = round(min(ws, mktHi)).
+4. **Offer prices.** Buy: if mkt < ibuy, max(ceil(mkt), round(ibuy − 0.75 × (ibuy − mkt))), else ibuy. List: with upHi = min(latest instant-buy, mktHi), if upHi > isell, max(isell, round(min(latest instant-buy − 1, isell + 2σ, isell + 0.75 × (upHi − isell)))), else isell. **Queue step**: at 100 gp or more, buy + 1 and list − 1. The margin and check 6 use these stepped prices, so list − 1 ≤ buy + 1 always fails check 6.
+5. **Quantity.** Q = floor(min(buy limit, budget ÷ price, share × min(VL, VH) × max hours ÷ 4)), sized at ref, re-sized at the resulting buy price, then capped at floor(budget ÷ buy). A typed lookup quantity is used as-is.
+6. **Derived.** Limit ROI = (net(isell) − fee − ibuy) ÷ ibuy. Current ROI = (net(mktHi) − fee − mkt) ÷ mkt. 24h spread = 24h instant-buy VWAP − 24h instant-sell VWAP.
+
+## Step 2: filters
+
+Each failure is recorded as a reason and as its check number (`r.failed`).
+
+| # | Check | Fails when | Default |
+| --- | --- | --- | --- |
+| 1 | Members | F2P-only on and item is members | off |
+| 2 | Affordable | budget < buy | – |
+| 3 | Minimum quantity | Q < minimum | 1 |
+| 4 | Value traded | min(VL, VH) × ref < minimum gp | 50k |
+| 5 | Units traded | VL or VH < minimum | 5 |
+| 6 | Margin floor | margin < 2 gp or < 0.5% of buy | – |
+| 7 | Fill time | fillQ < 1 or fill time > max hours | 4h |
+| 8 | Recency | older of the two latest trades ≥ 2h old | 2h |
+| 9 | Spread sanity | 24h spread ÷ margin < 0.5 | 2× |
+| 10 | Sharp move | past-hour market differs from the 4h median block price on that side by > max(3σ, 10% of ref) | – |
+| 11 | Collapse | past-hour instant-sell VWAP > 25% below the hourly VWAP 3–4h ago (2–3h if empty), drop ≥ 5 gp | 25% |
+| 12 | Swing | either side's four hourly VWAPs span > 25% ((max − min) ÷ min), span ≥ 5 gp | 25% |
+
+Picks only: a **sell spike** (isell > median + 2 × sd of the 24 hourly instant-buy VWAPs) is tagged and kept out of picks;
+its score is not changed. Sharp movers and locked items are also kept out of picks. No cap on margin %; over 40% is tagged.
+
+## Step 3: factors
+
+| # | Factor | Weight | Value | Better |
+| --- | --- | --- | --- | --- |
+| 1 | Profit per 4h | 15 | p4h | higher |
+| 2 | Limit ROI | 15 | as above | higher |
+| 3 | Current ROI | 10 | as above | higher |
+| 4 | Margin ÷ std dev | 15 | margin ÷ σ | higher |
+| 5 | 24h margin holds | 10 | 24h spread ÷ margin, clipped to [−1, 2] | higher |
+| 6 | Traded volume | 10 | min(VL, VH) × ref | higher |
+| 7 | Now below buy | 5 | (ibuy − latest instant-sell) ÷ σ | higher |
+| 8 | Cheap vs history | 5 | (ref − mean) ÷ sd: 7-day for the top 40, else 24h | lower |
+| 9 | Cheap vs main game | 5 | ref ÷ main 24h mid − 1 (Hardcore only) | lower |
+| 10 | Fill speed | 5 | fill time | lower |
+| 11 | 24h trend | 5 | (mean of last 4 − mean of first 4) ÷ first 4, over hourly mids of hours where both sides traded; needs 8 such hours | higher |
+| 12 | Near alch value | 10 | (high alch − nature rune) ÷ buy − 1; −1 with no alch value | higher |
+
+## Step 4: score
+
+Each factor becomes a rank in [0, 1] among candidates (items passing Step 2 plus qualifying decants and set unpacks):
+sorted in the "better" direction, rank = position ÷ (n − 1), with **tied values sharing the average position of their
+run**. A single candidate ranks 0.5. Missing values rank 0.5.
+
+score = 100 × Σ(weight × rank) ÷ Σ weight. If every weight is 0, no score is computed and the page shows a settings warning.
+
+## Step 5: buy slots
+
+Pool = candidates minus sell spikes, sharp movers and locked items, plus qualifying decants and set unpacks. For each slot,
+budget = unspent cash ÷ slots left; every unused pool item is re-run through Steps 1–2 at that budget; the highest
+p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes.
+
+Decant (Bob Barter) and set unpack (GE clerk) combinations qualify when every leg traded within 2h, isn't a spike or
+sharp mover, has swing and collapse ≤ 25%, meets the minimum gp and units, and the combination has profit > 0, fits the
+max fill time and the minimum quantity. They're scored on profit, ROI, traded volume (smallest leg), fill speed and
+trend (weakest leg); other factors rank 0.5.
+
+## Backtest (review spec, change 1)
+
+`tools/backtest.js`, run every 30 minutes by `.github/workflows/backtest.yml`, ranks both modes with this core (settings in
+`tools/backtest-config.json`) and logs the picks, top 50 and 50 random excluded items with their check numbers. Each
+record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
+bid; listings fill from share × instant-buy volume at or above the list, starting once the buy is complete (a parallel
+variant is also recorded); unsold stock is valued at the last hour's instant-sell VWAP after tax. Data lives on the
+`backtest-data` branch and is shown in the page's Backtest panel.
+
+## Changes log
+
+- Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
+  halves the score; factor 11 uses two-sided hours; check numbers recorded; backtest log, evaluator and panel.

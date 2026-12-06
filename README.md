@@ -19,3 +19,11 @@ browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v
 - **High alch:** items buyable below their high alch value after a nature rune.
 - **Zero-time conversions:** decanting (Bob Barter) and item set pack/unpack at the GE clerk (set recipes read from
   the wiki's Item set page).
+
+## Code layout
+
+- `index.html`: the page (fetching, rendering, settings).
+- `core.js`: the ranking logic as pure functions, shared by the page, the tests and the backtest Action. See `SPEC.md`.
+- `tests/`: `node --test tests/*.test.js` (no dependencies).
+- `tools/backtest.js` + `.github/workflows/backtest.yml`: the 30-minute backtest log; data on the `backtest-data` branch,
+  shown in the page's Backtest panel.

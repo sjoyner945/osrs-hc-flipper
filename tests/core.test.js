@@ -1,0 +1,135 @@
+// Unit tests for the ranking core. Run with: node --test tests/
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Core = require("../core.js");
+
+const NOW = 1_800_000_000 - (1_800_000_000 % 300);  // a 5-minute boundary
+
+// Synthetic market: every 5-minute block over 4h and hourly block over 24h, flat prices unless a function is given.
+function market(items, opts = {}) {
+  const map = {}, latest = {}, five = new Map(), hour = new Map();
+  for (const [id, it] of Object.entries(items)) {
+    map[id] = { n: it.name || "Item " + id, l: it.limit ?? 1000, m: 0, d: it.doses ? 1 : 0, ha: it.ha || 0 };
+    latest[id] = { high: it.high, highTime: NOW - 60, low: it.low, lowTime: NOW - 60 };
+  }
+  for (let k = 0; k < 48; k++) {
+    const ts = NOW - 300 - k * 300, blk = {};
+    for (const [id, it] of Object.entries(items)) {
+      const lo = typeof it.blockLow === "function" ? it.blockLow(k) : it.low, hi = typeof it.blockHigh === "function" ? it.blockHigh(k) : it.high;
+      blk[id] = { avgLowPrice: lo, lowPriceVolume: it.vol ?? 100, avgHighPrice: hi, highPriceVolume: it.vol ?? 100 };
+    }
+    five.set(ts, blk);
+  }
+  for (let k = 0; k < 24; k++) {
+    const ts = NOW - 3600 - k * 3600 - (NOW % 3600), blk = {};
+    for (const [id, it] of Object.entries(items)) {
+      const lo = typeof it.hourLow === "function" ? it.hourLow(k) : it.low, hi = typeof it.hourHigh === "function" ? it.hourHigh(k) : it.high;
+      blk[id] = { avgLowPrice: lo, lowPriceVolume: (it.vol ?? 100) * 12, avgHighPrice: hi, highPriceVolume: (it.vol ?? 100) * 12 };
+    }
+    hour.set(ts, blk);
+  }
+  return { world: opts.world || "hc", map, latest, five, hour, main24: {}, series: {}, sets: null, exempt: opts.exempt || new Set(), locks: [] };
+}
+const SETTINGS = { cash: 1e6, slots: 4, share: 30, maxFill: 4, minQty: 1, minVol: 5, minGp: 0, f2p: false, now: NOW };
+
+test("fractionalRanks: tied values share one rank", () => {
+  const vals = [{ r: "a", v: 1 }, { r: "b", v: 5 }, { r: "c", v: 5 }, { r: "d", v: 5 }, { r: "e", v: 9 }];
+  const out = Core.fractionalRanks(vals);
+  assert.equal(out.get("b"), out.get("c"));
+  assert.equal(out.get("c"), out.get("d"));
+  assert.equal(out.get("b"), 0.5);
+  assert.equal(out.get("a"), 0);
+  assert.equal(out.get("e"), 1);
+});
+
+test("fractionalRanks: a single value ranks 0.5 (no divide by zero)", () => {
+  assert.equal(Core.fractionalRanks([{ r: "x", v: 3 }]).get("x"), 0.5);
+});
+
+test("walk: a need inside the first block returns that block's price", () => {
+  assert.equal(Core.walk([[10, 100], [12, 100]], 50, true), 10);
+});
+
+test("walk: interpolates inside the crossing block", () => {
+  // 100 at 10, then 100 at 20: need 150 is halfway into the second block -> 15
+  assert.equal(Core.walk([[10, 100], [20, 100]], 150, true), 15);
+  assert.equal(Core.walk([[10, 100], [20, 100]], 150, false), 15);
+});
+
+test("offer prices step 1 gp at 100 gp and above, and the margin is measured after the step", () => {
+  const S = market({ 1: { low: 1000, high: 1100 } });
+  const E = Core.engine(S, SETTINGS);
+  E.analyse();
+  const r = E.all[1];
+  assert.equal(r.buy, 1001);
+  assert.equal(r.sell, 1099);
+  assert.equal(r.margin, 1099 - 1001);
+});
+
+test("no queue step under 100 gp", () => {
+  const E = Core.engine(market({ 1: { low: 20, high: 30, vol: 2000 } }), SETTINGS);
+  E.analyse();
+  assert.equal(E.all[1].buy, 20);
+  assert.equal(E.all[1].sell, 30);
+});
+
+test("main game tax: 2% rounded down, none for exempt items, none on Hardcore", () => {
+  const items = { 1: { low: 1000, high: 1100 } };
+  const hc = Core.engine(market(items), SETTINGS);
+  const main = Core.engine(market(items, { world: "main" }), SETTINGS);
+  const exempt = Core.engine(market(items, { world: "main", exempt: new Set(["1"]) }), SETTINGS);
+  assert.equal(hc.tax(1099, 1), 0);
+  assert.equal(main.tax(1099, 1), 21);
+  assert.equal(main.tax(49, 1), 0);
+  assert.equal(exempt.tax(1099, 1), 0);
+  assert.equal(main.tax(1e9, 1), 5e6);
+});
+
+test("bond conversion fee is 10% of ref", () => {
+  const E = Core.engine(market({ 1: { low: 1000, high: 1100 } }), SETTINGS);
+  assert.equal(E.fee("13190", 1000), 100);
+  assert.equal(E.fee("1", 1000), 0);
+});
+
+test("every weight 0: no scores and a flag for the page", () => {
+  const weights = {}; Core.FACTORS.forEach(([k]) => weights[k] = 0);
+  const E = Core.engine(market({ 1: { low: 1000, high: 1100 }, 2: { low: 500, high: 560 } }), Object.assign({}, SETTINGS, { weights }));
+  const rows = E.analyse();
+  assert.ok(E.noWeights);
+  for (const r of rows) assert.equal(r.score, 0);
+});
+
+test("identical items get identical scores", () => {
+  const E = Core.engine(market({ 1: { low: 1000, high: 1100 }, 2: { low: 1000, high: 1100 }, 3: { low: 500, high: 520 } }), SETTINGS);
+  E.analyse();
+  assert.equal(E.all[1].score, E.all[2].score);
+});
+
+test("24h trend uses only hours in which both sides traded", () => {
+  // hourly lows rise steadily but the newest 4 hours have no instant-buys; those one-sided hours must be ignored
+  const S = market({ 1: { low: 1000, high: 1100, hourLow: (k) => 1000 + (23 - k) * 10 } });
+  for (const [ts, blk] of S.hour) { const k = Math.round((S.hour.keys().next().value - ts) / 3600); if (k < 4) { blk[1].avgHighPrice = null; blk[1].highPriceVolume = 0; } }
+  const E = Core.engine(S, SETTINGS);
+  E.analyse();
+  const r = E.all[1];
+  // 20 two-sided hours remain; the trend must come from them, so it's positive and finite
+  assert.ok(r.trend > 0 && isFinite(r.trend));
+});
+
+test("sell spike is tagged and kept out of picks, but its score is not halved", () => {
+  // item 1: hourly instant-buys sit at 1100 with small noise, but the 4h blocks trade at 1300 -> limit sell far above
+  // the 24h median + 2 sd
+  const S = market({
+    1: { low: 1000, high: 1300, hourHigh: (k) => 1100 + (k % 2), name: "Spiky" },
+    2: { low: 1000, high: 1100, name: "Calm" }
+  });
+  const E = Core.engine(S, Object.assign({}, SETTINGS, { maxFill: 48 }));
+  E.analyse();
+  const spiky = E.all[1];
+  assert.ok(spiky.spike, "expected a sell spike");
+  const plan = E.makePlan();
+  assert.ok(!plan.picks.some((p) => String(p.id) === "1"), "a spike must not be picked");
+  // score equals the plain weighted average of its ranks (no halving)
+  let sum = 0, tot = 0; for (const [k, , w] of Core.FACTORS) { sum += w * spiky["f_" + k]; tot += w; }
+  if (spiky.ok) assert.ok(Math.abs(spiky.score - sum / tot * 100) < 1e-9);
+});

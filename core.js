@@ -43,6 +43,8 @@ const median = (a) => { if (!a.length) return null; const b = a.slice().sort((x,
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
 function walk(pts, need, asc) {
   const s = pts.slice().sort((a, b) => asc ? a[0] - b[0] : b[0] - a[0]);
+  // "previous price" for the first block is that block's own price, so a need that falls inside it returns its price
+  // (spec change 8, row 1)
   let cum = 0, prev = s.length ? s[0][0] : null;
   for (const [p, v] of s) {
     if (cum + v >= need) return prev + (p - prev) * Math.max(0, need - cum) / v;
@@ -52,17 +54,32 @@ function walk(pts, need, asc) {
 }
 
 
+// rank in [0, 1] by position, tied values sharing the average position of their run; a single value ranks 0.5
+// (spec change 8: ties were ordered arbitrarily, and n = 1 must not divide by zero)
+function fractionalRanks(values) {
+  const s = values.slice().sort((a, b) => a.v - b.v), n = s.length, out = new Map();
+  if (n === 1) { out.set(s[0].r, 0.5); return out; }
+  for (let i = 0; i < n; ) {
+    let j = i; while (j + 1 < n && s[j + 1].v === s[i].v) j++;
+    const rank = ((i + j) / 2) / (n - 1);
+    for (let k = i; k <= j; k++) out.set(s[k].r, rank);
+    i = j + 1;
+  }
+  return out;
+}
 function engine(S, O) {
   S = S || {}; O = O || {};
   const isMain = () => S.world === "main";
   const DEFAULT_W = {}; FACTORS.forEach(([k, , d]) => DEFAULT_W[k] = d);
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
-  let all = {}, rows = [], combos = [];
+  let all = {}, rows = [], combos = [], noWeights = false;
   const BOND = "13190";
   const tax = (p, id) => !isMain() || (S.exempt && S.exempt.has(String(id))) ? 0 : Math.min(Math.floor(p * 0.02), 5e6);
   const net = (p, id) => p - tax(p, id);
   // a bond bought on the GE is untradeable until you pay 10% of its value to convert it, so that comes off any resale
+  // ref stands in for the GE guide price: the guide price lags the market and isn't in the API, and ref tracks what a
+  // bond actually trades at now (spec change 8, limitation 6)
   const fee = (id, ref) => String(id) === BOND ? Math.round(ref * 0.1) : 0;
 
   function ctx() {
@@ -85,9 +102,10 @@ function engine(S, O) {
         if (x.avgLowPrice && x.lowPriceVolume) { lo.push([x.avgLowPrice, x.lowPriceVolume]); VL += x.lowPriceVolume; }
         if (x.avgHighPrice && x.highPriceVolume) { hi.push([x.avgHighPrice, x.highPriceVolume]); VH += x.highPriceVolume; } }
       if (!lo.length || !hi.length) return null;
-      const mids = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
+      const mids = [], mids2 = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
       for (const b of hours) { const x = b[id]; hHi.push(x && x.avgHighPrice || null); hLo.push(x && x.avgLowPrice || null); if (!x) continue;
         const m = x.avgHighPrice && x.avgLowPrice ? (x.avgHighPrice + x.avgLowPrice) / 2 : (x.avgHighPrice || x.avgLowPrice); if (m) mids.push(m);
+        if (x.avgHighPrice && x.avgLowPrice) mids2.push(m);
         if (x.avgHighPrice) { highs.push(x.avgHighPrice); sh += x.avgHighPrice * x.highPriceVolume; sv += x.highPriceVolume; }
         if (x.avgLowPrice) { lh += x.avgLowPrice * x.lowPriceVolume; lv += x.lowPriceVolume; } }
       const ref = (L.high + L.low) / 2;
@@ -132,6 +150,8 @@ function engine(S, O) {
         const sell = upHi > isell ? Math.max(isell, Math.round(Math.min(L.high - 1, isell + 2 * sigma, isell + 0.75 * (upHi - isell)))) : isell;
         // 1 gp better than the level we worked out, so the offer sits at the front of the queue (not on cheap items,
         // where 1 gp is a big slice of the price)
+        // the margin floor (check 6) is applied to these stepped prices, so a list − 1 ≤ buy + 1 pair always fails it
+        // (spec change 8, row 2)
         return { wb, ws, ibuy, isell, buy: buy >= 100 ? buy + 1 : buy, sell: sell >= 100 ? sell - 1 : sell };
       };
       // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
@@ -154,7 +174,8 @@ function engine(S, O) {
       const age = now - Math.min(L.highTime || 0, L.lowTime || 0);
       const main = S.main24[id], mainRef = main ? (main.avgHighPrice && main.avgLowPrice ? (main.avgHighPrice + main.avgLowPrice) / 2 : (main.avgHighPrice || main.avgLowPrice)) : null;
       const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
-        trend: mids.length >= 8 ? (mean(mids.slice(-4)) - mean(mids.slice(0, 4))) / mean(mids.slice(0, 4)) : null,
+        // factor 11 uses hours in which both sides traded, and needs 8 of them (spec change 8)
+        trend: mids2.length >= 8 ? (mean(mids2.slice(-4)) - mean(mids2.slice(0, 4))) / mean(mids2.slice(0, 4)) : null,
         bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * margin, cost: Q * buy, vol, sigma, msig: margin / sigma, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
         z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
       if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
@@ -165,20 +186,22 @@ function engine(S, O) {
       if (mids.length < 8) r.chips.push(["warn", "thin history"]);
       if (margin / buy > 0.4) r.chips.push(["bad", "margin over 40%, check in game"]);
       if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
-      if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.ok = false; return r; }
-      const why = r.why = [];
-      if (budget < buy) why.push("One costs more than your cash per slot");
-      else if (Q < minQty) why.push("Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
-      if (Math.min(VL, VH) * ref < minGp) why.push("Only " + gp(Math.min(VL, VH) * ref) + " gp traded on the quieter side in 4h (min " + gp(minGp) + ")");
-      if (VL < minVol || VH < minVol) why.push("Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
-      if (margin < 2 || margin / buy < 0.005) why.push("Margin too small");
-      if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) why.push("Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
-      if (age >= 7200) why.push("One side hasn't traded in the last 2 hours");
+      if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
+      const why = r.why = [], failed = r.failed = [];
+      // spec check numbers kept with each reason so logged records stay comparable across versions
+      const fail = (n, msg) => { why.push(msg); failed.push(n); };
+      if (budget < buy) fail(2, "One costs more than your cash per slot");
+      else if (Q < minQty) fail(3, "Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
+      if (Math.min(VL, VH) * ref < minGp) fail(4, "Only " + gp(Math.min(VL, VH) * ref) + " gp traded on the quieter side in 4h (min " + gp(minGp) + ")");
+      if (VL < minVol || VH < minVol) fail(5, "Thin: " + full(VL) + " sold / " + full(VH) + " bought in 4h (min " + minVol + " each)");
+      if (margin < 2 || margin / buy < 0.005) fail(6, "Margin too small");
+      if (Q >= 1 && (fillQ < 1 || fillH > maxFill)) fail(7, "Takes ~" + hrs(fillH) + " to fill, over your " + maxFill + "h limit");
+      if (age >= 7200) fail(8, "One side hasn't traded in the last 2 hours");
       // a margin far wider than the item's typical spread over the day is usually a spike or a dead market
-      if (r.cons != null && r.cons < 0.5) why.push("Margin is over twice its 24h average spread (" + full(margin24) + " gp), likely a spike");
-      if (jump) why.push("Price moved sharply in the last hour, wait for it to settle");
-      if (crash > 0.25) why.push("Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
-      if (swing > 0.25) why.push("Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
+      if (r.cons != null && r.cons < 0.5) fail(9, "Margin is over twice its 24h average spread (" + full(margin24) + " gp), likely a spike");
+      if (jump) fail(10, "Price moved sharply in the last hour, wait for it to settle");
+      if (crash > 0.25) fail(11, "Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
+      if (swing > 0.25) fail(12, "Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
       r.ok = !why.length;
       return r;
   }
@@ -274,14 +297,16 @@ function engine(S, O) {
   function score(list) {
     const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
       main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor };
-    const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0) || 1;
+    const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
+    noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);
     for (const [k] of FACTORS) {
-      const xs = list.map((r) => [val[k](r), r]).filter((x) => x[0] != null && isFinite(x[0])).sort((a, b) => a[0] - b[0]);
-      const n = xs.length; xs.forEach(([, r], i) => r["f_" + k] = n > 1 ? i / (n - 1) : 0.5);
-      list.forEach((r) => { if (r["f_" + k] == null) r["f_" + k] = 0.5; r.score += WT[k] * r["f_" + k]; });
+      const ranks = fractionalRanks(list.map((r) => ({ r, v: val[k](r) })).filter((x) => x.v != null && isFinite(x.v)));
+      list.forEach((r) => { r["f_" + k] = ranks.has(r) ? ranks.get(r) : 0.5; r.score += WT[k] * r["f_" + k]; });
     }
-    list.forEach((r) => { r.score = r.score / tot * 100; if (r.spike) r.score *= 0.5; });
+    // every weight 0: no score (the page shows a settings warning). A sell spike is tagged and kept out of picks, but
+    // its score is no longer halved (spec change 8)
+    list.forEach((r) => { r.score = noWeights ? 0 : r.score / tot * 100; });
   }
 
   // ---- decanting ----
@@ -364,8 +389,8 @@ function engine(S, O) {
   function idByName(name) { if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; } return cache.byName[String(name).toLowerCase()]; }
   return {
     analyse, makePlan, evalItem, ctx, decant, itemSets, alchRows, idByName, tax, net, fee, isMain,
-    get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
+    get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }
   };
 }
-return { engine, FACTORS, BOND: "13190", walk, mean, sd, median, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, BOND: "13190", walk, mean, sd, median, gp, full, pct, sgn, hrs };
 });

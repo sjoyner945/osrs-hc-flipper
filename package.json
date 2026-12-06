@@ -1,0 +1,9 @@
+{
+  "name": "osrs-hc-flipper",
+  "private": true,
+  "description": "GE Value Screener: static page plus the ranking core, tests and backtest Action",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "backtest": "node tools/backtest.js data"
+  }
+}
