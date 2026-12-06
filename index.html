@@ -99,7 +99,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dbody { padding: 10px 16px 16px; display: grid; gap: 12px; }
 .dprices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
-.dchart { width: 100%; height: 190px; display: block; }
+.dchart { width: 100%; height: auto; display: block; touch-action: manipulation; }
+.ckey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 2px; font-size: .75rem; color: var(--muted); }
+.ckey span { display: inline-flex; align-items: center; gap: 5px; }
+.ckey i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; opacity: .8; }
+.ckey b { width: 16px; border-top: 2px dashed; display: inline-block; }
 .dchart text { font: 10px var(--mono); fill: var(--muted); }
 .ctabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .ctabs button { border: 0; border-radius: 0; min-height: 32px; padding: 0 10px; font-size: .78rem; background: var(--panel); color: var(--muted); }
@@ -588,58 +592,92 @@ function rankOf(k, v) {
 // detail chart: every 5-minute block of the last 4 hours (dot size = volume, gaps = no trades), or 24h hourly,
 // with a volume strip underneath and your buy / list levels
 function drawChart(host, r, mode) {
-  const ns = "http://www.w3.org/2000/svg", W = Math.max(280, host.clientWidth || 480), H = 190;
-  const padL = 46, padR = 8, padT = 8, volH = 26, padB = 16, plotB = H - padB - volH - 6;
+  const ns = "http://www.w3.org/2000/svg", W = Math.max(300, host.clientWidth || 480), H = 236;
+  // right gutter holds the labels for your offers and the latest prices, so nothing sits on top of the dots
+  const padL = 44, padR = 92, padT = 10, volH = 30, padB = 16, plotB = H - padB - volH - 8, xR = W - padR;
+  const L = D.latest[r.id] || {}, nowS = Date.now() / 1000;
   let pts = [];   // [t, lowPrice, lowVol, highPrice, highVol]
-  if (mode === "4h") { for (const [t, b] of D.five) { const x = b[r.id]; if (x) pts.push([t, x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]); } }
-  else { for (const [t, b] of D.hour) { const x = b[r.id]; if (x) pts.push([t, x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]); } }
+  const src = mode === "4h" ? D.five : D.hour;
+  for (const [t, b] of src) { const x = b[r.id]; if (x) pts.push([t, x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]); }
   pts.sort((p1, p2) => p1[0] - p2[0]);
-  const step = mode === "4h" ? 300 : 3600, t1 = (mode === "4h" ? Math.max(...D.five.keys()) : Math.max(...D.hour.keys())) + step, t0 = t1 - (mode === "4h" ? 4 * 3600 : 24 * 3600);
-  const prices = pts.flatMap((q) => [q[1], q[3]]).filter((v) => v).concat([r.buy, r.sell]);
-  let lo = Math.min(...prices), hi = Math.max(...prices); const padY = (hi - lo) * 0.06 || hi * 0.02 || 1; lo -= padY; hi += padY;
-  const X = (t) => padL + (t + step / 2 - t0) / (t1 - t0) * (W - padL - padR), Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (plotB - padT);
+  const step = mode === "4h" ? 300 : 3600, t1 = Math.max(...src.keys()) + step, t0 = t1 - (mode === "4h" ? 4 * 3600 : 24 * 3600);
+  pts = pts.filter((q) => q[0] >= t0);
+  const prices = pts.flatMap((q) => [q[1], q[3]]).filter((v) => v).concat([r.buy, r.sell], [L.low, L.high].filter((v) => v));
+  let lo = Math.min(...prices), hi = Math.max(...prices); const padY = (hi - lo) * 0.08 || hi * 0.02 || 1; lo -= padY; hi += padY;
+  const X = (t) => padL + (t + step / 2 - t0) / (t1 - t0) * (xR - padL), Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (plotB - padT);
   const maxV = Math.max(1, ...pts.map((q) => Math.max(q[2] || 0, q[4] || 0)));
   const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "dchart");
-  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", (mode === "4h" ? "Every 5 minutes over the last 4 hours" : "Hourly over the last 24 hours") + ": instant-sell and instant-buy prices with volume, and your buy and list levels");
-  const el = (tag, at, txt) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
-  for (const v of [lo + padY, (lo + hi) / 2, hi - padY]) { el("line", { x1: padL, x2: W - padR, y1: Y(v), y2: Y(v), stroke: "var(--line)" }); el("text", { x: padL - 4, y: Y(v) + 3, "text-anchor": "end" }, gp(v)); }
-  el("line", { x1: padL, x2: W - padR, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "4 3" });
-  el("line", { x1: padL, x2: W - padR, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "4 3" });
-  // VWAP of each side over the window shown
-  for (const [pi, vi, c, lab] of [[1, 2, "var(--good)", "sell VWAP"], [3, 4, "var(--gold)", "buy VWAP"]]) {
-    let pv = 0, v = 0; for (const q of pts) if (q[pi] && q[vi]) { pv += q[pi] * q[vi]; v += q[vi]; }
-    if (!v) continue; const y = Y(pv / v);
-    el("line", { x1: padL, x2: W - padR, y1: y, y2: y, stroke: c, "stroke-width": 2, "stroke-opacity": .35 });
-    el("text", { x: W - padR - 2, y: y - 3, "text-anchor": "end" }, lab + " " + full(pv / v));
-  }
-  const line = (i, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1, "stroke-opacity": .45 }); seg = []; };
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", (mode === "4h" ? "Every 5 minutes over the last 4 hours" : "Hourly over the last 24 hours") + ": instant-buy and instant-sell prices with volume, your buy and list, and the latest prices");
+  const el = (tag, at, txt, parent) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; (parent || svg).appendChild(e); return e; };
+  // y axis: 4–5 round numbers
+  const span = hi - lo, mag = 10 ** Math.floor(Math.log10(span / 4)), stepY = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((sY) => span / sY <= 5) || mag * 10;
+  for (let v = Math.ceil(lo / stepY) * stepY; v <= hi; v += stepY) { el("line", { x1: padL, x2: xR, y1: Y(v), y2: Y(v), stroke: "var(--line)" }); el("text", { x: padL - 4, y: Y(v) + 3, "text-anchor": "end" }, gp(v)); }
+  // your margin: the band between your buy and your list
+  el("rect", { x: padL, y: Y(r.sell), width: xR - padL, height: Math.max(0, Y(r.buy) - Y(r.sell)), fill: "var(--gold)", "fill-opacity": .07 });
+  el("line", { x1: padL, x2: xR, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "5 3", "stroke-width": 1.5 });
+  el("line", { x1: padL, x2: xR, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "5 3", "stroke-width": 1.5 });
+  // faint lines through each side's prices, broken where nothing traded
+  const line = (i, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1, "stroke-opacity": .4 }); seg = []; };
     let prevT = null; for (const q of pts) { if (!q[i] || (prevT != null && q[0] - prevT > step * (mode === "4h" ? 3 : 1))) flush(); if (q[i]) seg.push(X(q[0]).toFixed(1) + "," + Y(q[i]).toFixed(1)); prevT = q[0]; } flush(); };
   line(3, "var(--gold)"); line(1, "var(--good)");
+  // dots: area proportional to units traded (radius ∝ √volume), with a small minimum so single trades still show
   const tm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  for (const q of pts) for (const [pi, vi, c, what] of [[1, 2, "var(--good)", "sold"], [3, 4, "var(--gold)", "bought"]]) {
+  const dots = [];
+  for (const q of pts) for (const [pi, vi, c, what] of [[1, 2, "var(--good)", "sold instantly"], [3, 4, "var(--gold)", "bought instantly"]]) {
     if (!q[pi] || !q[vi]) continue;
-    const dot = el("circle", { cx: X(q[0]).toFixed(1), cy: Y(q[pi]).toFixed(1), r: (1.6 + 4.4 * Math.sqrt(q[vi] / maxV)).toFixed(1), fill: c, "fill-opacity": .8 });
-    const ti = document.createElementNS(ns, "title"); ti.textContent = tm(q[0]) + " · " + full(q[vi]) + " " + what + " at " + full(q[pi]); dot.appendChild(ti);
+    const cx = X(q[0]), cy = Y(q[pi]), rad = Math.max(1.8, 8 * Math.sqrt(q[vi] / maxV));
+    const dot = el("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: rad.toFixed(1), fill: c, "fill-opacity": .75 });
+    const info = tm(q[0]) + (mode === "4h" ? "–" + tm(q[0] + step) : "–" + tm(q[0] + step)) + ": " + full(q[vi]) + " " + what + " at " + full(q[pi]) + " avg";
+    const ti = document.createElementNS(ns, "title"); ti.textContent = info; dot.appendChild(ti); dots.push({ cx, cy, info, c });
   }
-  // volume strip: instant-buys up (gold), instant-sells down (green), from a middle line
-  const vMid = plotB + 6 + volH / 2, bw = Math.max(1, (W - padL - padR) / ((t1 - t0) / step) - 1);
-  el("line", { x1: padL, x2: W - padR, y1: vMid, y2: vMid, stroke: "var(--line)" });
+  // right gutter: your offers and the latest prices, nudged apart so the labels never overlap
+  const marks = [[r.sell, "List " + full(r.sell), "var(--gold)", false], [r.buy, "Buy " + full(r.buy), "var(--good)", false]];
+  const ago = (t) => { const m = Math.max(0, Math.round((nowS - t) / 60)); return m < 60 ? m + "m" : Math.round(m / 60) + "h"; };
+  if (L.high) marks.push([L.high, "High " + full(L.high) + " · " + ago(L.highTime), "var(--gold)", true]);
+  if (L.low) marks.push([L.low, "Low " + full(L.low) + " · " + ago(L.lowTime), "var(--good)", true]);
+  const sorted = marks.map((m) => ({ m, y: Y(m[0]) })).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < sorted.length; k++) if (sorted[k].y - sorted[k - 1].y < 12) sorted[k].y = sorted[k - 1].y + 12;
+  const over = sorted.length ? sorted[sorted.length - 1].y - (plotB + 2) : 0; if (over > 0) sorted.forEach((x) => x.y -= over);
+  for (const { m: [v, txt, c, latest], y } of sorted) {
+    if (latest) el("path", { d: "M" + (xR + 1) + "," + Y(v) + " l6,-4 v8 z", fill: c });   // a tick on the edge at the latest price
+    el("line", { x1: xR + (latest ? 7 : 0), x2: xR + 10, y1: Y(v), y2: y, stroke: c, "stroke-opacity": .6 });
+    el("text", { x: xR + 12, y: y + 3, fill: c, style: "fill:" + c + ";font-weight:" + (latest ? 400 : 600) }, txt);
+  }
+  // volume strip: instant-buys up (gold), instant-sells down (green), from a middle line; the busiest bar is labelled
+  const vMid = plotB + 8 + volH / 2, bw = Math.max(1, (xR - padL) / ((t1 - t0) / step) - 1);
+  el("line", { x1: padL, x2: xR, y1: vMid, y2: vMid, stroke: "var(--line)" });
   for (const q of pts) { const x = X(q[0]) - bw / 2;
     if (q[4]) el("rect", { x: x.toFixed(1), y: (vMid - q[4] / maxV * volH / 2).toFixed(1), width: bw.toFixed(1), height: (q[4] / maxV * volH / 2).toFixed(1), fill: "var(--gold)", "fill-opacity": .7 });
     if (q[2]) el("rect", { x: x.toFixed(1), y: vMid.toFixed(1), width: bw.toFixed(1), height: (q[2] / maxV * volH / 2).toFixed(1), fill: "var(--good)", "fill-opacity": .7 }); }
   el("text", { x: padL - 4, y: vMid + 3, "text-anchor": "end" }, "vol");
-  const labels = mode === "4h" ? [[t0, "4h ago"], [t0 + 7200, "2h ago"], [t1, "now"]] : [[t0, "24h ago"], [t0 + 43200, "12h ago"], [t1, "now"]];
-  labels.forEach(([t, txt], i) => el("text", { x: i === 0 ? padL : i === 2 ? W - padR : padL + (t - t0) / (t1 - t0) * (W - padL - padR), y: H - 3, "text-anchor": i === 0 ? "start" : i === 2 ? "end" : "middle" }, txt));
+  el("text", { x: xR + 12, y: vMid + 3 }, "max " + gp(maxV));
+  // x axis: clock times on the hour (every hour for 4h, every 6 hours for 24h)
+  const every = mode === "4h" ? 3600 : 6 * 3600;
+  for (let t = Math.ceil(t0 / every) * every; t <= t1; t += every) { const x = padL + (t - t0) / (t1 - t0) * (xR - padL);
+    el("line", { x1: x, x2: x, y1: padT, y2: plotB, stroke: "var(--line)", "stroke-dasharray": "2 4" }); el("text", { x, y: H - 3, "text-anchor": "middle" }, tm(t)); }
   host.innerHTML = ""; host.appendChild(svg);
+  // tap (or click) anywhere on the chart: the nearest dot's details, since phones can't hover
+  const tip = document.createElement("p"); tip.className = "note"; tip.style.cssText = "min-height:1.4em;margin:4px 0 0";
+  tip.textContent = dots.length ? "Tap a dot for its time, volume and price." : "No trades in this window.";
+  let ring = null;
+  svg.addEventListener("click", (e) => {
+    const b = svg.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, y = (e.clientY - b.top) * H / b.height;
+    let best = null; for (const d of dots) { const dd = (d.cx - x) ** 2 + (d.cy - y) ** 2; if (!best || dd < best.dd) best = { d, dd }; }
+    if (!best) return; tip.textContent = best.d.info;
+    if (ring) ring.remove(); ring = el("circle", { cx: best.d.cx, cy: best.d.cy, r: 10, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5 });
+  });
+  host.appendChild(tip);
 }
 function chartBlock(r, body) {
   const bar = document.createElement("div"); bar.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap";
   const t = document.createElement("div"); t.className = "ctabs"; t.setAttribute("role", "group"); t.setAttribute("aria-label", "Chart range");
   const host = document.createElement("div"), cap = document.createElement("p"); cap.className = "note";
+  const key = document.createElement("div"); key.className = "ckey";
+  key.innerHTML = '<span><i style="background:var(--gold)"></i>Bought instantly (your listing fills here)</span><span><i style="background:var(--good)"></i>Sold instantly (your buy fills here)</span><span><b style="border-color:var(--good)"></b>Your buy</span><span><b style="border-color:var(--gold)"></b>Your list</span>';
   const set = (m) => { [...t.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); drawChart(host, r, m);
-    cap.textContent = (m === "4h" ? "Each 5 minutes over the last 4 hours" : "Each hour over the last 24 hours") + ": green dots are instant-sells (where your buy fills), gold dots are instant-buys (where your listing fills); bigger dot = more traded, gap = no trades. Bars underneath show volume. Dashed lines are your buy (green) and list (gold); the faint solid lines are each side's volume-weighted average price (VWAP) over the window. Hover a dot for details."; };
+    cap.textContent = (m === "4h" ? "Each dot is 5 minutes" : "Each dot is an hour") + "; dot area is proportional to units traded (tiny trades get a minimum size). The shaded band is your margin. High and Low on the right are the latest instant-buy and instant-sell prices, with how long ago they traded. Bars underneath: units bought instantly (up) and sold instantly (down)."; };
   for (const [m, label] of [["4h", "Last 4h · 5 min"], ["24h", "Last 24h · hourly"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.m = m; b.textContent = label; b.addEventListener("click", () => set(m)); t.appendChild(b); }
-  bar.appendChild(t); body.append(bar, host, cap);
+  bar.appendChild(t); body.append(bar, key, host, cap);
   return () => set("4h");
 }
 function openDetail(id) {
