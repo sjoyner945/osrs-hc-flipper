@@ -51,3 +51,22 @@ test("no look-ahead: blocks before the record are ignored", () => {
   const r = evaluate(rec(), 4, five, 0.3, net);
   assert.equal(r.seq.realised, 600);
 });
+
+test("check-in model: stock is listed at the 2h check-in, so earlier buyers don't count", () => {
+  // buy fills in block 0; buyers pay the list only between 1h and 1.5h (blocks 12-17), and again after 2h (24+)
+  const early = blocks(48, (k) => [100, 100, k >= 12 && k < 18 ? 120 : 110, 100]);
+  assert.equal(evaluate(rec(), 4, early, 0.3, net, 2).seq.soldFrac, 0);
+  const late = blocks(48, (k) => [100, 100, k >= 24 ? 120 : 110, 100]);
+  const r = evaluate(rec(), 4, late, 0.3, net, 2);
+  assert.equal(r.seq.soldFrac, 1);
+  assert.equal(r.seq.realised, 600);
+});
+
+test("check-in model: a partly filled buy is listed at the check-in", () => {
+  // only 3 units a block fill (share 0.3 x 10), so by the 2h check-in 24 blocks x 3 = 72 >= 30: fully bought;
+  // with qty 300, about a quarter is bought by 2h and that part gets listed
+  const five = blocks(48, () => [100, 10, 120, 1000]);
+  const r = evaluate(rec({ Q: 300, legs: [{ id: "1", side: "buy", qty: 300, price: 100 }, { id: "1", side: "sell", qty: 300, price: 120 }] }), 4, five, 0.3, net, 2);
+  assert.ok(r.seq.sold > 0, "the stock bought before the check-in should sell");
+  assert.ok(r.seq.sold <= 72 + 1e-9, "only stock listed at the 2h check-in can sell");
+});

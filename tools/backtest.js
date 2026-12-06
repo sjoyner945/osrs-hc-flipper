@@ -166,7 +166,7 @@ async function runMode(mode, meta) {
     const done = doneSet(mode, rec.ts);
     for (const H of HORIZONS) {
       if (done.has(rec.id + "@" + H) || rec.ts + H * 3600 > lastBlockEnd) continue;
-      const res = evaluate(rec, H, cache.five, CONFIG.settings[mode].share / 100, net);
+      const res = evaluate(rec, H, cache.five, CONFIG.settings[mode].share / 100, net, CONFIG.checkInH);
       if (!res) continue;
       (byDay[day(rec.ts)] = byDay[day(rec.ts)] || []).push(Object.assign({ id: rec.id, h: H }, res));
     }
@@ -189,51 +189,53 @@ function pendingRecords(mode) {
 const doneCache = {};
 function doneSet(mode, ts) {
   const f = path.join(DIR, "results", day(ts) + "-" + mode + ".jsonl.gz");
-  if (!doneCache[f]) doneCache[f] = new Set(readLines(f).map((x) => x.id + "@" + x.h));
+  // only results from the current evaluator count as done, so a change to it re-scores recent records
+  if (!doneCache[f]) doneCache[f] = new Set(readLines(f).filter((x) => x.v === EVAL_VERSION).map((x) => x.id + "@" + x.h));
   return doneCache[f];
 }
 
-/* Evaluate a record over horizon H hours using only blocks that start after rec.ts.
-   Sequential (the semi-AFK default): buys fill first at `share` of instant-sell volume priced at or below each bid;
-   listings go up only once every buy leg is complete, then fill at `share` of instant-buy volume at or above the list.
-   Parallel variant: both legs fill from the start. Anything bought but unsold is valued at the instant-sell VWAP of the
-   window's last hour, after tax. */
-function evaluate(rec, H, five, share, net) {
-  const end = rec.ts + H * 3600;
+/* Evaluate a record over horizon H hours using only blocks that start after rec.ts. Buys fill from `share` of the
+   instant-sell volume priced at or below each bid, from the start.
+   - seq (check-in model, the semi-AFK default): at every check-in (every checkInH hours after the record) whatever has
+     been bought so far and not yet listed is put up for sale; listed stock then fills from `share` of the instant-buy
+     volume at or above the list price. Unfilled buys stay open.
+   - par: listings fill from the start, as if bought stock could be sold immediately (an upper bound).
+   Anything bought but unsold at the horizon is valued at the window's last-hour instant-sell VWAP, after tax. */
+const EVAL_VERSION = 2;
+function evaluate(rec, H, five, share, net, checkInH) {
+  const end = rec.ts + H * 3600, C = (checkInH || 2) * 3600;
   const blocks = Object.keys(five).map(Number).filter((t) => t >= rec.ts && t < end).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
   if (!blocks.length) return null;
   const buys = rec.legs.filter((l) => l.side === "buy"), sells = rec.legs.filter((l) => l.side === "sell");
   const run = (parallel) => {
-    const got = buys.map(() => 0); let tBuyDone = null;
+    const got = buys.map(() => 0), sold = sells.map(() => 0);
+    const fracNow = () => Math.min(...buys.map((l, i) => got[i] / l.qty));
+    let listed = parallel ? 1 : 0, nextCheck = rec.ts + C;   // listed = fraction of each sell leg put up so far
     for (const b of blocks) {
+      if (!parallel && b.t >= nextCheck) { listed = fracNow(); while (nextCheck <= b.t) nextCheck += C; }
       buys.forEach((l, i) => { const x = b.d[l.id]; if (x && x[0] != null && x[0] <= l.price) got[i] = Math.min(l.qty, got[i] + share * x[1]); });
-      if (tBuyDone == null && buys.every((l, i) => got[i] >= l.qty)) { tBuyDone = b.t; if (!parallel) break; }
+      const avail = parallel ? fracNow() : listed;
+      sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= l.price) sold[i] = Math.min(avail * l.qty, sold[i] + share * x[3]); });
     }
-    const frac = Math.min(...buys.map((l, i) => got[i] / l.qty));
-    const sold = sells.map(() => 0);
-    for (const b of blocks) {
-      if (!parallel && (tBuyDone == null || b.t <= tBuyDone)) continue;
-      sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= l.price) sold[i] += share * x[3]; });
-    }
+    const frac = fracNow();
     let proceeds = 0, cost = 0, unsoldValue = 0, adverse = false;
     buys.forEach((l, i) => cost += got[i] * l.price);
     sells.forEach((l, i) => {
-      const can = frac * l.qty, s = Math.min(sold[i], can), u = can - s, exit = exitPrice(blocks, l.id);
-      proceeds += s * (net(l.price, l.id) - (rec.bondFee || 0));
+      const can = frac * l.qty, s_ = Math.min(sold[i], can), u = can - s_, exit = exitPrice(blocks, l.id);
+      proceeds += s_ * (net(l.price, l.id) - (rec.bondFee || 0));
       unsoldValue += u * ((exit != null ? net(exit, l.id) : 0) - (rec.bondFee || 0));
       if (rec.kind === "item" && exit != null && exit < rec.buy) adverse = true;
     });
-    const planned = buys.reduce((s, l) => s + l.qty * l.price, 0);
+    const planned = buys.reduce((s_, l) => s_ + l.qty * l.price, 0);
     const realised = proceeds + unsoldValue - cost;
     return {
       bought: round(frac * (buys[0] ? buys[0].qty : 0), 2), boughtFrac: round(frac, 4),
-      sold: round(sells.reduce((s, l, i) => s + Math.min(sold[i], frac * l.qty), 0), 2),
-      soldFrac: round(frac > 0 ? sells.reduce((s, l, i) => s + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0, 4),
+      sold: round(sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty), 0), 2),
+      soldFrac: round(frac > 0 ? sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0, 4),
       realised: round(realised, 0), roi: round(planned ? realised / planned : 0, 5), adverse
     };
   };
-  const seq = run(false), par = run(true);
-  return { seq, par, predicted: rec.p4h };
+  return { v: EVAL_VERSION, checkInH: checkInH || 2, seq: run(false), par: run(true), predicted: rec.p4h };
 }
 function exitPrice(blocks, id) {
   const last = blocks.slice(-12); let pv = 0, v = 0;
@@ -277,4 +279,4 @@ if (require.main === module) (async () => {
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice };
+module.exports = { evaluate, exitPrice, EVAL_VERSION };

@@ -2,6 +2,8 @@ name: Backtest log
 # Shadow backtest (review spec, change 1): every 30 minutes, rank both game modes with core.js, log the picks, the top 50
 # and a sample of excluded items, and evaluate earlier records at 4h, 8h and 12h. Data lives on the backtest-data
 # branch, which is rewritten as a single commit each run so the repo stays small and the Pages site isn't affected.
+# GitHub's schedule never fired for this repo, so each run also starts the next one: it waits out the rest of its
+# 30 minutes, then dispatches this workflow again (the schedule stays as a backup). Concurrency keeps one chain.
 on:
   schedule:
     - cron: "3,33 * * * *"
@@ -11,14 +13,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: backtest
   cancel-in-progress: false
 jobs:
   log:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
+      - name: Note the start time
+        run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -39,3 +44,11 @@ jobs:
           git add -A
           git commit --amend -q -m "Backtest data (rolling; rewritten each run)" || git commit -q -m "Backtest data (rolling; rewritten each run)"
           git push -q -f origin HEAD:backtest-data
+      - name: Start the next run in 30 minutes
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          left=$(( 1800 - ( $(date +%s) - STARTED ) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          gh workflow run backtest.yml -R "$GITHUB_REPOSITORY" --ref main
