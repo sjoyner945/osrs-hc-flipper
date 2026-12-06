@@ -170,3 +170,14 @@ test("unsold listings step down every 2h: tax makes that cost more on the main g
   assert.equal(m.p4h, m.fillQ * m.evMargin);
 });
 
+
+test("not filling: each bump moves the bid a quarter of the way to the buyers' price; four take the margin away", () => {
+  const items = { 1: { low: 1000, high: 1100, limit: 50 } };
+  const base = Core.engine(market(items), SETTINGS); base.analyse(); const b0 = base.all[1];
+  const one = Core.engine(market(items), Object.assign({}, SETTINGS, { bumps: { 1: 1 } })); one.analyse(); const b1 = one.all[1];
+  assert.equal(b1.buy, Math.round(b0.buy + 0.25 * (b1.curHi - b0.buy)));
+  assert.ok(b1.margin < b0.margin);
+  const four = Core.engine(market(items), Object.assign({}, SETTINGS, { bumps: { 1: 4 } })); four.analyse();
+  assert.equal(four.all[1].ok, false);
+  assert.ok(four.all[1].failed.includes(6));
+});

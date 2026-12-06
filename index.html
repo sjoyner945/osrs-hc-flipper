@@ -313,8 +313,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261206b"></script>
-<script src="history.js?v=20261206b"></script>
+<script src="core.js?v=20261206c"></script>
+<script src="history.js?v=20261206c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -337,7 +337,7 @@ function makeEngine() {
   const locked = locks().filter((x) => x.w === WORLD).map((x) => String(x.id));
   E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked },
     { cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, minQty: +$("minQty").value || 1,
-      minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W });
+      minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: bumpMap() });
   return E;
 }
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
@@ -465,6 +465,25 @@ function rowEl(item, qty, buy, sell, meta, extra) {
   d.append(nameBtn(item, "iname"), priceBtn("qty", "Qty", qty), priceBtn("buy", "Buy", buy), priceBtn("sell", "List", sell), m);
   return d;
 }
+// ---- "not filling": raise an item's bid a step per tap (kept in this browser, per game mode, for 12 hours) ----
+const BUMP_MS = 12 * 3600e3;
+function bumps() { try { return JSON.parse(localStorage.getItem("hcvalue.bumps") || "[]").filter((x) => Date.now() - x.at < BUMP_MS); } catch (e) { return []; } }
+function bumpMap() { const o = {}; for (const x of bumps()) if (x.w === WORLD) o[x.id] = x.n; return o; }
+function notFillingBtn(r) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Not filling";
+  b.setAttribute("aria-label", "Buy offer for " + r.name + " isn't filling: raise the bid");
+  b.addEventListener("click", () => {
+    const a = bumps(), x = a.find((q) => q.w === WORLD && q.id === String(r.id));
+    if (x) { x.n++; x.at = Date.now(); } else a.push({ id: String(r.id), w: WORLD, n: 1, at: Date.now() });
+    try { localStorage.setItem("hcvalue.bumps", JSON.stringify(a)); } catch (e) {}
+    const old = r.buy; renderAll();
+    const now = E.all[r.id], still = (plan || []).some((p) => String(p.id) === String(r.id));
+    toast(now && now.ok && still ? r.name + ": bid raised " + full(old) + " → " + full(now.buy) + ". Change your offer to match."
+      : r.name + ": no margin left at a higher bid, so it's off the list for 12 hours. Cancel the offer.");
+  });
+  return b;
+}
+function pickBtns(r) { const w = document.createElement("span"); w.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:6px"; w.append(lockBtn(r.id, r.name, r.Q, r.buy), notFillingBtn(r)); return w; }
 // ---- locked items: kept in this browser, per game mode ----
 function locks() { try { return JSON.parse(localStorage.getItem("hcvalue.locked") || "[]"); } catch (e) { return []; } }
 function saveLocks(a) { try { localStorage.setItem("hcvalue.locked", JSON.stringify(a)); } catch (e) {} }
@@ -533,7 +552,8 @@ function renderPicks() {
   for (const r of plan) {
     if (r.kind) { g.appendChild(rowEl({ id: r.legId, name: r.name }, r.Q, r.buy, r.sell, r.meta + " · ≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH),
       r.kind === "decant" ? lockBtn(r.b.id, r.b.name, r.nB, Math.round(r.Q * r.buy / r.nB)) : null)); continue; }
-    g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH), lockBtn(r.id, r.name, r.Q, r.buy)));
+    const bm = bumpMap()[r.id];
+    g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + (bm ? " · bid raised " + bm + "×" : ""), pickBtns(r)));
   }
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----

@@ -165,7 +165,12 @@ function engine(S, O) {
         // where 1 gp is a big slice of the price)
         // the margin floor (check 6) is applied to these stepped prices, so a list − 1 ≤ buy + 1 pair always fails it
         // (spec change 8, row 2)
-        return { wb, ws, ibuy, isell, buy: buy >= 100 ? buy + 1 : buy, sell: sell >= 100 ? sell - 1 : sell };
+        let bid = buy >= 100 ? buy + 1 : buy;
+        // "not filling": each tap on the page moves the bid a quarter of the way up to what buyers are paying
+        // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
+        const bump = O.bumps && O.bumps[id];
+        if (bump > 0 && mktHi > bid) bid = Math.round(bid + Math.min(1, 0.25 * bump) * (mktHi - bid));
+        return { wb, ws, ibuy, isell, buy: bid, sell: sell >= 100 ? sell - 1 : sell };
       };
       // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
       const fillCap = share * Math.min(VL, VH) * maxFill / 4;
