@@ -66,7 +66,8 @@ const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (
 // unsold listings are re-priced at each check-in: to the buyers' price now, then this far into the gap to the
 // sellers' price at each later check-in, then sold to buyers (tune from the backtest)
 const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
-const SHORT_H = 6, SHORT_MIN = 5;   // check 13's short window: hours, and two-sided hours needed
+const SHORT_H = 6, SHORT_MIN = 5;
+const MAX_PICK_SHARE = 1 / 3;   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
@@ -395,9 +396,10 @@ function engine(S, O) {
     // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
     const held = new Set((S.locks || []).map(String)), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))).concat(combos), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
+    const cap = C.cash * Math.max(1 / C.slots, MAX_PICK_SHARE);
     while (picks.length < C.slots && left >= 1) {
-      // Sam, Dec 6: cash is spread over the slots, so no pick takes more than cash ÷ slots (the per-pick loss cap)
-      const budget = Math.min(C.per, left / (C.slots - picks.length)); let best = null;
+      // the per-pick loss cap (Sam, Dec 6): no pick costs more than a third of cash, or one slot's share if that's bigger
+      const budget = Math.min(cap, left / (C.slots - picks.length)); let best = null;
       for (const c of pool) { if (used.has(c.id)) continue;
         const r = ev(c, budget); if (!r || !r.ok) continue;
         const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
@@ -405,7 +407,7 @@ function engine(S, O) {
       used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
     }
     for (let i = 0; i < picks.length && left >= 1; i++) {
-      const p = picks[i], room = Math.min(left, C.per - p.Q * p.buy); if (room < 1) continue;
+      const p = picks[i], room = Math.min(left, cap - p.Q * p.buy); if (room < 1) continue;
       const r = ev(p, p.Q * p.buy + room);
       if (r && r.ok && r.Q > p.Q) { left -= r.Q * r.buy - p.Q * p.buy; picks[i] = carry(p, r); }
     }
@@ -522,5 +524,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

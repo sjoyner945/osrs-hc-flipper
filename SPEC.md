@@ -111,9 +111,9 @@ score = 100 × Σ(weight × rank) ÷ Σ weight. If every weight is 0, no score i
 ## Step 5: buy slots
 
 Pool = candidates minus sell spikes, sharp movers and locked items, plus qualifying decants and set unpacks. For each slot,
-budget = min(cash ÷ slots, unspent cash ÷ slots left); every unused pool item is re-run through Steps 1–2 at that budget; the highest
-p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to cash ÷ slots: no pick costs more than one
-slot's share of cash (Sam, Dec 6: the per-pick loss cap is spreading cash over the slots).
+budget = min(cap, unspent cash ÷ slots left), cap = cash × max(1 ÷ slots, 1 ÷ 3); every unused pool item is re-run through Steps 1–2 at that budget; the highest
+p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to the cap: no pick costs more than a third of
+cash, or one slot's share if that's bigger (Sam, Dec 6: the per-pick loss cap, `MAX_PICK_SHARE`).
 
 Decant (Bob Barter) and set unpack (GE clerk) combinations qualify when every leg traded within 2h, isn't a spike or
 sharp mover, has swing and collapse ≤ 25%, meets the minimum gp and units, and the combination has profit > 0, fits the
@@ -179,3 +179,6 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   of 48 Hardcore picks and 2 of 48 main-game picks had taken more (up to 50% and 81% of cash). Golden: same picks in
   both modes; Hardcore quantities 4167 → 4166 and 2371 → 2364, main 8 → 6 (Mystic smoke staff) and 7956 → 5383.
   Also logged: the 6-hour fall (`slope6`, `drift6`) and its tag, no weight.
+- Dec 6, 2026: the per-pick cap raised to a third of cash (or one slot's share if bigger). On Dec 6's runs 8 of 48
+  Hardcore picks and 2 of 48 main-game picks had taken more. Golden against the version before any cap: Hardcore
+  unchanged; main Dragonfruit sapling 94 → 106 (buy 131,819 → 133,119), item 2507 7956 → 7177, picks unchanged.
