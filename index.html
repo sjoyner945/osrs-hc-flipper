@@ -98,7 +98,12 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dbody { padding: 10px 16px 16px; display: grid; gap: 12px; }
 .dprices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
-.dchart { width: 100%; height: 90px; display: block; }
+.dchart { width: 100%; height: 190px; display: block; }
+.dchart text { font: 10px var(--mono); fill: var(--muted); }
+.ctabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.ctabs button { border: 0; border-radius: 0; min-height: 32px; padding: 0 10px; font-size: .78rem; background: var(--panel); color: var(--muted); }
+.ctabs button + button { border-left: 1px solid var(--line); }
+.ctabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .fx { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .fx td, .fx th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; cursor: default; }
 .fx td:first-child, .fx th:first-child { text-align: left; white-space: normal; font-family: var(--body); }
@@ -789,19 +794,55 @@ function rankOf(k, v) {
   if (xs.length < 2) return 0.5;
   return xs.filter((x) => x < v).length / (xs.length - 1);
 }
-function chart(r) {
-  const H = r.hHi || [], Lo = r.hLo || [], n = Math.max(H.length, Lo.length); if (n < 3) return null;
-  const ys = H.concat(Lo).filter((v) => v).concat([r.buy, r.sell]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
-  const Y = (v) => (6 + (1 - (v - lo) / span) * 78).toFixed(1), X = (i) => (i / (n - 1) * 100).toFixed(2), ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 100 90"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("class", "dchart");
-  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Hourly average instant-buy and instant-sell prices over 24 hours, with your buy and list levels");
-  const el = (tag, at) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); e.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(e); };
-  el("line", { x1: 0, x2: 100, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "3 3" });
-  el("line", { x1: 0, x2: 100, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "3 3" });
-  const line = (arr, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1.75 }); seg = []; };
-    arr.forEach((v, i) => { if (v) seg.push(X(i) + "," + Y(v)); else flush(); }); flush(); };
-  line(H, "var(--gold)"); line(Lo, "var(--good)");
-  return svg;
+// detail chart: every 5-minute block of the last 4 hours (dot size = volume, gaps = no trades), or 24h hourly,
+// with a volume strip underneath and your buy / list levels
+function drawChart(host, r, mode) {
+  const ns = "http://www.w3.org/2000/svg", W = Math.max(280, host.clientWidth || 480), H = 190;
+  const padL = 46, padR = 8, padT = 8, volH = 26, padB = 16, plotB = H - padB - volH - 6;
+  let pts = [];   // [t, lowPrice, lowVol, highPrice, highVol]
+  if (mode === "4h") { for (const [t, b] of D.five) { const x = b[r.id]; if (x) pts.push([t, x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]); } }
+  else { for (const [t, b] of D.hour) { const x = b[r.id]; if (x) pts.push([t, x.avgLowPrice, x.lowPriceVolume, x.avgHighPrice, x.highPriceVolume]); } }
+  pts.sort((p1, p2) => p1[0] - p2[0]);
+  const step = mode === "4h" ? 300 : 3600, t1 = (mode === "4h" ? Math.max(...D.five.keys()) : Math.max(...D.hour.keys())) + step, t0 = t1 - (mode === "4h" ? 4 * 3600 : 24 * 3600);
+  const prices = pts.flatMap((q) => [q[1], q[3]]).filter((v) => v).concat([r.buy, r.sell]);
+  let lo = Math.min(...prices), hi = Math.max(...prices); const padY = (hi - lo) * 0.06 || hi * 0.02 || 1; lo -= padY; hi += padY;
+  const X = (t) => padL + (t + step / 2 - t0) / (t1 - t0) * (W - padL - padR), Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (plotB - padT);
+  const maxV = Math.max(1, ...pts.map((q) => Math.max(q[2] || 0, q[4] || 0)));
+  const svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("class", "dchart");
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", (mode === "4h" ? "Every 5 minutes over the last 4 hours" : "Hourly over the last 24 hours") + ": instant-sell and instant-buy prices with volume, and your buy and list levels");
+  const el = (tag, at, txt) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+  for (const v of [lo + padY, (lo + hi) / 2, hi - padY]) { el("line", { x1: padL, x2: W - padR, y1: Y(v), y2: Y(v), stroke: "var(--line)" }); el("text", { x: padL - 4, y: Y(v) + 3, "text-anchor": "end" }, gp(v)); }
+  el("line", { x1: padL, x2: W - padR, y1: Y(r.buy), y2: Y(r.buy), stroke: "var(--good)", "stroke-dasharray": "4 3" });
+  el("line", { x1: padL, x2: W - padR, y1: Y(r.sell), y2: Y(r.sell), stroke: "var(--gold)", "stroke-dasharray": "4 3" });
+  const line = (i, c) => { let seg = []; const flush = () => { if (seg.length > 1) el("polyline", { points: seg.join(" "), fill: "none", stroke: c, "stroke-width": 1, "stroke-opacity": .45 }); seg = []; };
+    let prevT = null; for (const q of pts) { if (!q[i] || (prevT != null && q[0] - prevT > step * (mode === "4h" ? 3 : 1))) flush(); if (q[i]) seg.push(X(q[0]).toFixed(1) + "," + Y(q[i]).toFixed(1)); prevT = q[0]; } flush(); };
+  line(3, "var(--gold)"); line(1, "var(--good)");
+  const tm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  for (const q of pts) for (const [pi, vi, c, what] of [[1, 2, "var(--good)", "sold"], [3, 4, "var(--gold)", "bought"]]) {
+    if (!q[pi] || !q[vi]) continue;
+    const dot = el("circle", { cx: X(q[0]).toFixed(1), cy: Y(q[pi]).toFixed(1), r: (1.6 + 4.4 * Math.sqrt(q[vi] / maxV)).toFixed(1), fill: c, "fill-opacity": .8 });
+    const ti = document.createElementNS(ns, "title"); ti.textContent = tm(q[0]) + " · " + full(q[vi]) + " " + what + " at " + full(q[pi]); dot.appendChild(ti);
+  }
+  // volume strip: instant-buys up (gold), instant-sells down (green), from a middle line
+  const vMid = plotB + 6 + volH / 2, bw = Math.max(1, (W - padL - padR) / ((t1 - t0) / step) - 1);
+  el("line", { x1: padL, x2: W - padR, y1: vMid, y2: vMid, stroke: "var(--line)" });
+  for (const q of pts) { const x = X(q[0]) - bw / 2;
+    if (q[4]) el("rect", { x: x.toFixed(1), y: (vMid - q[4] / maxV * volH / 2).toFixed(1), width: bw.toFixed(1), height: (q[4] / maxV * volH / 2).toFixed(1), fill: "var(--gold)", "fill-opacity": .7 });
+    if (q[2]) el("rect", { x: x.toFixed(1), y: vMid.toFixed(1), width: bw.toFixed(1), height: (q[2] / maxV * volH / 2).toFixed(1), fill: "var(--good)", "fill-opacity": .7 }); }
+  el("text", { x: padL - 4, y: vMid + 3, "text-anchor": "end" }, "vol");
+  const labels = mode === "4h" ? [[t0, "4h ago"], [t0 + 7200, "2h ago"], [t1, "now"]] : [[t0, "24h ago"], [t0 + 43200, "12h ago"], [t1, "now"]];
+  labels.forEach(([t, txt], i) => el("text", { x: i === 0 ? padL : i === 2 ? W - padR : padL + (t - t0) / (t1 - t0) * (W - padL - padR), y: H - 3, "text-anchor": i === 0 ? "start" : i === 2 ? "end" : "middle" }, txt));
+  host.innerHTML = ""; host.appendChild(svg);
+}
+function chartBlock(r, body) {
+  const bar = document.createElement("div"); bar.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap";
+  const t = document.createElement("div"); t.className = "ctabs"; t.setAttribute("role", "group"); t.setAttribute("aria-label", "Chart range");
+  const host = document.createElement("div"), cap = document.createElement("p"); cap.className = "note";
+  const set = (m) => { [...t.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); drawChart(host, r, m);
+    cap.textContent = (m === "4h" ? "Each 5 minutes over the last 4 hours" : "Each hour over the last 24 hours") + ": green dots are instant-sells (where your buy fills), gold dots are instant-buys (where your listing fills); bigger dot = more traded, gap = no trades. Bars underneath show volume. Dashed lines are your buy (green) and list (gold). Hover a dot for details."; };
+  for (const [m, label] of [["4h", "Last 4h · 5 min"], ["24h", "Last 24h · hourly"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.m = m; b.textContent = label; b.addEventListener("click", () => set(m)); t.appendChild(b); }
+  bar.appendChild(t); body.append(bar, host, cap);
+  return () => set("4h");
 }
 function openDetail(id) {
   const it = D.map[id], r = all[id], L = D.latest[id], body = $("dBody"); body.innerHTML = "";
@@ -812,7 +853,7 @@ function openDetail(id) {
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
   p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h · limit " + (r.limit ? full(r.limit) : "none")
     + (isMain() ? (r.taxEach ? " · GE tax " + full(r.taxEach) + " each" : " · no GE tax on this item") : "") + (r.conv ? " · bond conversion fee " + full(r.conv) : ""));
-  const c = chart(r); if (c) { body.appendChild(c); p("Last 24h, hourly: solid lines are where people actually instant-bought (gold, fills your listing) and instant-sold (green, fills your buy). Dashed lines are your list and buy prices.").style.marginTop = "-8px"; }
+  const drawNow = chartBlock(r, body);
   const t = document.createElement("table"); t.className = "fx";
   t.innerHTML = "<thead><tr><th>Factor</th><th>Value</th><th>Rank</th><th>Weight</th><th>Points</th></tr></thead><tbody></tbody><tfoot></tfoot>";
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1; let sum = 0;
@@ -834,7 +875,7 @@ function openDetail(id) {
   if (r.why && r.why.length) { const h = p("Not in the ranked list because:"); h.style.color = "var(--ink)"; const ul = document.createElement("ul"); ul.className = "why";
     r.why.forEach((w) => { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }); body.appendChild(ul); }
   if (r.chips.length) body.appendChild(chipsEl(r));
-  $("dlg").showModal();
+  $("dlg").showModal(); requestAnimationFrame(drawNow);
 }
 function renderLookup() {
   const q = $("lookup").value.trim().toLowerCase(), box = $("lookRes");
