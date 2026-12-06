@@ -88,7 +88,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 560px) {
   .row { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2px 8px; }
   .iname, .meta { grid-column: 1 / -1; } .meta { grid-row: 2; margin-bottom: 4px; }
-  .price { grid-row: 3; justify-items: start; min-width: 0; }
+  .price { grid-row: 3; justify-items: start; min-width: 0; container-type: inline-size; }
+  .price .v { font-size: min(1.15rem, 17cqi); }
   .price.qty { grid-column: 1; } .price.buy { grid-column: 2; } .price.sell { grid-column: 3; }
 }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
@@ -98,7 +99,9 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dh a { font-size: .8rem; color: var(--gold); }
 .dbody { padding: 10px 16px 16px; display: grid; gap: 12px; }
 .dprices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
-.dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.dprices .price { grid-row: auto; grid-column: auto; justify-items: start; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; container-type: inline-size; min-width: 0; }
+/* seven-figure prices shrink to fit their box instead of spilling into the next one */
+.dprices .price .v { font-size: min(1.15rem, 17cqi); }
 .dchart { width: 100%; height: auto; display: block; touch-action: manipulation; }
 .ckey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 2px; font-size: .75rem; color: var(--muted); }
 .ckey span { display: inline-flex; align-items: center; gap: 5px; }
@@ -491,7 +494,22 @@ function notFillingBtn(r) {
   });
   return b;
 }
-function pickBtns(r) { const w = document.createElement("span"); w.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:6px"; w.append(lockBtn(r.id, r.name, r.Q, r.buy), notFillingBtn(r)); return w; }
+// undo one "Not filling" tap (a misclick, or the offer started filling after all)
+function undoBumpBtn(r) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Undo raise";
+  b.setAttribute("aria-label", "Undo the last bid raise for " + r.name);
+  b.addEventListener("click", () => {
+    const a = bumps(), i = a.findIndex((q) => q.w === WORLD && q.id === String(r.id)); if (i < 0) return;
+    if (--a[i].n <= 0) a.splice(i, 1);
+    try { localStorage.setItem("hcvalue.bumps", JSON.stringify(a)); } catch (e) {}
+    const old = r.buy; renderAll();
+    const now = E.all[r.id];
+    toast(r.name + ": bid lowered " + full(old) + " → " + (now && now.buy ? full(now.buy) : "–") + ". Change your offer to match.");
+  });
+  return b;
+}
+function pickBtns(r) { const w = document.createElement("span"); w.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:6px";
+  w.append(lockBtn(r.id, r.name, r.Q, r.buy), notFillingBtn(r)); if (bumpMap()[r.id]) w.append(undoBumpBtn(r)); return w; }
 // ---- locked items: kept in this browser, per game mode ----
 function locks() { try { return JSON.parse(localStorage.getItem("hcvalue.locked") || "[]"); } catch (e) { return []; } }
 function saveLocks(a) { try { localStorage.setItem("hcvalue.locked", JSON.stringify(a)); } catch (e) {} }
@@ -565,8 +583,12 @@ function renderPicks() {
   }
   // offers you raised that are still worth having but no longer make the picks: keep them visible so you can match them
   const bm2 = bumpMap(), inPlan = new Set(plan.map((p) => String(p.id))), extra = Object.keys(bm2).filter((id) => !inPlan.has(id) && E.all[id] && E.all[id].ok);
+  // raised so far there's no margin left: still listed, so the raise can be undone
+  const gone = Object.keys(bm2).filter((id) => !inPlan.has(id) && E.all[id] && !E.all[id].ok);
   if (extra.length) { const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Offers you raised that dropped out of the picks (still a margin at these prices):"; g.appendChild(h);
     for (const id of extra) { const r = E.all[id]; g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · bid raised " + bm2[id] + "×", pickBtns(r))); } }
+  if (gone.length) { const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Offers you raised until no margin was left (off the list for 12 hours unless you undo):"; g.appendChild(h);
+    for (const id of gone) { const r = E.all[id]; g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "bid raised " + bm2[id] + "×", undoBumpBtn(r))); } }
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {
