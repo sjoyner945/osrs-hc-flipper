@@ -112,7 +112,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .fx { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .fx td, .fx th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; cursor: default; }
 .fx td:first-child, .fx th:first-child { text-align: left; white-space: normal; font-family: var(--body); }
-.fx td:nth-child(2) { font-family: var(--mono); white-space: normal; text-align: right; min-width: 8em; }
+.fx td:nth-child(2) { font-family: var(--mono); white-space: normal; text-align: right; }
+@media (max-width: 480px) { .fbar { width: 40px; } .fx td, .fx th { padding: 6px 2px; font-size: .76rem; } }
 .fbar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; vertical-align: middle; }
 .fbar i { display: block; height: 100%; background: var(--gold); }
 .fx tfoot td { font-weight: 600; border-bottom: 0; }
@@ -594,7 +595,7 @@ function rankOf(k, v) {
 function drawChart(host, r, mode) {
   const ns = "http://www.w3.org/2000/svg", W = Math.max(300, host.clientWidth || 480), H = 236;
   // right gutter holds the labels for your offers and the latest prices, so nothing sits on top of the dots
-  const padL = 44, padR = 92, padT = 10, volH = 30, padB = 16, plotB = H - padB - volH - 8, xR = W - padR;
+  const padL = 44, padR = 96, padT = 10, volH = 30, padB = 16, plotB = H - padB - volH - 8, xR = W - padR;
   const L = D.latest[r.id] || {}, nowS = Date.now() / 1000;
   let pts = [];   // [t, lowPrice, lowVol, highPrice, highVol]
   const src = mode === "4h" ? D.five : D.hour;
@@ -631,17 +632,18 @@ function drawChart(host, r, mode) {
     const ti = document.createElementNS(ns, "title"); ti.textContent = info; dot.appendChild(ti); dots.push({ cx, cy, info, c });
   }
   // right gutter: your offers and the latest prices, nudged apart so the labels never overlap
-  const marks = [[r.sell, "List " + full(r.sell), "var(--gold)", false], [r.buy, "Buy " + full(r.buy), "var(--good)", false]];
+  const marks = [[r.sell, "List " + (r.sell >= 1e6 ? gp(r.sell) : full(r.sell)), "var(--gold)", false], [r.buy, "Buy " + (r.buy >= 1e6 ? gp(r.buy) : full(r.buy)), "var(--good)", false]];
   const ago = (t) => { const m = Math.max(0, Math.round((nowS - t) / 60)); return m < 60 ? m + "m" : Math.round(m / 60) + "h"; };
-  if (L.high) marks.push([L.high, "High " + full(L.high) + " · " + ago(L.highTime), "var(--gold)", true]);
-  if (L.low) marks.push([L.low, "Low " + full(L.low) + " · " + ago(L.lowTime), "var(--good)", true]);
+  const short = (v) => v >= 1e6 ? gp(v) : full(v);
+  if (L.high) marks.push([L.high, "High " + short(L.high) + " " + ago(L.highTime), "var(--gold)", true]);
+  if (L.low) marks.push([L.low, "Low " + short(L.low) + " " + ago(L.lowTime), "var(--good)", true]);
   const sorted = marks.map((m) => ({ m, y: Y(m[0]) })).sort((a, b) => a.y - b.y);
   for (let k = 1; k < sorted.length; k++) if (sorted[k].y - sorted[k - 1].y < 12) sorted[k].y = sorted[k - 1].y + 12;
   const over = sorted.length ? sorted[sorted.length - 1].y - (plotB + 2) : 0; if (over > 0) sorted.forEach((x) => x.y -= over);
   for (const { m: [v, txt, c, latest], y } of sorted) {
     if (latest) el("path", { d: "M" + (xR + 1) + "," + Y(v) + " l6,-4 v8 z", fill: c });   // a tick on the edge at the latest price
     el("line", { x1: xR + (latest ? 7 : 0), x2: xR + 10, y1: Y(v), y2: y, stroke: c, "stroke-opacity": .6 });
-    el("text", { x: xR + 12, y: y + 3, fill: c, style: "fill:" + c + ";font-weight:" + (latest ? 400 : 600) }, txt);
+    el("text", { x: xR + 12, y: y + 3, fill: c, style: "fill:" + c + ";font-weight:" + (latest ? 400 : 600) + ";font-size:" + (latest ? 9 : 10) + "px" }, txt);
   }
   // volume strip: instant-buys up (gold), instant-sells down (green), from a middle line; the busiest bar is labelled
   const vMid = plotB + 8 + volH / 2, bw = Math.max(1, (xR - padL) / ((t1 - t0) / step) - 1);
@@ -675,7 +677,7 @@ function chartBlock(r, body) {
   const key = document.createElement("div"); key.className = "ckey";
   key.innerHTML = '<span><i style="background:var(--gold)"></i>Bought instantly (your listing fills here)</span><span><i style="background:var(--good)"></i>Sold instantly (your buy fills here)</span><span><b style="border-color:var(--good)"></b>Your buy</span><span><b style="border-color:var(--gold)"></b>Your list</span>';
   const set = (m) => { [...t.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); drawChart(host, r, m);
-    cap.textContent = (m === "4h" ? "Each dot is 5 minutes" : "Each dot is an hour") + "; dot area is proportional to units traded (tiny trades get a minimum size). The shaded band is your margin. High and Low on the right are the latest instant-buy and instant-sell prices, with how long ago they traded. Bars underneath: units bought instantly (up) and sold instantly (down)."; };
+    cap.textContent = (m === "4h" ? "Each dot is 5 minutes" : "Each dot is an hour") + "; dot area is proportional to units traded (tiny trades get a minimum size). The shaded band is your margin. High and Low on the right are the latest instant-buy and instant-sell prices, with how long ago each traded (an old one, like 3h, is less reliable). Bars underneath: units bought instantly (up) and sold instantly (down)."; };
   for (const [m, label] of [["4h", "Last 4h · 5 min"], ["24h", "Last 24h · hourly"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.m = m; b.textContent = label; b.addEventListener("click", () => set(m)); t.appendChild(b); }
   bar.appendChild(t); body.append(bar, key, host, cap);
   return () => set("4h");
