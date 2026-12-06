@@ -313,8 +313,8 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261206c"></script>
-<script src="history.js?v=20261206c"></script>
+<script src="core.js?v=20261206d"></script>
+<script src="history.js?v=20261206d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -478,7 +478,7 @@ function notFillingBtn(r) {
     try { localStorage.setItem("hcvalue.bumps", JSON.stringify(a)); } catch (e) {}
     const old = r.buy; renderAll();
     const now = E.all[r.id], still = (plan || []).some((p) => String(p.id) === String(r.id));
-    toast(now && now.ok && still ? r.name + ": bid raised " + full(old) + " → " + full(now.buy) + ". Change your offer to match."
+    toast(now && now.ok ? r.name + ": bid raised " + full(old) + " → " + full(now.buy) + (still ? "" : " (now below the main picks, shown under them)") + ". Change your offer to match."
       : r.name + ": no margin left at a higher bid, so it's off the list for 12 hours. Cancel the offer.");
   });
   return b;
@@ -555,6 +555,10 @@ function renderPicks() {
     const bm = bumpMap()[r.id];
     g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + (bm ? " · bid raised " + bm + "×" : ""), pickBtns(r)));
   }
+  // offers you raised that are still worth having but no longer make the picks: keep them visible so you can match them
+  const bm2 = bumpMap(), inPlan = new Set(plan.map((p) => String(p.id))), extra = Object.keys(bm2).filter((id) => !inPlan.has(id) && E.all[id] && E.all[id].ok);
+  if (extra.length) { const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Offers you raised that dropped out of the picks (still a margin at these prices):"; g.appendChild(h);
+    for (const id of extra) { const r = E.all[id]; g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · bid raised " + bm2[id] + "×", pickBtns(r))); } }
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {

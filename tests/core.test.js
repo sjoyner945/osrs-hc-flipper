@@ -181,3 +181,10 @@ test("not filling: each bump moves the bid a quarter of the way to the buyers' p
   assert.equal(four.all[1].ok, false);
   assert.ok(four.all[1].failed.includes(6));
 });
+
+test("the bid never reaches what sellers are asking right now", () => {
+  const S = market({ 1: { low: 1000, high: 1100, limit: 50 } });
+  S.latest[1].high = 1003;   // a seller just listed at 1003: anything bid at or above fills at 1003 at once
+  const E = Core.engine(S, SETTINGS); E.analyse();
+  assert.ok(E.all[1].buy <= 1002);
+});

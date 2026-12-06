@@ -170,6 +170,9 @@ function engine(S, O) {
         // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
         const bump = O.bumps && O.bumps[id];
         if (bump > 0 && mktHi > bid) bid = Math.round(bid + Math.min(1, 0.25 * bump) * (mktHi - bid));
+        // never bid at or above what sellers are asking right now (the latest instant-buy, if in the last hour): the
+        // GE would fill you at their lower price straight away, so that isn't a flip at your bid
+        if (L.high && now - (L.highTime || 0) < 3600 && bid >= L.high) bid = L.high >= 100 ? L.high - 1 : L.high;
         return { wb, ws, ibuy, isell, buy: bid, sell: sell >= 100 ? sell - 1 : sell };
       };
       // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
