@@ -201,7 +201,7 @@ function doneSet(mode, ts) {
      volume at or above the list price. Unfilled buys stay open.
    - par: listings fill from the start, as if bought stock could be sold immediately (an upper bound).
    Anything bought but unsold at the horizon is valued at the window's last-hour instant-sell VWAP, after tax. */
-const EVAL_VERSION = 2;
+const EVAL_VERSION = 3;   // 3: same fill model as 2, plus salesPL / heldNow / heldAtList
 function evaluate(rec, H, five, share, net, checkInH) {
   const end = rec.ts + H * 3600, C = (checkInH || 2) * 3600;
   const blocks = Object.keys(five).map(Number).filter((t) => t >= rec.ts && t < end).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
@@ -218,21 +218,26 @@ function evaluate(rec, H, five, share, net, checkInH) {
       sells.forEach((l, i) => { const x = b.d[l.id]; if (x && x[2] != null && x[2] >= l.price) sold[i] = Math.min(avail * l.qty, sold[i] + share * x[3]); });
     }
     const frac = fracNow();
-    let proceeds = 0, cost = 0, unsoldValue = 0, adverse = false;
+    let proceeds = 0, cost = 0, unsoldValue = 0, unsoldAtList = 0, adverse = false;
     buys.forEach((l, i) => cost += got[i] * l.price);
     sells.forEach((l, i) => {
       const can = frac * l.qty, s_ = Math.min(sold[i], can), u = can - s_, exit = exitPrice(blocks, l.id);
       proceeds += s_ * (net(l.price, l.id) - (rec.bondFee || 0));
       unsoldValue += u * ((exit != null ? net(exit, l.id) : 0) - (rec.bondFee || 0));
+      unsoldAtList += u * (net(l.price, l.id) - (rec.bondFee || 0));
       if (rec.kind === "item" && exit != null && exit < rec.buy) adverse = true;
     });
     const planned = buys.reduce((s_, l) => s_ + l.qty * l.price, 0);
     const realised = proceeds + unsoldValue - cost;
+    // the split (v3): profit on what sold, and the stock still held valued two ways, both after tax: sold to buyers
+    // now (the worst case, what "realised" uses) and if the listing fills later
+    const soldShare = frac > 0 && sells.length ? sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0;
     return {
       bought: round(frac * (buys[0] ? buys[0].qty : 0), 2), boughtFrac: round(frac, 4),
       sold: round(sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty), 0), 2),
       soldFrac: round(frac > 0 ? sells.reduce((s_, l, i) => s_ + Math.min(sold[i], frac * l.qty) / (frac * l.qty), 0) / sells.length : 0, 4),
-      realised: round(realised, 0), roi: round(planned ? realised / planned : 0, 5), adverse
+      realised: round(realised, 0), roi: round(planned ? realised / planned : 0, 5), adverse,
+      salesPL: round(proceeds - cost * soldShare, 0), heldNow: round(unsoldValue - cost * (1 - soldShare), 0), heldAtList: round(unsoldAtList - cost * (1 - soldShare), 0)
     };
   };
   return { v: EVAL_VERSION, checkInH: checkInH || 2, seq: run(false), par: run(true), predicted: rec.p4h };

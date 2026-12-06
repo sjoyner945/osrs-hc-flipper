@@ -59,12 +59,19 @@ Each failure is recorded as a reason and as its check number (`r.failed`).
 | 11 | Collapse | past-hour instant-sell VWAP > 25% below the hourly VWAP 3–4h ago (2–3h if empty), drop ≥ 5 gp | 25% |
 | 12 | Swing | either side's four hourly VWAPs span > 25% ((max − min) ÷ min), span ≥ 5 gp | 25% |
 | 13 | Falling knife | drift > 50% of margin (see below) | 50% |
+| 14 | Expected loss | evMargin ≤ 0 (see below), when check 13 hasn't already failed | 0 |
 
 **Drift.** Over the hours in the last 24h where both sides traded (at least 8), the slope of log(mid) per hour is the
 Theil–Sen estimate (median of all pairwise slopes). It counts only if the fall over the span is at least 2 std devs of
 the residuals around that line, so a daily cycle on a flat item reads as 0. Hold = max(2h, fill time + 1h).
 drift = max(0, −slope) × hold × list price, per unit. Rising prices add nothing. adjMargin = margin − drift;
-p4h = fillQ × adjMargin; limit ROI and margin ÷ σ are also taken after drift. Tagged "falling ~x%/h" when drift ≥ 20% of
+limit ROI and margin ÷ σ are taken after drift.
+
+**Unwind risk.** VHat = instant-buy volume in the last 4h in 5-minute blocks priced at or above the list. Sell time =
+Q ÷ (share × VHat ÷ 4) (infinite with no such volume). pSell = 1 − e^(−8h ÷ sell time) (UNWIND_H = 8, to tune from
+the backtest's sell fill rates). If it doesn't sell you sell to buyers now: unwind = max(0, buy − (net(market
+instant-sell) − fee)), which includes tax on the main game. evMargin = pSell × adjMargin − (1 − pSell) × unwind.
+p4h = fillQ × evMargin; limit ROI is reduced by (margin − evMargin) ÷ ibuy. Tagged "falling ~x%/h" when drift ≥ 20% of
 the margin.
 
 Picks only: a **sell spike** (isell > median + 2 × sd of the 24 hourly instant-buy VWAPs) is tagged and kept out of picks;
@@ -74,8 +81,8 @@ its score is not changed. Sharp movers and locked items are also kept out of pic
 
 | # | Factor | Weight | Value | Better |
 | --- | --- | --- | --- | --- |
-| 1 | Profit per 4h | 15 | p4h (after drift) | higher |
-| 2 | Limit ROI | 15 | as above, less drift ÷ ibuy | higher |
+| 1 | Profit per 4h | 15 | p4h (after drift and unwind risk) | higher |
+| 2 | Limit ROI | 15 | as above, less (margin − evMargin) ÷ ibuy | higher |
 | 3 | Current ROI | 10 | as above | higher |
 | 4 | Margin ÷ std dev | 15 | adjMargin ÷ σ | higher |
 | 5 | 24h margin holds | 10 | 24h spread ÷ margin, clipped to [−1, 2] | higher |
@@ -111,8 +118,9 @@ trend (weakest leg); other factors rank 0.5.
 `tools/backtest.js`, run every 30 minutes by `.github/workflows/backtest.yml`, ranks both modes with this core (settings in
 `tools/backtest-config.json`) and logs the picks, top 50 and 50 random excluded items with their check numbers. Each
 record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
-bid; listings fill from share × instant-buy volume at or above the list, starting once the buy is complete (a parallel
-variant is also recorded); unsold stock is valued at the last hour's instant-sell VWAP after tax. Data lives on the
+bid; listings fill from share × instant-buy volume at or above the list, what was bought is listed at each 2h check-in (a variant listing
+as soon as bought is also recorded); unsold stock is valued at the last hour's instant-sell VWAP after tax. Each result
+splits into profit on sales made, stock held sold to buyers now, and stock held if the listing fills later (all after tax). Data lives on the
 `backtest-data` branch and is shown in the page's Backtest panel.
 
 ## Changes log
@@ -122,3 +130,6 @@ variant is also recorded); unsold stock is valued at the last hour's instant-sel
 - Dec 6, 2026: check 13 and the drift adjustment. The first backtest losses (Dragon boots, Zombie axe) were items in a
   steady 24h fall that no 4h check saw. On the golden snapshots: Hardcore ranked 126 → 120, one pick changed;
   main ranked 623 → 588, picks unchanged.
+- Dec 6, 2026: unwind risk (check 14), tax-aware on the main game. Golden: Hardcore ranked 120 → 119, picks reordered
+  with one change; main ranked 588 → 561, picks unchanged. Backtest evaluator v3 adds salesPL, heldNow and heldAtList
+  (same fill model as v2).

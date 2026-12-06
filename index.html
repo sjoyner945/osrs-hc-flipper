@@ -616,7 +616,7 @@ function openDetail(id) {
   if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No recent trades."); $("dlg").showModal(); return; }
   const pr = document.createElement("div"); pr.className = "dprices";
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
-  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h" + (r.drift ? " after ~" + gp(r.drift) + " each for the 24h fall (" + (r.slope * 100).toFixed(1) + "%/h over a " + hrs(r.holdH) + " hold)" : "") + " · limit " + (r.limit ? full(r.limit) : "none")
+  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h" + (r.drift ? " after ~" + gp(r.drift) + " each for the 24h fall (" + (r.slope * 100).toFixed(1) + "%/h over a " + hrs(r.holdH) + " hold)" : "") + (r.pSell != null && r.pSell < 0.995 ? " and a " + pct(1 - r.pSell, 0) + " chance the listing doesn't sell in 8h (getting out then costs " + gp(r.unwind) + " each)" : "") + " · limit " + (r.limit ? full(r.limit) : "none")
     + (isMain() ? (r.taxEach ? " · GE tax " + full(r.taxEach) + " each" : " · no GE tax on this item") : "") + (r.conv ? " · bond conversion fee " + full(r.conv) : ""));
   const drawNow = chartBlock(r, body);
   const t = document.createElement("table"); t.className = "fx";
@@ -834,12 +834,14 @@ function renderBacktest() {
   const H = +$("btH").value;
   if (!J.length) { out.innerHTML = '<p class="note">' + btData.recs.length + " records logged in this range; none has reached " + H + "h yet. Last run: " + (btData.idx.updated ? new Date(btData.idx.updated * 1000).toLocaleString("en-GB") : "–") + ".</p>"; return; }
   const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0), avg = (a, f) => a.length ? sum(a, f) / a.length : null;
-  const pred = sum(picks, (x) => x.r.p4h * H / 4), real = sum(picks, (x) => x.o.realised);
+  const pred = sum(picks, (x) => x.r.p4h * H / 4), real = sum(picks, (x) => x.o.realised), split = picks.length && picks.every((x) => x.o.salesPL != null);
   const adverse = picks.filter((x) => x.o.adverse), loss = median(adverse.map((x) => x.o.realised));
   const html = [];
   html.push('<div class="summary">' + [["Pick profit: predicted", gp(pred)], ["Pick profit: realised", gp(real)], ["Buy fill rate", pct(avg(picks, (x) => x.o.boughtFrac), 0)],
     ["Sell fill rate", pct(avg(picks.filter((x) => x.o.boughtFrac > 0), (x) => x.o.soldFrac), 0)], ["Adverse moves", picks.length ? pct(adverse.length / picks.length, 0) + (adverse.length ? " · median " + gp(loss) : "") : "–"]]
     .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.4rem">' + v + "</div></div>").join("") + "</div>");
+  if (split) html.push('<div class="summary">' + [["From sales made", sum(picks, (x) => x.o.salesPL)], ["Stock held, sold to buyers now", sum(picks, (x) => x.o.heldNow)], ["Stock held, if the listings fill", sum(picks, (x) => x.o.heldAtList)]]
+    .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + gp(v) + "</div></div>").join("") + '</div><p class="note">All after tax. Realised = sales made + stock held sold to buyers now (the worst case).</p>');
   html.push('<p class="note">' + picks.length + " picks, " + ranked.length + " ranked and " + excl.length + " excluded records evaluated at " + H + "h. Predicted profit scales each pick's per-4h estimate to the horizon.</p>");
   // ROI by score decile
   const sc = ranked.filter((x) => x.r.score != null).sort((a, b) => a.r.score - b.r.score), dec = [];
@@ -861,12 +863,12 @@ function backtestCsv() {
   if (!btData) return;
   const byRec = new Map(); for (const x of btData.res) { if (!byRec.has(x.id)) byRec.set(x.id, []); byRec.get(x.id).push(x); }
   const head = ["id", "ts", "time", "mode", "kind", "ids", "sample", "picked", "slot", "score", "Q", "buy", "list", "margin", "fillQ", "fillTimeH", "p4h", "failedChecks", "horizon",
-    "seq_boughtFrac", "seq_soldFrac", "seq_realised", "seq_roi", "seq_adverse", "par_boughtFrac", "par_soldFrac", "par_realised", "par_roi"].concat(FACTORS.flatMap(([k]) => [k + "_value", k + "_rank"]));
+    "seq_boughtFrac", "seq_soldFrac", "seq_realised", "seq_roi", "seq_adverse", "seq_salesPL", "seq_heldNow", "seq_heldAtList", "par_boughtFrac", "par_soldFrac", "par_realised", "par_roi"].concat(FACTORS.flatMap(([k]) => [k + "_value", k + "_rank"]));
   const q = (v) => v == null ? "" : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   const lines = [head.join(",")];
   for (const r of btData.recs) for (const x of (byRec.get(r.id) || [{ h: "" }])) {
     lines.push([r.id, r.ts, new Date(r.ts * 1000).toISOString(), r.mode, r.kind, r.ids.join(" "), r.sample, r.picked, r.slotIndex, r.score, r.Q, r.buy, r.list, r.margin, r.fillQ, r.fillTimeH, r.p4h,
-      (r.failedChecks || []).join(" "), x.h, x.seq && x.seq.boughtFrac, x.seq && x.seq.soldFrac, x.seq && x.seq.realised, x.seq && x.seq.roi, x.seq && x.seq.adverse,
+      (r.failedChecks || []).join(" "), x.h, x.seq && x.seq.boughtFrac, x.seq && x.seq.soldFrac, x.seq && x.seq.realised, x.seq && x.seq.roi, x.seq && x.seq.adverse, x.seq && x.seq.salesPL, x.seq && x.seq.heldNow, x.seq && x.seq.heldAtList,
       x.par && x.par.boughtFrac, x.par && x.par.soldFrac, x.par && x.par.realised, x.par && x.par.roi].concat(FACTORS.flatMap(([k]) => r.factors && r.factors[k] ? r.factors[k] : ["", ""])).map(q).join(","));
   }
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));

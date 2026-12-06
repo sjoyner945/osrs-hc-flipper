@@ -70,3 +70,15 @@ test("check-in model: a partly filled buy is listed at the check-in", () => {
   assert.ok(r.seq.sold > 0, "the stock bought before the check-in should sell");
   assert.ok(r.seq.sold <= 72 + 1e-9, "only stock listed at the 2h check-in can sell");
 });
+
+test("split: sales made + stock held sold now = realised; held at list values the rest at the list price after tax", () => {
+  // buy fills at once; buyers reach the list only in the last hour, for a share that sells part of it; main-game tax
+  const tax = (p) => p - Math.floor(p * 0.02);
+  const five = blocks(48, (k) => k < 36 ? [95, 100, 110, 100] : [95, 100, 120, 1]);
+  const r = evaluate(rec(), 4, five, 0.3, tax).seq;
+  assert.equal(r.boughtFrac, 1);
+  assert.ok(r.soldFrac > 0 && r.soldFrac < 1);
+  assert.ok(Math.abs(r.salesPL + r.heldNow - r.realised) <= 1);
+  const unsold = 30 - r.sold;
+  assert.ok(Math.abs(r.heldAtList - unsold * (tax(120) - 100)) <= 1);
+});
