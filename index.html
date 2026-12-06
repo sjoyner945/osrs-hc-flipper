@@ -979,7 +979,11 @@ $("trFile").addEventListener("change", async () => {
     const worker = await T.createWorker("eng"); let found = 0;
     for (const [i, f] of files.entries()) {
       $("trStatus").textContent = "Reading screenshot " + (i + 1) + " of " + files.length + "…";
-      const rows = await readScreenshot(worker, f); found += rows.length; review = review.concat(rows);
+      const rows = await readScreenshot(worker, f); found += rows.length;
+      // history screenshots overlap when you scroll: untick rows identical to a saved trade or one already in this batch
+      const seen = new Set(trades().filter((t) => t.w === WORLD).map((t) => [t.id, t.side, t.qty, t.each].join("|")).concat(review.map((r) => [r.id, r.side, r.qty, r.each].join("|"))));
+      for (const r of rows) if (r.id && seen.has([r.id, r.side, r.qty, r.each].join("|"))) { r.keep = false; r.raw = "Looks like a trade you already have · " + r.raw; }
+      review = review.concat(rows);
     }
     await worker.terminate();
     $("trStatus").textContent = found ? "Read " + found + " row" + (found === 1 ? "" : "s") + ". Check them below: a red item box needs the item fixing, a gold price box means the quantity, price each and total didn't add up, so that row is unticked." : "Couldn't find any Bought/Sold rows. Try a closer screenshot of the history panel, or add trades by hand.";
