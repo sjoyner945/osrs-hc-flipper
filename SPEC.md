@@ -213,3 +213,7 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   (Hardcore 96, main 533); Hardcore picks 11113 out, 5371 in, 888 5555 -> 4537, 890 2971 -> 2364, 12938 6 -> 7; main
   10378 and 19490 out, 28878 and 4099 in. Page settings v6: saved weights reset to the defaults. The backtest now logs
   every ranked item in both modes (main game was the top 150), so what is logged doesn't depend on the weights.
+- Dec 7, 2026: seven more factors logged at weight 0 for a fill × sell × margin model (what the eye reads off the
+  charts): buyers active (5-minute blocks with buyers in 4h, and in the last hour), minutes since the last buyer,
+  sellers' price spread over 4h ÷ their average, buyers' 3h price trend, margin in gp, and quantity ÷ buyers' units per
+  hour. In `factors` and `nf` of every record. No ranking change; golden output unchanged.

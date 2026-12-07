@@ -30,7 +30,15 @@ const FACTORS = [
   ["steady", "Volume steadiness", 0, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2)"],
   ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
   ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
-  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"]
+  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"],
+  // Dec 7 measures, logged with weight 0 for the fill × sell × margin model: what the eye reads off the charts
+  ["buyAct", "Buyers active", 0, "5-minute blocks with buyers in the last 4h (0–48); busier buyers sell your listing"],
+  ["buyAct1", "Buyers active this hour", 0, "5-minute blocks with buyers in the last hour (0–12)"],
+  ["buyFresh", "Last buyer recent", 0, "Minutes since the last instant-buy; sooner is better"],
+  ["sellTight", "Sellers' price steady", 0, "Spread of sellers' 5-minute prices over 4h ÷ their average; tighter means your bid fills predictably"],
+  ["buyDir", "Buyers' prices rising", 0, "Trend of buyers' 5-minute prices over the last 3h, % an hour"],
+  ["gpMargin", "Margin in gp", 0, "Margin per item in gp; tiny gp margins get undercut"],
+  ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"]
 ];
 // constants for the new-factors spec
 const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };
@@ -312,6 +320,17 @@ function engine(S, O) {
   // ---- new-factors spec, measures 1–5 and F2: computed and logged, no effect on the ranking yet ----
   function newMeasures(r, id, C, conv) {
     const { fives, recent, recent2, hours, share } = C;
+    // Dec 7 measures (logged only): buyer activity, how steady sellers' prices are, buyers' direction, stack vs demand
+    let a4 = 0, a1 = 0; const sp = [], bp = [];
+    for (const [t, b] of C.fiveE) { const x = b[id]; if (!x) continue;
+      if (x.highPriceVolume) { a4++; if (t > C.lastFive - 3600) a1++; if (x.avgHighPrice && t > C.lastFive - 3 * 3600) bp.push([t / 3600, Math.log(x.avgHighPrice)]); }
+      if (x.lowPriceVolume && x.avgLowPrice) sp.push([x.avgLowPrice, x.lowPriceVolume]); }
+    r.buyAct = a4; r.buyAct1 = a1;
+    const L = S.latest[id]; r.buyAge = L && L.highTime ? Math.max(0, (C.now - L.highTime) / 60) : null;
+    if (sp.length >= 3) { const V = sp.reduce((q, x) => q + x[1], 0), m = sp.reduce((q, x) => q + x[0] * x[1], 0) / V;
+      r.sellSpread = Math.sqrt(sp.reduce((q, x) => q + x[1] * (x[0] - m) ** 2, 0) / V) / m; } else r.sellSpread = null;
+    r.buyDir = bp.length >= 4 ? theilSen(bp) : null;
+    r.sizeH = r.Q > 0 && r.VH > 0 ? r.Q / (r.VH / 4) : null;
     // measure 1 (version A, market-wide): expected volume over each leg's window ÷ the last 4 hours
     r.rhoL = C.rhoL; r.rhoH = C.rhoH;
     // measure 2: steadiness. N_eff = 1 ÷ Σ(share of each 5-minute block)²; 48 = perfectly even, 1 = all in one block
@@ -449,7 +468,10 @@ function engine(S, O) {
   function score(list) {
     const val = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
       main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor,
-      steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash };
+      steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash,
+      buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
+      sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
+      sizeFit: (r) => r.sizeH == null ? null : -r.sizeH };
     const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
     noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);
