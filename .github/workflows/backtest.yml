@@ -53,6 +53,8 @@ jobs:
       - name: Unit tests
         run: node --test tests/*.test.js
       - name: Log and evaluate
+        env:
+          TRADES_URL: ${{ secrets.TRADES_URL }}   # Edd's trades receiver (…/exec?key=READ_KEY); empty = skip
         run: node tools/backtest.js data
       - name: Save data (single rolling commit)
         working-directory: data

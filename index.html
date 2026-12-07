@@ -937,7 +937,9 @@ async function loadBacktest() {
     const cur = idx.config && idx.config.settings && JSON.stringify(idx.config.settings[mode]);
     const recs = (await Promise.all(pick(idx.records).map((f) => btLines("records/" + f)))).flat().filter((r) => !cur || r.settings === cur);
     const res = (await Promise.all(pick(idx.results).map((f) => btLines("results/" + f)))).flat();
-    btData = { idx, recs, res };
+    // Edd's real trades (Dec 7): an aggregate summary only, written when the Action can read his trades receiver
+    let trades = null; try { const r = await fetch(BT + "trades/summary-" + mode + ".json", { cache: "no-store" }); if (r.ok) trades = await r.json(); } catch (e) {}
+    btData = { idx, recs, res, trades };
     renderBacktest();
   } catch (e) { out.innerHTML = '<p class="note">No backtest data yet. The Action writes its first records within 30 minutes of being set up, and results 4 hours after that.</p>'; }
 }
@@ -971,6 +973,17 @@ function renderBacktest() {
   if (split) html.push('<div class="summary">' + [["From sales made", sum(picks, (x) => x.o.salesPL)], ["Stock held, sold to buyers now", sum(picks, (x) => x.o.heldNow)], ["Stock held, if the listings fill", sum(picks, (x) => x.o.heldAtList)]]
     .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + gp(v) + "</div></div>").join("") + '</div><p class="note">All after tax. Realised = sales made + stock held sold to buyers now (the worst case).</p>');
   html.push('<p class="note">' + picks.length + " picks, " + ranked.length + " ranked and " + excl.length + " excluded records evaluated at " + H + "h. Predicted profit scales each pick's per-4h estimate to the horizon.</p>");
+  // Edd's real trades: completed flips (sales matched to earlier buys) vs what the screener expected
+  const T = btData.trades && btData.trades.all;
+  if (T) {
+    html.push('<h3 style="margin:14px 0 4px">Real trades (Edd)</h3><div class="summary">' + [["Completed flips", T.flips + " (" + (T.units || 0).toLocaleString() + " items)"],
+      ["Realised profit", gp(T.profit) + (T.roi == null ? "" : " · " + pct(T.roi, 1))], ["Flips that made money", T.winning == null ? "–" : pct(T.winning, 0)],
+      ["Buys on ranked items", T.buysOnRanked == null ? "–" : pct(T.buysOnRanked, 0) + " · picks " + pct(T.buysOnPicks, 0)],
+      ["Margin per item: screener vs real", T.predictedMargin == null ? "–" : gp(T.predictedMargin) + " vs " + gp(T.realisedMargin)],
+      ["Buy price vs screener's", T.buyVsScreener == null ? "–" : (T.buyVsScreener >= 0 ? "+" : "") + pct(T.buyVsScreener, 1)]]
+      .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + v + "</div></div>").join("") +
+      '</div><p class="note">From Edd\'s Flipping Utilities file, updated ' + new Date(btData.trades.updated * 1000).toLocaleString() + '. A flip is a sale matched first-in-first-out to earlier buys of the item; sales of stock bought before tracking started aren\'t counted. The screener comparison uses its last record for the item before each buy.</p>');
+  }
   // new-factors spec, measures 1 and 2: does scaling by time of day (ρ) or discounting dumps (V_eff) predict buy fills
   // better? Predicted share of the buy filled within H hours vs what the evaluator saw, mean absolute error
   const fx = J.filter((x) => x.r.kind === "item" && x.r.nf && x.r.nf.VL > 0 && x.r.Q > 0 && x.o.boughtFrac != null);

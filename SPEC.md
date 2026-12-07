@@ -217,3 +217,9 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   charts): buyers active (5-minute blocks with buyers in 4h, and in the last hour), minutes since the last buyer,
   sellers' price spread over 4h ÷ their average, buyers' 3h price trend, margin in gp, and quantity ÷ buyers' units per
   hour. In `factors` and `nf` of every record. No ranking change; golden output unchanged.
+- Dec 7, 2026: Edd's real trades. His Flipping Utilities file reaches Sam's Drive through tools/trades-receiver.gs (a
+  cron job on his PC posts it every 10 minutes when it changes). With the TRADES_URL secret set, each backtest run reads
+  it (tools/trades.js): offers at their latest state, sales matched first-in-first-out to earlier buys of the item, each
+  buy matched to the screener's last record for the item. Only an aggregate summary is written to the data branch
+  (trades/summary-hc.json: flips, units, cost, profit, ROI, share winning, share of buys on ranked items and picks, the
+  screener's predicted margin vs the realised one, Edd's buy price vs the screener's). Shown in the Backtest panel.

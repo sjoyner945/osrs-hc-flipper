@@ -190,6 +190,36 @@ async function runMode(mode, meta) {
   return { picks: plan.picks.length, records: logged ? recs.length : 0, evaluated: Object.values(byDay).reduce((s, a) => s + a.length, 0) };
 }
 
+// ---- Edd's real trades (Dec 7): read via the TRADES_URL secret; only an aggregate summary is written ----
+async function realTrades(meta) {
+  const url = process.env.TRADES_URL; if (!url) return null;
+  const T = require("./trades.js"), sep = url.includes("?") ? "&" : "?";
+  // own fetch: the URL holds the read key, so errors never include it (the summary lands on the public data branch)
+  const getT = async (u) => { for (let i = 0; i < 3; i++) { try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (e) { /* retry */ }
+    await new Promise((res) => setTimeout(res, 1500 * (i + 1))); } throw new Error("trades receiver did not answer"); };
+  const list = await getT(url + sep + "kind=flipping");
+  if (!list || !list.ok) throw new Error("trades list: " + (list && list.error || "no answer"));
+  const out = {}, mode = "hc";     // Edd plays Hardcore; his file sits in the plugin's hc folder
+  const records = [];
+  for (const f of fs.existsSync(path.join(DIR, "records")) ? fs.readdirSync(path.join(DIR, "records")).filter((f) => f.endsWith("-" + mode + ".jsonl.gz")).sort() : [])
+    for (const r of readLines(path.join(DIR, "records", f))) records.push({ ts: r.ts, kind: r.kind, ids: r.ids, sample: r.sample, picked: r.picked, margin: r.margin, buy: r.buy });
+  records.sort((a, b) => a.ts - b.ts);
+  const net = (p) => p;           // Hardcore worlds: no GE tax
+  let offers = [];
+  for (const file of list.files || []) {
+    const body = await getT(url + sep + "kind=flipping&name=" + encodeURIComponent(file.name));
+    if (body && body.trades) offers = offers.concat(T.offersOf(body));
+  }
+  const flips = T.flipsOf(offers, net), byDay = {};
+  for (const o of offers) (byDay[day(o.start)] = byDay[day(o.start)] || { offers: [], flips: [] }).offers.push(o);
+  for (const f of flips) (byDay[day(f.sold)] = byDay[day(f.sold)] || { offers: [], flips: [] }).flips.push(f);
+  for (const d in byDay) out[d] = T.summarise(byDay[d].offers, byDay[d].flips, records);
+  const all = T.summarise(offers, flips, records);
+  fs.mkdirSync(path.join(DIR, "trades"), { recursive: true });
+  fs.writeFileSync(path.join(DIR, "trades", "summary-" + mode + ".json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), files: (list.files || []).length, all, byDay: out }));
+  return { files: (list.files || []).length, offers: offers.length, flips: flips.length };
+}
+
 // records from the last 13h that still lack a result for some horizon
 function pendingRecords(mode) {
   const nowS = Date.now() / 1000, out = [];
@@ -332,10 +362,12 @@ if (require.main === module) (async () => {
     try { summary[mode] = await runMode(mode, meta); }
     catch (e) { console.error(mode, e); summary[mode] = { error: String(e.message || e) }; }
   }
+  try { const t = await realTrades(meta); if (t) summary.trades = t; }
+  catch (e) { console.error("trades", e); summary.trades = { error: String(e.message || e) }; }
   prune();
   writeIndex(summary);
   console.log(JSON.stringify(summary));
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice, altBid, EVAL_VERSION };
+module.exports = { evaluate, exitPrice, altBid, realTrades, EVAL_VERSION };
