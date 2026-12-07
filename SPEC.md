@@ -165,6 +165,15 @@ instant-sell is below the past-hour sell VWAP (mkt) and the bid is 100 gp or mor
 alternative bid of lastLo + 1 gp (if lower than the real bid) and stores it as `alt: { buy, seq }` in the result. Logged
 only; it tests whether the bid should follow the last trade once the bidder behind the hour's VWAP has gone.
 
+**Price break** (Dec 7, logged only). For each item the core looks in the 4h window for the split point where both sides
+moved to a new level and stayed there: at least 30 minutes either side, trades on both sides in 3 five-minute blocks
+before it, 3 blocks of sells and 1 of buys after it, the mid moved at least 2% and 3 gp, and at least 9 in 10 trades
+since on the far side of the old level (below the old sellers' VWAP for a fall, above the old buyers' for a rise). The
+biggest such move is kept: `lvlDir` (−1/+1), `lvlAge` (minutes), `lvlGap`, `lvlPost` (sell and buy VWAPs since), and the
+prices anchored to the trades since (`lvlBuy` = post sell VWAP + 1, `lvlSell` = post buy VWAP − 1, at 100 gp or more,
+never above the current buy and list). Records carry `lvl: { dir, age, gap, post, buy, list }`; the evaluator scores
+those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the ranking or the offers changes yet.
+
 ## Changes log
 
 - Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
@@ -223,3 +232,7 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   buy matched to the screener's last record for the item. Only an aggregate summary is written to the data branch
   (trades/summary-hc.json: flips, units, cost, profit, ROI, share winning, share of buys on ranked items and picks, the
   screener's predicted margin vs the realised one, Edd's buy price vs the screener's). Shown in the Backtest panel.
+- Dec 7, 2026: price break logged (proposal 4: stale listings such as Bucket of sand, listed at 275 from pre-dump prices
+  when both sides had sat at 248–250 since a 16:15 dump). On the 17:45 Hardcore snapshot: 52 of 818 items have a
+  break (27 down); Bucket of sand found (85 minutes, 248/250 since); in the top 40 only Crystal key (list 25,430 →
+  21,751). Ranking unchanged; the backtest compares the anchored prices with the current ones.

@@ -141,6 +141,7 @@ async function runMode(mode, meta) {
     return { lastLo: x.low != null ? x.low : null, lastLoT: x.lowTime || null, lastHi: x.high != null ? x.high : null, lastHiT: x.highTime || null }; };
   const itemRec = (r, extra) => Object.assign(base(r), lastOf(r.id), {
     kind: "item", ids: [String(r.id)], Q: r.Q, buy: r.buy, list: r.sell, ibuy: r.ibuy, isell: r.isell, mkt: round(r.curLo, 2), mktHi: round(r.curHi, 2),
+    lvl: r.lvlDir ? { dir: r.lvlDir, age: round(r.lvlAge, 1), gap: round(r.lvlGap, 4), post: r.lvlPost.map((x) => round(x, 2)), buy: r.lvlBuy, list: r.lvlSell } : null,
     margin: r.margin, fillQ: r.fillQ, fillTimeH: round(r.fillH, 3), p4h: r.p4h, factors: factors(r), failedChecks: r.failed || [], nf: nfOf(r),
     legs: [{ id: String(r.id), side: "buy", qty: r.Q, price: r.buy }, { id: String(r.id), side: "sell", qty: r.Q, price: r.sell }], bondFee: r.conv || 0
   }, extra);
@@ -306,11 +307,25 @@ function evaluate(rec, H, five, share, net, checkInH) {
   // filled at the VWAP has likely gone, so bid latest instant-sell + 1 gp instead. Scored the same way (seq only).
   const alt = altBid(rec);
   if (alt != null) {
-    const r2 = Object.assign({}, rec, { buy: alt, legs: rec.legs.map((l) => l.side === "buy" ? Object.assign({}, l, { price: alt }) : l) });
+    const r2 = Object.assign({}, rec, { lvl: null, buy: alt, legs: rec.legs.map((l) => l.side === "buy" ? Object.assign({}, l, { price: alt }) : l) });
     const a = evaluate(r2, H, five, share, net, checkInH);
     if (a) out.alt = { buy: alt, seq: a.seq };
   }
+  // price break (Dec 7, logged only): on items where both sides moved to a new level in the 4h window, the prices
+  // anchored to the trades since the break, scored the same way (seq only)
+  const lv = lvlPrices(rec);
+  if (lv) {
+    const r3 = Object.assign({}, rec, { buy: lv.buy, list: lv.list, legs: rec.legs.map((l) => Object.assign({}, l, { price: l.side === "buy" ? lv.buy : lv.list })) });
+    delete r3.lastLo;   // so the alternative-bid branch doesn't run again inside
+    const a = evaluate(r3, H, five, share, net, checkInH);
+    if (a) out.lvl = { buy: lv.buy, list: lv.list, dir: rec.lvl.dir, seq: a.seq };
+  }
   return out;
+}
+function lvlPrices(rec) {
+  if (rec.kind !== "item" || !rec.lvl || rec.lvl.buy == null || rec.lvl.list == null) return null;
+  if (rec.lvl.buy === rec.buy && rec.lvl.list === rec.list) return null;
+  return { buy: rec.lvl.buy, list: rec.lvl.list };
 }
 function altBid(rec) {
   if (rec.kind !== "item" || rec.lastLo == null || rec.mkt == null || rec.buy < 100 || !(rec.lastLo < rec.mkt)) return null;
@@ -370,4 +385,4 @@ if (require.main === module) (async () => {
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice, altBid, realTrades, EVAL_VERSION };
+module.exports = { evaluate, exitPrice, altBid, lvlPrices, realTrades, EVAL_VERSION };

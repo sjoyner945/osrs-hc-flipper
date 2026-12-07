@@ -77,6 +77,9 @@ const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
 const SHORT_H = 6, SHORT_MIN = 5;
 const MAX_PICK_SHARE = 1 / 3;
 const DUMP_FRESH_W = 0.5;
+// price break (logged only): looked for in the 4h window; each side of the break needs 30 minutes and trades on both
+// sides in 3 five-minute blocks (1 for buyers after it); the move is at least 2% and 3 gp
+const LVL = { WIN: 4 * 3600, MIN_SIDE: 1800, MIN_BLOCKS: 3, MIN_GAP: 0.02, MIN_GP: 3, STRAY: 0.1 };
 const PICK_POOL = 30;          // picks come from this many top-scored items (Dec 7)      // a one-off dump's volume counts at this weight when fresh, falling to 0 at 4h old   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
@@ -295,6 +298,7 @@ function engine(S, O) {
       if (drift > 0 && drift >= 0.2 * margin) r.chips.push(["warn", "falling ~" + (-slope * 100).toFixed(1) + "%/h (last " + slopeWin + "), costs ~" + gp(drift) + " each over a " + hrs(holdH) + " hold"]);
       else if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
       newMeasures(r, id, C, conv);
+      levelBreak(r, id, C, buy, sell);
       if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
       const why = r.why = [], failed = r.failed = [];
       // spec check numbers kept with each reason so logged records stay comparable across versions
@@ -316,6 +320,42 @@ function engine(S, O) {
       if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + CHECKIN_H + "h, and cutting the price to get out then costs ~" + gp(unwind) + " each");
       r.ok = !why.length;
       return r;
+  }
+  // ---- price break (Dec 7, logged only, no effect on the ranking or prices yet) ----
+  // A "break" is when both sides of the market moved to a new level inside the 4h window and stayed there: every
+  // trade since the break sits on the other side of where sellers (for a fall) or buyers (for a rise) traded before it.
+  // Bucket of sand: buyers paid 280–285 until a 32.6k dump at 16:15, then both sides sat at 248–250, but a thin last
+  // hour sent the listing back to the 4h average (275), mostly pre-dump prices. Logged: where the break was, the
+  // levels either side, and the prices the screener would use if it anchored to the trades since the break
+  // (lvlBuy / lvlSell), so the backtest can score that against the current prices before anything changes.
+  function levelBreak(r, id, C, buy, sell) {
+    r.lvlDir = 0; r.lvlAge = null; r.lvlGap = null; r.lvlBuy = null; r.lvlSell = null; r.lvlPost = null;
+    const bl = []; for (const [t, b] of C.fiveE) { const x = b[id]; if (x && t > C.lastFive - LVL.WIN) bl.push([t, x]); }
+    if (bl.length < 2 * LVL.MIN_BLOCKS) return;
+    bl.sort((a, b) => a[0] - b[0]);
+    const side = (arr, p, v) => { let s_ = 0, n = 0, V = 0; for (const [, x] of arr) if (x[p] && x[v]) { s_ += x[p] * x[v]; V += x[v]; n++; } return { p: V ? s_ / V : null, n, V }; };
+    let best = null;
+    for (let i = 1; i < bl.length; i++) {
+      const t = bl[i][0]; if (t - bl[0][0] < LVL.MIN_SIDE || C.lastFive - t < LVL.MIN_SIDE - 300) continue;
+      const pre = bl.slice(0, i), post = bl.slice(i);
+      const pL = side(pre, "avgLowPrice", "lowPriceVolume"), pH = side(pre, "avgHighPrice", "highPriceVolume");
+      const qL = side(post, "avgLowPrice", "lowPriceVolume"), qH = side(post, "avgHighPrice", "highPriceVolume");
+      if (pL.n < LVL.MIN_BLOCKS || pH.n < LVL.MIN_BLOCKS || qL.n < LVL.MIN_BLOCKS || qH.n < 1) continue;
+      // nearly every post-break trade on the far side of the old level, not just the average (one stray print allowed
+      // in ten)
+      const postPx = post.flatMap(([, x]) => [x.avgLowPrice, x.avgHighPrice]).filter((p) => p), ok = Math.ceil((1 - LVL.STRAY) * postPx.length);
+      const preMid = (pL.p + pH.p) / 2, postMid = (qL.p + qH.p) / 2, gap = postMid / preMid - 1;
+      let dir = 0;
+      if (postPx.filter((p) => p <= pL.p).length >= ok && gap <= -LVL.MIN_GAP && preMid - postMid >= LVL.MIN_GP) dir = -1;
+      else if (postPx.filter((p) => p >= pH.p).length >= ok && gap >= LVL.MIN_GAP && postMid - preMid >= LVL.MIN_GP) dir = 1;
+      if (dir && (!best || Math.abs(gap) > Math.abs(best.gap))) best = { dir, t, gap, qL, qH };
+    }
+    if (!best) return;
+    r.lvlDir = best.dir; r.lvlAge = (C.lastFive - best.t) / 60; r.lvlGap = best.gap; r.lvlPost = [best.qL.p, best.qH.p];
+    // anchored prices: never above the current ones (a rise leaves them as they are; only the fall is the risk)
+    const step = (p) => p >= 100 ? 1 : 0;
+    r.lvlBuy = Math.min(buy, Math.round(best.qL.p) + step(best.qL.p));
+    r.lvlSell = Math.min(sell, Math.round(best.qH.p) - step(best.qH.p));
   }
   // ---- new-factors spec, measures 1–5 and F2: computed and logged, no effect on the ranking yet ----
   function newMeasures(r, id, C, conv) {
@@ -567,5 +607,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });
