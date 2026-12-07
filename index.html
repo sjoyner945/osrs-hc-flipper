@@ -604,11 +604,20 @@ const FVAL = {
   steady: (r) => [r.steady, r.steady == null ? "–" : Math.round(r.neffL) + " / " + Math.round(r.neffH) + " of 48 blocks; top " + pct(Math.max(r.maxL, r.maxH), 0)],
   persist: (r) => [r.persist, (r.persist == null ? "– 7d" : pct(r.persist, 0) + " of hours (7d)") + (r.persist24 == null ? "" : " · " + pct(r.persist24, 0) + " (24h)")],
   flow: (r) => [r.flow, r.flow == null ? "–" : "buys " + pct((1 + r.flowNow) / 2, 0) + " vs " + pct((1 + r.flow24) / 2, 0) + " usual"],
-  crash: (r) => [r.crash == null ? null : -r.crash, r.crash == null ? "–" : r.crash.toFixed(1) + "× margin (bad case " + sgn((Math.exp(r.q05) - 1) * 100, 0) + "% over " + r.crashH + "h)"]
+  crash: (r) => [r.crash == null ? null : -r.crash, r.crash == null ? "–" : r.crash.toFixed(1) + "× margin (bad case " + sgn((Math.exp(r.q05) - 1) * 100, 0) + "% over " + r.crashH + "h)"],
+  buyAct: (r) => [r.buyAct, r.buyAct == null ? "–" : r.buyAct + " of 48 blocks had buyers"],
+  buyAct1: (r) => [r.buyAct1, r.buyAct1 == null ? "–" : r.buyAct1 + " of 12 blocks this hour"],
+  buyFresh: (r) => [r.buyAge == null ? null : -r.buyAge, r.buyAge == null ? "–" : "last buyer " + Math.round(r.buyAge) + "m ago"],
+  sellTight: (r) => [r.sellSpread == null ? null : -r.sellSpread, r.sellSpread == null ? "–" : "sellers' prices vary ±" + pct(r.sellSpread, 1)],
+  buyDir: (r) => [r.buyDir, r.buyDir == null ? "–" : sgn(r.buyDir * 100, 1) + "% an hour (3h)"],
+  gpMargin: (r) => [r.margin, r.margin == null ? "–" : full(r.margin) + " gp each"],
+  sizeFit: (r) => [r.sizeH == null ? null : -r.sizeH, r.sizeH == null ? "–" : hrs(r.sizeH) + " of buyers to sell your stack"]
 };
+// a factor without a display entry shows "–" rather than breaking the pop-out (Dec 7: seven new factors broke it)
+const fval = (k, r) => { try { return FVAL[k] ? FVAL[k](r) : [null, "–"]; } catch (e) { return [null, "–"]; } };
 function rankOf(k, v) {
   if (v == null || !isFinite(v)) return null;
-  const xs = rows.map((x) => FVAL[k](x)[0]).filter((x) => x != null && isFinite(x));
+  const xs = rows.map((x) => fval(k, x)[0]).filter((x) => x != null && isFinite(x));
   if (xs.length < 2) return 0.5;
   // same average-rank rule as the core: ties share the middle of their run
   const less = xs.filter((x) => x < v).length, eq = xs.filter((x) => x === v).length;
@@ -720,7 +729,7 @@ function openDetail(id) {
   t.innerHTML = "<thead><tr><th>Factor</th><th>Value</th><th>Rank</th><th>Weight</th><th>Points</th></tr></thead><tbody></tbody><tfoot></tfoot>";
   const tot = FACTORS.reduce((s, [k]) => s + W[k], 0) || 1; let sum = 0;
   for (const [k, label] of FACTORS) {
-    const [v, txt] = FVAL[k](r), rk = rankOf(k, v), f = rk == null ? 0.5 : rk, pts = W[k] * f / tot * 100; sum += pts;
+    const [v, txt] = fval(k, r), rk = rankOf(k, v), f = rk == null ? 0.5 : rk, pts = W[k] * f / tot * 100; sum += pts;
     const tr = document.createElement("tr");
     const c1 = document.createElement("td"); c1.textContent = label;
     const c2 = document.createElement("td"); c2.textContent = txt;
