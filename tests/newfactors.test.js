@@ -71,8 +71,9 @@ test("F2: market index matches a hand calculation for three items", () => {
   assert.ok(Math.abs(ix.v[2] - 100 * Math.exp(r1 + r2)) < 1e-9);
 });
 
-test("measure 1: ratios are clamped and the new factors carry no weight yet", () => {
+test("measure 1: ratios are clamped; of the new factors only crash risk carries weight (Dec 7)", () => {
   const r = run({ lv1: (k) => k > 20 ? 100000 : 10, hv1: (k) => k > 20 ? 100000 : 10 });
   assert.ok(r.rhoL <= Core.NF.TOD_MAX && r.rhoL >= Core.NF.TOD_MIN);
-  for (const k of ["steady", "persist", "flow", "crash"]) assert.equal(Core.FACTORS.find((f) => f[0] === k)[2], 0);
+  for (const k of ["steady", "persist", "flow"]) assert.equal(Core.FACTORS.find((f) => f[0] === k)[2], 0);
+  assert.equal(Core.FACTORS.find((f) => f[0] === "crash")[2], 15);
 });

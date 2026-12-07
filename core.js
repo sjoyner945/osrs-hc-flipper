@@ -15,22 +15,22 @@
 "use strict";
 const FACTORS = [
   ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (0 since Dec 7: backwards in the backtest; the picker still uses profit)"],
-  ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
-  ["nowroi", "Current ROI", 10, "Latest instant-buy vs instant-sell spread"],
-  ["msig", "Margin ÷ std dev", 15, "Margin that survives normal price noise"],
-  ["cons", "24h margin holds", 10, "24h margin ÷ 4h margin"],
+  ["roi", "Limit ROI", 20, "Limit margin ÷ limit buy price"],
+  ["nowroi", "Current ROI", 15, "Latest instant-buy vs instant-sell spread"],
+  ["msig", "Margin ÷ std dev", 20, "Margin that survives normal price noise"],
+  ["cons", "24h margin holds", 0, "24h margin ÷ 4h margin (0 since Dec 7: backwards in the backtest)"],
   ["liq", "Traded volume", 0, "gp traded on the quieter side over 4h, busier is better (0 since Dec 7: backwards in the backtest)"],
-  ["entry", "Now below buy price", 5, "Current instant-sell vs your limit buy"],
+  ["entry", "Now below buy price", 0, "Current instant-sell vs your limit buy (0 since Dec 7: no clear effect)"],
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
-  ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
+  ["main", "Cheap vs main game", 0, "Hardcore price below main-world price (Hardcore mode only)"],
   ["speed", "Fill speed", 5, "Hours to fill the target"],
-  ["trend", "24h trend", 5, "Price direction over the last 24h; falling scores low"],
-  ["alch", "Near alch value", 10, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
+  ["trend", "24h trend", 0, "Price direction over the last 24h; falling scores low (0 since Dec 7: no clear effect; check 13 still excludes falls)"],
+  ["alch", "Near alch value", 0, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
   // new-factors spec (Dec 6): measured and logged with weight 0 until the backtest shows they predict realised ROI
   ["steady", "Volume steadiness", 0, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2)"],
   ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
   ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
-  ["crash", "Crash risk", 0, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"]
+  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"]
 ];
 // constants for the new-factors spec
 const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };

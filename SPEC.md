@@ -93,17 +93,17 @@ its score is not changed. Sharp movers and locked items are also kept out of pic
 | # | Factor | Weight | Value | Better |
 | --- | --- | --- | --- | --- |
 | 1 | Profit per 4h | 0 (was 15) | p4h (after drift and unwind risk) | higher |
-| 2 | Limit ROI | 15 | as above, less (margin − evMargin) ÷ ibuy | higher |
-| 3 | Current ROI | 10 | as above | higher |
-| 4 | Margin ÷ std dev | 15 | adjMargin ÷ σ | higher |
-| 5 | 24h margin holds | 10 | 24h spread ÷ margin, clipped to [−1, 2] | higher |
+| 2 | Limit ROI | 20 (was 15) | as above, less (margin − evMargin) ÷ ibuy | higher |
+| 3 | Current ROI | 15 (was 10) | as above | higher |
+| 4 | Margin ÷ std dev | 20 (was 15) | adjMargin ÷ σ | higher |
+| 5 | 24h margin holds | 0 (was 10) | 24h spread ÷ margin, clipped to [−1, 2] | higher |
 | 6 | Traded volume | 0 (was 10) | min(VL, VH) × ref | higher |
-| 7 | Now below buy | 5 | (ibuy − latest instant-sell) ÷ σ | higher |
+| 7 | Now below buy | 0 (was 5) | (ibuy − latest instant-sell) ÷ σ | higher |
 | 8 | Cheap vs history | 5 | (ref − mean) ÷ sd: 7-day for the top 40, else 24h | lower |
-| 9 | Cheap vs main game | 5 | ref ÷ main 24h mid − 1 (Hardcore only) | lower |
+| 9 | Cheap vs main game | 0 (was 5) | ref ÷ main 24h mid − 1 (Hardcore only) | lower |
 | 10 | Fill speed | 5 | fill time | lower |
-| 11 | 24h trend | 5 | (mean of last 4 − mean of first 4) ÷ first 4, over hourly mids of hours where both sides traded; needs 8 such hours | higher |
-| 12 | Near alch value | 10 | (high alch − nature rune) ÷ buy − 1; −1 with no alch value | higher |
+| 11 | 24h trend | 0 (was 5) | (mean of last 4 − mean of first 4) ÷ first 4, over hourly mids of hours where both sides traded; needs 8 such hours | higher |
+| 12 | Near alch value | 0 (was 10) | (high alch − nature rune) ÷ buy − 1; −1 with no alch value | higher |
 
 ## Step 4: score
 
@@ -129,7 +129,8 @@ trend (weakest leg); other factors rank 0.5.
 ## New factors (new-factors spec, Dec 6): logged, weight 0
 
 Computed for every item, shown in the pop-out and logged with every backtest record (`nf` and `factors`); they don't
-change the ranking until the backtest shows they predict realised ROI. Constants are in `NF` in core.js.
+change the ranking until the backtest shows they predict realised ROI. Constants are in `NF` in core.js. Since Dec 7,
+crash risk (16) carries weight 15; the other three stay at 0.
 
 | # | Factor | Value | Better |
 | --- | --- | --- | --- |
@@ -203,3 +204,12 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   109 → 96 (check 13: 13 → 51), picks 2349 out, 12938 in, 890 2502 → 2971; main ranked 554 → 533 (check 13: 96 → 251),
   all four picks replaced by smaller items (10380, 10378, 2497, 19490). Page settings: saved profit and volume weights
   reset to 0, other custom weights kept.
+- Dec 7, 2026 (afternoon): reweighted from the backtest (records 17:35 Dec 6 to 13:15 Dec 7; rank correlation of each
+  factor with realised ROI per item at 8h, Hardcore / main): Limit ROI 20 (+0.34 / +0.52), Current ROI 15 (+0.37 /
+  +0.46), Margin ÷ std dev 20 (+0.31 / +0.33), Crash risk 15 (+0.32 / +0.36; was logged at 0), Fill speed 5, Cheap vs
+  history 5; 24h margin holds (−0.09 / −0.31), Now below buy price, Cheap vs main game, 24h trend and Near alch value
+  to 0. On the same data (in-sample) the score's link to realised ROI rose from +0.24-0.49 to +0.27-0.57 and the top-30
+  picker made slightly more (Hardcore 12h +90k a run vs +59k; main 8h +105k vs +100k). Golden: ranked unchanged
+  (Hardcore 96, main 533); Hardcore picks 11113 out, 5371 in, 888 5555 -> 4537, 890 2971 -> 2364, 12938 6 -> 7; main
+  10378 and 19490 out, 28878 and 4099 in. Page settings v6: saved weights reset to the defaults. The backtest now logs
+  every ranked item in both modes (main game was the top 150), so what is logged doesn't depend on the weights.

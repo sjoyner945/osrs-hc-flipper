@@ -25,7 +25,7 @@ const BASES = { hc: "https://prices.runescape.wiki/api/v2/osrs-hc/", main: "http
 const WIKI = "https://oldschool.runescape.wiki/api.php";
 const HORIZONS = [4, 8, 12];
 const KEEP_DAYS = 30, FIVE_KEEP_H = 13, HOUR_KEEP_H = 168, MAX_FETCH = 200, CONCURRENCY = 4;
-const TOP_N = { hc: Infinity, main: 150 }, EXCLUDED_N = 50;   // Dec 6: every ranked Hardcore item, the main game's top 150
+const TOP_N = { hc: Infinity, main: Infinity }, EXCLUDED_N = 50;   // every ranked item in both modes (main game from Dec 7), so the logged set doesn't depend on the weights
 const DIR = path.resolve(process.argv[2] || "data");
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "backtest-config.json"), "utf8"));
 

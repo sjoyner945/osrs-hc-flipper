@@ -322,7 +322,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261207a"></script>
+<script src="core.js?v=20261207b"></script>
 <script src="history.js?v=20261206e"></script>
 <script>
 {
@@ -368,10 +368,11 @@ try {
   if ((s.v || 0) < 3) delete s.w;   // new default weights
   if ((s.v || 0) < 4) { delete s.minQty; delete s.minVol; }   // new filter defaults
   if ((s.v || 0) < 5 && s.w) { s.w.profit = 0; s.w.liq = 0; }   // Dec 7: profit and volume weights to 0, other custom weights kept
+  if ((s.v || 0) < 6) delete s.w;   // Dec 7 afternoon: full reweight from the backtest, so saved weights go back to the defaults
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
   if (s.w) Object.keys(W).forEach((k) => { if (s.w[k] != null) W[k] = +s.w[k]; });
 } catch (e) {}
-function save() { try { const o = { v: 5, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+function save() { try { const o = { v: 6, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1400); }
