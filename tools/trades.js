@@ -9,6 +9,7 @@
    SELLING, SOLD, CANCELLED_BUY, CANCELLED_SELL), uuid one per offer. Each offer appears once per update; the last
    update per uuid is its final state. */
 
+(function () {
 const CLOSED = new Set(["BOUGHT", "SOLD", "CANCELLED_BUY", "CANCELLED_SELL"]);
 
 // every offer in the file, at its latest state
@@ -65,4 +66,7 @@ function summarise(offers, flips, records) {
   };
 }
 
-module.exports = { offersOf, flipsOf, recordAt, summarise };
+// works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
+const API = { offersOf, flipsOf, recordAt, summarise, CLOSED };
+if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
+})();

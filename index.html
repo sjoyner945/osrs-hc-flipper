@@ -70,6 +70,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   </div>
 </header>
 <div class="banner" id="banner" hidden></div>
+<style>
+/* Dec 7: two views, the screener and Edd's real trades */
+.tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
+.tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
+.tabs button + button { border-left: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.rtbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rtgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+#rtChart svg { width: 100%; height: auto; display: block; }
+.rt-up { color: var(--green, #4caf7a); } .rt-down { color: #e06c6c; }
+#rtKeyBox input { font: 16px var(--mono); padding: 8px 10px; min-height: 44px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 22ch; max-width: 100%; }
+</style>
+<div class="tabs" role="tablist" aria-label="View">
+  <button type="button" role="tab" id="tabScreener" aria-selected="true" aria-controls="viewScreener">Screener</button>
+  <button type="button" role="tab" id="tabTrades" aria-selected="false" aria-controls="viewTrades">Real trades</button>
+</div>
+<div id="viewScreener" role="tabpanel" aria-labelledby="tabScreener" style="display:grid;gap:18px">
 
 <style>
 .list { display: grid; }
@@ -315,6 +332,29 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 </details>
 
 </div>
+<section id="viewTrades" role="tabpanel" aria-labelledby="tabTrades" style="display:grid;gap:14px" hidden>
+  <div class="section-head"><h2>Real trades</h2><span class="note" id="rtNote">Edd's trades from his Flipping Utilities file. Updates every 10 minutes while his PC is on.</span></div>
+  <div id="rtKeyBox" class="panel" style="padding:14px" hidden>
+    <p class="note" style="margin:0 0 8px">Paste the read key once on this device to see the trades. It's stored only in this browser.</p>
+    <input id="rtKey" type="password" autocomplete="off" spellcheck="false" placeholder="Read key" aria-label="Read key">
+    <button type="button" id="rtKeySave">Save</button>
+  </div>
+  <div class="rtbar">
+    <div class="seg" role="group" aria-label="Period">
+      <button type="button" data-p="today" aria-pressed="false">Today</button><button type="button" data-p="7d" aria-pressed="true">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="false">All</button>
+    </div>
+    <button type="button" id="rtRefresh">Refresh</button>
+  </div>
+  <div class="summary" id="rtStats"></div>
+  <div class="panel" style="padding:12px 14px"><h3 style="margin:0 0 6px">Profit over time</h3><div id="rtChart"></div><p class="note" id="rtChartNote" style="margin:6px 0 0"></p></div>
+  <div class="rtgrid">
+    <div><h3 style="margin:0 0 6px">Best performers</h3><div class="tbl" id="rtBest"></div></div>
+    <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
+  </div>
+  <div><h3 style="margin:0 0 6px">Open offers</h3><div class="tbl" id="rtOpen"></div></div>
+  <p class="note">A flip is a sale matched first-in-first-out to earlier buys of the same item, at Hardcore prices (no GE tax). Sales of stock bought before tracking started aren't counted. ▲▼ show the change in leaderboard place against the period before.</p>
+</section>
+</div>
 <dialog id="dlg" aria-labelledby="dTitle">
   <div class="dh"><div><h3 id="dTitle"></h3><a id="dLink" target="_blank" rel="noopener">Wiki prices page ↗</a></div><button type="button" id="dClose" aria-label="Close">Close</button></div>
   <div class="dbody" id="dBody"></div>
@@ -324,6 +364,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261207c"></script>
 <script src="history.js?v=20261206e"></script>
+<script src="tools/trades.js?v=20261207a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1180,6 +1221,115 @@ $("asearch").addEventListener("input", renderAlch);
 $("amax").addEventListener("input", () => { if (E) { alchData = E.alchRows(amount($("amax").value)); renderAlch(); } });
 $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
+// ---- views: Screener / Real trades (Dec 7) ----
+function showView(v) {
+  const t = v === "trades";
+  $("tabScreener").setAttribute("aria-selected", String(!t)); $("tabTrades").setAttribute("aria-selected", String(t));
+  $("viewScreener").hidden = t; $("viewTrades").hidden = !t;
+  try { history.replaceState(null, "", t ? "#trades" : location.pathname + location.search); } catch (e) {}
+  if (t && RT.offers && $("rtNote").textContent.startsWith("Demo")) RT.offers = null;
+  if (t) rtLoad(false);
+}
+$("tabScreener").addEventListener("click", () => showView("screener"));
+$("tabTrades").addEventListener("click", () => showView("trades"));
+
+// ---- Real trades: read Edd's file straight from the receiver in Sam's Drive (read key kept in this browser) ----
+const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
+const RT = { offers: null, files: [], at: 0, period: "7d", busy: false };
+const rtKey = () => { try { return localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) { return ""; } };
+$("rtKeySave").addEventListener("click", () => { const k = $("rtKey").value.trim(); if (!k) return;
+  try { localStorage.setItem("hcvalue.tradesKey", k); } catch (e) {} $("rtKey").value = ""; rtLoad(true); });
+$("rtRefresh").addEventListener("click", () => rtLoad(true));
+document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventListener("click", () => {
+  RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
+async function rtLoad(force) {
+  const key = rtKey(); $("rtKeyBox").hidden = !!key; if (!key) { $("rtStats").innerHTML = ""; return; }
+  if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 120000)) { rtRender(); return; }
+  RT.busy = true; $("rtNote").textContent = "Loading Edd's trades…";
+  try {
+    const q = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=flipping" + extra, { cache: "no-store" }).then((r) => r.json());
+    const list = await q("");
+    if (!list.ok) { if (list.error === "bad key") { try { localStorage.removeItem("hcvalue.tradesKey"); } catch (e) {} $("rtKeyBox").hidden = false; }
+      throw new Error(list.error || "no answer"); }
+    let offers = [];
+    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name)); if (body && body.trades) offers = offers.concat(Trades.offersOf(body)); }
+    RT.offers = offers; RT.files = list.files; RT.at = Date.now();
+    const upd = Math.max(...list.files.map((f) => Date.parse(f.updated)));
+    $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every 5 minutes while this tab is open.";
+    rtRender();
+  } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
+  RT.busy = false;
+}
+function rtFrom(p, now) { if (p === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
+  return p === "7d" ? now - 7 * 86400 : p === "30d" ? now - 30 * 86400 : 0; }
+function rtBoard(flips) {
+  const m = new Map();
+  for (const f of flips) { const x = m.get(f.id) || { id: f.id, flips: 0, units: 0, pl: 0, cost: 0, wins: 0 };
+    x.flips++; x.units += f.qty; x.pl += f.profit; x.cost += f.qty * f.buy; if (f.profit > 0) x.wins++; m.set(f.id, x); }
+  return [...m.values()].sort((a, b) => b.pl - a.pl);
+}
+const rtName = (id, offers) => (D.map && D.map[id] && D.map[id].n) || ((offers.find((o) => o.id === id && o.name) || {}).name) || "Item " + id;
+function rtRender() {
+  if (!RT.offers) return;
+  const now = Date.now() / 1000, from = rtFrom(RT.period, now), all = Trades.flipsOf(RT.offers, (p) => p);
+  const flips = all.filter((f) => f.sold >= from).sort((a, b) => a.sold - b.sold);
+  const pl = flips.reduce((s, f) => s + f.profit, 0), cost = flips.reduce((s, f) => s + f.qty * f.buy, 0), wins = flips.filter((f) => f.profit > 0).length;
+  const open = RT.offers.filter((o) => !o.closed);
+  const stat = (k, v, cls) => '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '" style="font-size:1.35rem">' + v + "</div></div>";
+  $("rtStats").innerHTML = stat("Profit", (pl >= 0 ? "+" : "") + gp(pl), pl >= 0 ? "rt-up" : "rt-down") + stat("Return", cost ? pct(pl / cost, 1) : "–") +
+    stat("Flips", flips.length + " · " + flips.reduce((s, f) => s + f.qty, 0).toLocaleString("en-GB") + " items") + stat("Made money", flips.length ? pct(wins / flips.length, 0) : "–") +
+    stat("Open offers", open.length + (open.length ? " · " + gp(open.filter((o) => o.buy).reduce((s, o) => s + o.qty * o.price, 0)) + " bought" : ""));
+  rtChart(flips, from || (flips.length ? flips[0].bought : now), now);
+  // leaderboard, with the change in place against the period before
+  const board = rtBoard(flips), prevFrom = from ? from - (now - from) : null;
+  const prevRank = new Map(prevFrom == null ? [] : rtBoard(all.filter((f) => f.sold >= prevFrom && f.sold < from)).map((x, i) => [x.id, i]));
+  const row = (x) => { const i = board.indexOf(x), p = prevRank.get(x.id);
+    const mv = prevFrom == null ? "" : p == null ? ' <span class="note">new</span>' : p > i ? ' <span class="rt-up">▲' + (p - i) + "</span>" : p < i ? ' <span class="rt-down">▼' + (i - p) + "</span>" : "";
+    return "<tr><td>" + (i + 1) + ". " + rtName(x.id, RT.offers) + mv + '</td><td class="' + (x.pl >= 0 ? "rt-up" : "rt-down") + '">' + (x.pl >= 0 ? "+" : "") + gp(x.pl) +
+      "</td><td>" + (x.cost ? pct(x.pl / x.cost, 1) : "–") + "</td><td>" + x.flips + "</td><td>" + pct(x.wins / x.flips, 0) + "</td></tr>"; };
+  const head = "<table><thead><tr><th>Item</th><th>Profit</th><th>Return</th><th>Flips</th><th>Won</th></tr></thead><tbody>";
+  const best = board.filter((x) => x.pl > 0).slice(0, 10), worst = board.filter((x) => x.pl <= 0).slice(-10).reverse();
+  $("rtBest").innerHTML = best.length ? head + best.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No winning flips in this period yet.</p>';
+  $("rtWorst").innerHTML = worst.length ? head + worst.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No losing flips in this period.</p>';
+  $("rtOpen").innerHTML = open.length ? "<table><thead><tr><th>Item</th><th>Side</th><th>Filled</th><th>Price</th><th>Started</th></tr></thead><tbody>" +
+    open.sort((a, b) => b.start - a.start).map((o) => "<tr><td>" + rtName(o.id, RT.offers) + "</td><td>" + (o.buy ? "Buy" : "Sell") + "</td><td>" + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") +
+      "</td><td>" + full(o.price) + "</td><td>" + hrs((now - o.start) / 3600) + " ago</td></tr>").join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No open offers.</p>';
+}
+// the worm: cumulative profit through the period, one step per completed flip
+function rtChart(flips, t0, t1) {
+  const W = 640, H = 230, L = 58, R = 12, T = 12, B = 28;
+  let cum = 0; const pts = [[t0, 0]].concat(flips.map((f) => [f.sold, cum += f.profit])); pts.push([t1, cum]);
+  const ys = pts.map((p) => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = (hi - lo || 1) * 0.08;
+  const X = (t) => L + (W - L - R) * (t1 > t0 ? (t - t0) / (t1 - t0) : 1), Y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)));
+  let d = "M" + X(pts[0][0]).toFixed(1) + "," + Y(0).toFixed(1);
+  for (let i = 1; i < pts.length; i++) d += "H" + X(pts[i][0]).toFixed(1) + "V" + Y(pts[i][1]).toFixed(1);
+  const col = cum >= 0 ? "#4caf7a" : "#e06c6c", fmt = (t) => new Date(t * 1000).toLocaleString("en-GB", t1 - t0 > 2 * 86400 ? { day: "numeric", month: "short" } : { hour: "2-digit", minute: "2-digit" });
+  const dots = flips.map((f, i) => '<circle cx="' + X(f.sold).toFixed(1) + '" cy="' + Y(pts[i + 1][1]).toFixed(1) + '" r="3.5" fill="' + (f.profit >= 0 ? "#4caf7a" : "#e06c6c") + '"><title>' +
+    rtName(f.id, RT.offers) + ": " + (f.profit >= 0 ? "+" : "") + gp(f.profit) + " (" + f.qty + " items)</title></circle>").join("");
+  $("rtChart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumulative profit over the period, ' + gp(cum) + ' at the end">' +
+    '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--line)" stroke-dasharray="4 4"/>' +
+    '<text x="' + (L - 6) + '" y="' + (Y(hi) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(hi) + "</text>" +
+    (lo < 0 ? '<text x="' + (L - 6) + '" y="' + (Y(lo) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(lo) + "</text>" : "") +
+    '<text x="' + (L - 6) + '" y="' + (Y(0) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">0</text>' +
+    '<text x="' + L + '" y="' + (H - 8) + '" font-size="11" fill="var(--muted)">' + fmt(t0) + "</text>" +
+    '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="11" fill="var(--muted)">now</text>' +
+    '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.5"/>' + dots + "</svg>";
+  $("rtChartNote").textContent = flips.length ? "Each step is a completed flip; tap or hover a dot for the item." : "No completed flips in this period yet.";
+}
+// #trades-demo: made-up trades, to check the tab's layout without the read key (no real data involved)
+function rtDemo() {
+  const ids = ["2", "314", "453", "560", "1515", "2434", "5295", "12934"], now = Date.now() / 1000, offers = [];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 40; i++) { const id = ids[i % ids.length], t = now - 6.5 * 86400 + i * 0.16 * 86400, p = 100 + Math.round(rnd() * 900), q = 50 + Math.round(rnd() * 300);
+    offers.push({ uuid: "b" + i, id, name: null, buy: true, qty: q, asked: q, price: p, start: t, at: t + 1800, state: "BOUGHT", closed: true });
+    offers.push({ uuid: "s" + i, id, name: null, buy: false, qty: q, asked: q, price: Math.round(p * (0.94 + rnd() * 0.16)), start: t + 2000, at: t + 5000, state: "SOLD", closed: true }); }
+  offers.push({ uuid: "o1", id: "453", name: null, buy: true, qty: 120, asked: 300, price: 150, start: now - 3000, at: now - 600, state: "BUYING", closed: false });
+  RT.offers = offers; RT.at = Date.now(); $("rtKeyBox").hidden = true; $("rtNote").textContent = "Demo: made-up trades.";
+  $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
+}
+if (location.hash === "#trades") showView("trades"); else if (location.hash === "#trades-demo") rtDemo();
+setInterval(() => { if (!document.hidden && !$("viewTrades").hidden) rtLoad(true); }, 300000);
+
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
 }
