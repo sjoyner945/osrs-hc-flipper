@@ -14,12 +14,12 @@
 })(typeof self !== "undefined" ? self : this, function () {
 "use strict";
 const FACTORS = [
-  ["profit", "Profit per 4h cycle", 15, "Fill quantity × margin"],
+  ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (0 since Dec 7: backwards in the backtest; the picker still uses profit)"],
   ["roi", "Limit ROI", 15, "Limit margin ÷ limit buy price"],
   ["nowroi", "Current ROI", 10, "Latest instant-buy vs instant-sell spread"],
   ["msig", "Margin ÷ std dev", 15, "Margin that survives normal price noise"],
   ["cons", "24h margin holds", 10, "24h margin ÷ 4h margin"],
-  ["liq", "Traded volume", 10, "gp traded on the quieter side over 4h, busier is better"],
+  ["liq", "Traded volume", 0, "gp traded on the quieter side over 4h, busier is better (0 since Dec 7: backwards in the backtest)"],
   ["entry", "Now below buy price", 5, "Current instant-sell vs your limit buy"],
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
   ["main", "Cheap vs main game", 5, "Hardcore price below main-world price (Hardcore mode only)"],
@@ -68,7 +68,8 @@ const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (
 const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
 const SHORT_H = 6, SHORT_MIN = 5;
 const MAX_PICK_SHARE = 1 / 3;
-const DUMP_FRESH_W = 0.5;      // a one-off dump's volume counts at this weight when fresh, falling to 0 at 4h old   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
+const DUMP_FRESH_W = 0.5;
+const PICK_POOL = 30;          // picks come from this many top-scored items (Dec 7)      // a one-off dump's volume counts at this weight when fresh, falling to 0 at 4h old   // Sam, Dec 6: one pick may take up to a third of cash (or one slot's share, if bigger)   // check 13's short window: hours, and two-sided hours needed
 // price at which cumulative volume reaches `need`, walking cheapest-first (buy) or dearest-first (sell)
 // the price at which `need` units would have traded over the 4h window: trades sorted cheapest first (buying) or
 // dearest first (selling), interpolating between neighbouring prices by how far into each block's volume we reach
@@ -167,11 +168,13 @@ function engine(S, O) {
       const trendOf = (p) => { let s = theilSen(p); const span = p[p.length - 1][0] - p[0][0], c0 = median(p.map((q) => q[1] - s * q[0])), rsd = sd(p.map((q) => q[1] - c0 - s * q[0])) || 0;
         return Math.abs(s) * span < 2 * rsd ? 0 : s; };
       if (slope != null) slope = trendOf(pts);
-      // the last 6 hours too (Dec 6, logged only): a fall that started this afternoon after a morning rise reads as flat
-      // over 24h (Amulet of air, 240k → 218k). Needs 5 two-sided hours in the window. Replayed on Dec 6's records, using
-      // it in check 13 would have excluded records that did better than the ones it kept, so it carries no weight yet.
+      // the last 6 hours too: a fall that started this afternoon after a morning rise reads as flat over 24h (Amulet of
+      // air, 240k → 218k). Needs 5 two-sided hours in the window. The steeper fall counts (Dec 7: overnight, items
+      // falling over 6h did worse, main game 8h −1.6% vs 0.0%).
       const lastPt = pts.length ? pts[pts.length - 1][0] : 0, pts6 = pts.filter((q) => q[0] > lastPt - SHORT_H);
-      const slope6 = pts6.length >= SHORT_MIN ? trendOf(pts6) : null;
+      const slope6 = pts6.length >= SHORT_MIN ? trendOf(pts6) : null, slope24 = slope;
+      if (slope6 != null && slope6 < 0 && (slope == null || slope6 < slope)) slope = slope6;
+      const slopeWin = slope != null && slope < 0 && slope === slope6 && slope6 !== slope24 ? "6h" : "24h";
       // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
       let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
       for (const [t, b] of C.fiveE) { if (t <= C.lastFive - 3600) continue; const x = b[id]; if (!x) continue;
@@ -217,6 +220,10 @@ function engine(S, O) {
         // the margin floor (check 6) is applied to these stepped prices, so a list − 1 ≤ buy + 1 pair always fails it
         // (spec change 8, row 2)
         let bid = buy >= 100 ? buy + 1 : buy;
+        // last trade below the market (Dec 7): when the latest instant-sell is below the past-hour sell VWAP, the bid
+        // that sold at the VWAP has gone, so bid 1 gp above that trade instead. Backtested on Dec 6-7's records: better on
+        // about 4 in 5, Hardcore 8h +0.0% -> +0.9%, main 4h -1.5% -> -0.7%; buys fill a little less often.
+        if (buy >= 100 && L.low < mkt && L.low + 1 < bid) bid = L.low + 1;
         // "not filling": each tap on the page moves the bid a quarter of the way up to what buyers are paying
         // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
         const bump = O.bumps && O.bumps[id];
@@ -267,7 +274,7 @@ function engine(S, O) {
       const r = { ibuy, isell, id, name: it.n, limit: it.l, members: it.m, dose: it.d, low: L.low, high: L.high, ref, Q, buy, sell, margin, roi, fillQ, fillH, VL, VH,
         // factor 11 uses hours in which both sides traded, and needs 8 of them (spec change 8)
         trend: mids2.length >= 8 ? (mean(mids2.slice(-4)) - mean(mids2.slice(0, 4))) / mean(mids2.slice(0, 4)) : null,
-        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * evMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, slope6, drift6, holdH, drift, adjMargin, sellH, pSell, exitIfNot, unwind, evMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
+        bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, jump, hHi, hLo, crash, swing, p4h: fillQ * evMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, slope6, slopeWin, drift6, holdH, drift, adjMargin, sellH, pSell, exitIfNot, unwind, evMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
         z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
       if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
       if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
@@ -277,7 +284,7 @@ function engine(S, O) {
       if (mids.length < 8) r.chips.push(["warn", "thin history"]);
       if (margin / buy > 0.4) r.chips.push(["bad", "margin over 40%, check in game"]);
       r.roi = roi - (margin - evMargin) / ibuy;   // limit ROI after drift and the unwind risk
-      if (drift > 0 && drift >= 0.2 * margin) r.chips.push(["warn", "falling ~" + (-slope * 100).toFixed(1) + "%/h, costs ~" + gp(drift) + " each over a " + hrs(holdH) + " hold"]);
+      if (drift > 0 && drift >= 0.2 * margin) r.chips.push(["warn", "falling ~" + (-slope * 100).toFixed(1) + "%/h (last " + slopeWin + "), costs ~" + gp(drift) + " each over a " + hrs(holdH) + " hold"]);
       else if (r.trend != null && r.trend < -0.05) r.chips.push(["warn", "falling " + Math.round(-r.trend * 100) + "% in 24h"]);
       newMeasures(r, id, C, conv);
       if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
@@ -297,8 +304,7 @@ function engine(S, O) {
       if (crash > 0.25) fail(11, "Selling price down " + Math.round(crash * 100) + "% in the last 3–4 hours");
       if (swing > 0.25) fail(12, "Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
       // logged only: the tag shows where the 6h fall would have failed check 13
-      if (drift6 > 0.5 * margin && margin > 0 && !(drift > 0.5 * margin)) r.chips.push(["warn", "falling over the last 6h"]);
-      if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour: over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
+      if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour over the last " + slopeWin + ": over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
       if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + CHECKIN_H + "h, and cutting the price to get out then costs ~" + gp(unwind) + " each");
       r.ok = !why.length;
       return r;
@@ -404,9 +410,12 @@ function engine(S, O) {
   function makePlan() {
     const C = ctx(), picks = []; let left = C.cash;
     const carry = (c, r) => Object.assign(r, { score: c.score, z: c.z, zBasis: c.zBasis, gapTrend: c.gapTrend, hist30: c.hist30 });
-    // each slot takes the item with the best score × profit at the cash it would get: with a small stack that is
-    // mostly score × ROI, with a big stack it favours good items whose limits and volume can actually absorb the money
-    const held = new Set((S.locks || []).map(String)), pool = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id))).concat(combos), used = new Set();
+    // each slot takes the most profitable item at the cash it would get, from the top PICK_POOL by score only (Dec 7:
+    // score × profit put the cash into big, expensive items with inflated profit estimates; overnight, choosing by
+    // profit among the top 30 made Hardcore 8h +88k a run vs +27k, main game +95k vs −3.4m)
+    const held = new Set((S.locks || []).map(String)), elig = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id)))
+      .sort((a, b) => b.score - a.score).slice(0, PICK_POOL);
+    const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
     const cap = C.cash * Math.max(1 / C.slots, MAX_PICK_SHARE);
     while (picks.length < C.slots && left >= 1) {
@@ -414,7 +423,7 @@ function engine(S, O) {
       const budget = Math.min(cap, left / (C.slots - picks.length)); let best = null;
       for (const c of pool) { if (used.has(c.id)) continue;
         const r = ev(c, budget); if (!r || !r.ok) continue;
-        const val = r.p4h * c.score / 100; if (!best || val > best.val) best = { c, r, val }; }
+        const val = r.p4h; if (!best || val > best.val) best = { c, r, val }; }
       if (!best) break;
       used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
     }

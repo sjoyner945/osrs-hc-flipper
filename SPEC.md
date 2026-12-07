@@ -41,7 +41,7 @@ Settings (defaults): cash 100k, buy slots 4, share 30%, max hours to fill 4, min
 1. **Interpolated limit prices.** Sort the 4h blocks of one side (instant-sells ascending for buying, instant-buys descending for selling), accumulate volume to need = Q ÷ share, and interpolate inside the crossing block: previous price + (this − previous) × (need − cumulative before) ÷ block volume. When need falls inside the first block, "previous" is that block's own price, so the result is its price. If volume never reaches need, use the last price. Results: **wb**, **ws**.
 2. **Market anchors.** mkt = past-hour instant-sell VWAP; mktHi = past-hour instant-buy VWAP. A side is "thin" if it traded in fewer than 3 of the 12 five-minute blocks of the past hour, or under 25% of VL ÷ 4 (VH ÷ 4); then the 4h VWAP is used.
 3. **Limit prices.** ibuy = round(max(wb, mkt)); isell = round(min(ws, mktHi)).
-4. **Offer prices.** Buy: if mkt < ibuy, max(ceil(mkt), round(ibuy − 0.75 × (ibuy − mkt))), else ibuy. List: with upHi = min(latest instant-buy, mktHi), if upHi > isell, max(isell, round(min(latest instant-buy − 1, isell + 2σ, isell + 0.75 × (upHi − isell)))), else isell. **Queue step**: at 100 gp or more, buy + 1 and list − 1. The margin and check 6 use these stepped prices, so list − 1 ≤ buy + 1 always fails check 6.
+4. **Offer prices.** Buy: if mkt < ibuy, max(ceil(mkt), round(ibuy − 0.75 × (ibuy − mkt))), else ibuy. List: with upHi = min(latest instant-buy, mktHi), if upHi > isell, max(isell, round(min(latest instant-buy − 1, isell + 2σ, isell + 0.75 × (upHi − isell)))), else isell. **Queue step**: at 100 gp or more, buy + 1 and list − 1. **Last trade below the market** (Dec 7): at 100 gp or more, if the latest instant-sell is below mkt and + 1 would be lower, the bid is latest instant-sell + 1. The margin and check 6 use these stepped prices, so list − 1 ≤ buy + 1 always fails check 6.
 5. **Quantity.** Q = floor(min(buy limit, budget ÷ price, share × min(VL, VH) × max hours ÷ 4)), sized at ref, re-sized at the resulting buy price, then capped at floor(budget ÷ buy). A typed lookup quantity is used as-is.
 6. **Derived.** Limit ROI = (net(isell) − fee − ibuy) ÷ ibuy. Current ROI = (net(mktHi) − fee − mkt) ÷ mkt. 24h spread = 24h instant-buy VWAP − 24h instant-sell VWAP.
 
@@ -72,10 +72,10 @@ the residuals around that line, so a daily cycle on a flat item reads as 0. Hold
 drift = max(0, −slope) × hold × list price, per unit. Rising prices add nothing. adjMargin = margin − drift;
 limit ROI and margin ÷ σ are taken after drift.
 
-**Short-window fall (logged only).** The same Theil–Sen trend over the last 6 hours (`slope6`, needs 5 two-sided
-hours) gives `drift6`; an item whose drift6 would fail check 13 when the 24h drift doesn't is tagged "falling over the
-last 6h". It doesn't exclude or adjust anything: replayed on Dec 6's records, the items it would have excluded did
-better than the ones it kept (Hardcore 4h +0.9% vs −0.8%).
+**Short window** (Dec 7). The same Theil–Sen trend over the last 6 hours (`slope6`, needs 5 two-sided hours, same
+2-std-dev test). When it falls more steeply than the 24h trend it is the slope used for check 13 and the drift
+adjustment (`slopeWin` = "6h"). Overnight Dec 6-7, items it flagged did worse (main 8h −1.6% vs 0.0%, Hardcore 8h −0.5%
+vs +0.4%). `drift6` is still logged.
 
 **Unwind risk.** Unsold listings are re-priced at each 2h check-in (CHECKIN_H): first to the buyers' price now (mktHi),
 then LADDER = 0.25, 0.5, 0.75 of the way from mktHi to the sellers' price (mkt), never raised, then sold at mkt.
@@ -92,12 +92,12 @@ its score is not changed. Sharp movers and locked items are also kept out of pic
 
 | # | Factor | Weight | Value | Better |
 | --- | --- | --- | --- | --- |
-| 1 | Profit per 4h | 15 | p4h (after drift and unwind risk) | higher |
+| 1 | Profit per 4h | 0 (was 15) | p4h (after drift and unwind risk) | higher |
 | 2 | Limit ROI | 15 | as above, less (margin − evMargin) ÷ ibuy | higher |
 | 3 | Current ROI | 10 | as above | higher |
 | 4 | Margin ÷ std dev | 15 | adjMargin ÷ σ | higher |
 | 5 | 24h margin holds | 10 | 24h spread ÷ margin, clipped to [−1, 2] | higher |
-| 6 | Traded volume | 10 | min(VL, VH) × ref | higher |
+| 6 | Traded volume | 0 (was 10) | min(VL, VH) × ref | higher |
 | 7 | Now below buy | 5 | (ibuy − latest instant-sell) ÷ σ | higher |
 | 8 | Cheap vs history | 5 | (ref − mean) ÷ sd: 7-day for the top 40, else 24h | lower |
 | 9 | Cheap vs main game | 5 | ref ÷ main 24h mid − 1 (Hardcore only) | lower |
@@ -116,8 +116,9 @@ score = 100 × Σ(weight × rank) ÷ Σ weight. If every weight is 0, no score i
 ## Step 5: buy slots
 
 Pool = candidates minus sell spikes, sharp movers and locked items, plus qualifying decants and set unpacks. For each slot,
-budget = min(cap, unspent cash ÷ slots left), cap = cash × max(1 ÷ slots, 1 ÷ 3); every unused pool item is re-run through Steps 1–2 at that budget; the highest
-p4h × score ÷ 100 wins; its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to the cap: no pick costs more than a third of
+budget = min(cap, unspent cash ÷ slots left), cap = cash × max(1 ÷ slots, 1 ÷ 3); the pool's items are limited to the
+30 with the best score (`PICK_POOL`; decants and set unpacks scoring at least the 30th's score stay in); every unused
+pool item is re-run through Steps 1–2 at that budget; the highest p4h wins (Dec 7, was p4h × score); its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to the cap: no pick costs more than a third of
 cash, or one slot's share if that's bigger (Sam, Dec 6: the per-pick loss cap, `MAX_PICK_SHARE`).
 
 Decant (Bob Barter) and set unpack (GE clerk) combinations qualify when every leg traded within 2h, isn't a spike or
@@ -194,3 +195,11 @@ only; it tests whether the bid should follow the last trade once the bidder behi
   79%); fresh dumps did no worse. Golden: Hardcore ranked 121 → 109, one pick replaced (25578 out, 11113 in) and
   others resized; main ranked 583 → 554, two picks replaced (Dragonfruit sapling and 2507 out; a Super attack
   decant and 20074 in).
+- Dec 7, 2026, after the first overnight backtest (records from 17:35 Dec 6): (1) bid at the latest instant-sell + 1 when
+  it's below mkt (better than the old bid on about 4 in 5 records; Hardcore 8h +0.0% → +0.9%, main 4h −1.5% → −0.7%);
+  (2) profit and volume weights to 0 (rank correlation with realised ROI −0.04 to −0.44 and −0.22 to −0.41) and picks
+  are the most profitable of the top 30 by score (replayed overnight: Hardcore 8h +88k a run vs +27k, 12h +44k vs −67k;
+  main 8h +95k vs −3.4m, with much less cash in use); (3) the 6-hour fall counts in check 13. Golden: Hardcore ranked
+  109 → 96 (check 13: 13 → 51), picks 2349 out, 12938 in, 890 2502 → 2971; main ranked 554 → 533 (check 13: 96 → 251),
+  all four picks replaced by smaller items (10380, 10378, 2497, 19490). Page settings: saved profit and volume weights
+  reset to 0, other custom weights kept.
