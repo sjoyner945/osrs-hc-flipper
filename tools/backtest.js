@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Shadow backtest (review spec, change 1). Run by .github/workflows/backtest.yml every 30 minutes.
+/* Shadow backtest (review spec, change 1). Run by .github/workflows/backtest.yml every 15 minutes (logging at most every 25).
 
    For each game mode it:
      1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 7 days), fetching only what's missing;
@@ -303,7 +303,9 @@ function nfOf(r) {
 function factorValue(k, r) {
   const v = { profit: r.p4h, roi: r.roi, nowroi: r.nowRoi, msig: r.msig, entry: r.entry, cons: r.cons, cheap: r.z == null ? null : -r.z,
     main: r.gap == null ? null : -r.gap, speed: r.fillH == null ? null : -r.fillH, liq: r.liq, trend: r.trend, alch: r.alchFloor,
-    steady: r.steady, persist: r.persist, flow: r.flow, crash: r.crash == null ? null : -r.crash }[k];
+    steady: r.steady, persist: r.persist, flow: r.flow, crash: r.crash == null ? null : -r.crash,
+    buyAct: r.buyAct, buyAct1: r.buyAct1, buyFresh: r.buyAge == null ? null : -r.buyAge, sellTight: r.sellSpread == null ? null : -r.sellSpread,
+    buyDir: r.buyDir, gpMargin: r.margin, sizeFit: r.sizeH == null ? null : -r.sizeH }[k];
   return v == null || !isFinite(v) ? null : v;
 }
 const round = (x, d) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;

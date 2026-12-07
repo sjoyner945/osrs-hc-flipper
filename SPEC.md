@@ -152,7 +152,7 @@ profile), measure 6 (track record, needs 14 days of records) and the update-day 
 
 ## Backtest (review spec, change 1)
 
-`tools/backtest.js`, run every 30 minutes by `.github/workflows/backtest.yml`, ranks both modes with this core (settings in
+`tools/backtest.js`, run every 15 minutes by `.github/workflows/backtest.yml` (full logging at most every 25 minutes), ranks both modes with this core (settings in
 `tools/backtest-config.json`) and logs the picks, the ranked items (all of them on Hardcore, the top 150 on the main game) and 50 random excluded items with their check numbers. Each
 record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
 bid; listings fill from share × instant-buy volume at or above the list, what was bought is listed at each 2h check-in (a variant listing
