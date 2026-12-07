@@ -111,6 +111,23 @@ test("alternative bid: last instant-sell + 1 when it's below the past-hour sell 
   assert.equal(altBid(rec({ mkt: 5398, buy: 5400 })), null);                 // older records lack lastLo
 });
 
+test("alternative listing: latest instant-buy - 1 when it is above the past-hour buy VWAP", () => {
+  const { altList } = require("../tools/backtest.js");
+  assert.equal(altList(rec({ mktHi: 177, list: 176, lastHi: 195 })), 194);
+  assert.equal(altList(rec({ mktHi: 177, list: 176, lastHi: 177 })), null);   // not above the VWAP
+  assert.equal(altList(rec({ mktHi: 99, list: 98, lastHi: 120 })), null);     // under 100 gp
+  assert.equal(altList(rec({ mktHi: 177, list: 176 })), null);                // older records lack lastHi
+});
+
+test("alternative listing is scored alongside the real one", () => {
+  // buyers pay 130 throughout: a 125 listing sells at 125 instead of 120
+  const five = blocks(48, () => [95, 100, 130, 100]);
+  const r = evaluate(rec({ mkt: 100, buy: 100, list: 120, mktHi: 120, lastHi: 126 }), 4, five, 0.3, net, 2);
+  assert.equal(r.altList.list, 125);
+  assert.ok(r.altList.seq.realised > r.seq.realised);
+  assert.equal(evaluate(rec(), 4, five, 0.3, net, 2).altList, undefined);
+});
+
 test("alternative bid is scored alongside the real one", () => {
   const five = blocks(48, (k) => [k < 12 ? 100 : 95, 100, 120, 100]);
   const r = evaluate(rec({ mkt: 100, buy: 100, lastLo: 94 }), 4, five, 0.3, net, 2);

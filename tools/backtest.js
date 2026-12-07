@@ -311,6 +311,15 @@ function evaluate(rec, H, five, share, net, checkInH) {
     const a = evaluate(r2, H, five, share, net, checkInH);
     if (a) out.alt = { buy: alt, seq: a.seq };
   }
+  // alternative listing (Dec 7, logged only): the mirror of the alternative bid. When the latest instant-buy is above
+  // the past-hour buy VWAP (e.g. Cosmic rune at 19:50: buyers paying 195 vs a 177 VWAP), list at that trade - 1 gp
+  // instead of under the VWAP; the same 2h price-cut ladder applies. Scored the same way (seq only), real bid kept.
+  const al = altList(rec);
+  if (al != null) {
+    const r4 = Object.assign({}, rec, { lastLo: null, lvl: null, list: al, legs: rec.legs.map((l) => l.side === "sell" ? Object.assign({}, l, { price: al }) : l) });
+    const a = evaluate(r4, H, five, share, net, checkInH);
+    if (a) out.altList = { list: al, seq: a.seq };
+  }
   // price break (Dec 7, logged only): on items where both sides moved to a new level in the 4h window, the prices
   // anchored to the trades since the break, scored the same way (seq only)
   const lv = lvlPrices(rec);
@@ -331,6 +340,11 @@ function altBid(rec) {
   if (rec.kind !== "item" || rec.lastLo == null || rec.mkt == null || rec.buy < 100 || !(rec.lastLo < rec.mkt)) return null;
   const b = rec.lastLo + 1;
   return b < rec.buy ? b : null;
+}
+function altList(rec) {
+  if (rec.kind !== "item" || rec.lastHi == null || rec.mktHi == null || rec.list == null || rec.list < 100 || !(rec.lastHi > rec.mktHi)) return null;
+  const l = rec.lastHi - 1;
+  return l > rec.list ? l : null;
 }
 function exitPrice(blocks, id) {
   const last = blocks.slice(-12); let pv = 0, v = 0;
@@ -385,4 +399,4 @@ if (require.main === module) (async () => {
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice, altBid, lvlPrices, realTrades, EVAL_VERSION };
+module.exports = { evaluate, exitPrice, altBid, altList, lvlPrices, realTrades, EVAL_VERSION };

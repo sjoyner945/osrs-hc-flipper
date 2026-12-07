@@ -164,6 +164,9 @@ Item records also carry the latest trades at ranking time (`lastLo`, `lastLoT`, 
 instant-sell is below the past-hour sell VWAP (mkt) and the bid is 100 gp or more, the evaluator also scores an
 alternative bid of lastLo + 1 gp (if lower than the real bid) and stores it as `alt: { buy, seq }` in the result. Logged
 only; it tests whether the bid should follow the last trade once the bidder behind the hour's VWAP has gone.
+The mirror for listings (Dec 7, logged only): when the latest instant-buy is above the past-hour buy VWAP (mktHi) and
+the listing is 100 gp or more, the evaluator also scores listing at lastHi − 1 gp (if higher than the real listing),
+with the real bid and the same 2h price-cut ladder, as `altList: { list, seq }`.
 
 **Price break** (Dec 7, logged only). For each item the core looks in the 4h window for the split point where both sides
 moved to a new level and stayed there: at least 30 minutes either side, trades on both sides in 3 five-minute blocks
@@ -236,3 +239,8 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   when both sides had sat at 248–250 since a 16:15 dump). On the 17:45 Hardcore snapshot: 52 of 818 items have a
   break (27 down); Bucket of sand found (85 minutes, 248/250 since); in the top 40 only Crystal key (list 25,430 →
   21,751). Ranking unchanged; the backtest compares the anchored prices with the current ones.
+- Dec 7, 2026 (evening): alternative listing scored in the backtest (logged only): latest instant-buy − 1 gp when it is
+  above the past-hour buy VWAP (Cosmic rune: buyers paying 195 against a 177 VWAP, listed at 176). Results gain
+  `altList`; no ranking or page change. Replayed on the cached 13h of blocks (records from 05:55 Dec 7): it applies to
+  about half the ranked items; Hardcore 8h +6.5k → +8.3k a record (ROI 2.0% → 2.8%, better on 295, worse on 85), 4h
+  +1.7k → +1.3k (less sells in time); main game mixed.
