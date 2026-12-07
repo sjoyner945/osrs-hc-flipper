@@ -72,6 +72,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="banner" id="banner" hidden></div>
 <style>
 /* Dec 7: two views, the screener and Edd's real trades */
+#viewScreener[hidden], #viewTrades[hidden] { display: none !important; }
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
 .tabs button + button { border-left: 1px solid var(--line); }
