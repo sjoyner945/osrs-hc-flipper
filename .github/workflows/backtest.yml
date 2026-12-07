@@ -3,22 +3,39 @@ name: Backtest log
 # and a sample of excluded items, and evaluate earlier records at 4h, 8h and 12h. Data lives on the backtest-data
 # branch, which is rewritten as a single commit each run so the repo stays small and the Pages site isn't affected.
 # GitHub's schedule never fired for this repo, so each run also starts the next one: it waits out the rest of its
-# 30 minutes, then dispatches this workflow again (the schedule stays as a backup). Concurrency keeps one chain.
+# 30 minutes, then dispatches this workflow again. The schedule and pushes only run a watchdog (Dec 7): it restarts
+# the chain if no run is active and otherwise does nothing. They used to queue a run behind the chain, which GitHub
+# cancelled (and emailed about as a failure) when the chain's next run queued. Concurrency on the log job keeps one chain.
 on:
   schedule:
     - cron: "3,33 * * * *"
-  push:                       # also run straight after a change to the ranking logic or the logger
+  push:                       # watchdog only: the chain picks up new code at its next run
     branches: [main]
     paths: ["core.js", "tools/**", ".github/workflows/backtest.yml"]
   workflow_dispatch:
 permissions:
   contents: write
   actions: write
-concurrency:
-  group: backtest
-  cancel-in-progress: false
 jobs:
+  watchdog:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restart the chain if it has stopped
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          active=$(gh run list -R "$GITHUB_REPOSITORY" -w backtest.yml -L 30 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.status != \"completed\")] | length")
+          if [ "$active" -gt 0 ]; then echo "Chain running ($active active); nothing to do."; exit 0; fi
+          echo "No active run: restarting the chain."
+          gh workflow run backtest.yml -R "$GITHUB_REPOSITORY" --ref main
   log:
+    if: github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: backtest
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
