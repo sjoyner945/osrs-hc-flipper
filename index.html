@@ -976,7 +976,7 @@ function renderBacktest() {
   // Edd's real trades: completed flips (sales matched to earlier buys) vs what the screener expected
   const T = btData.trades && btData.trades.all;
   if (T) {
-    html.push('<h3 style="margin:14px 0 4px">Real trades (Edd)</h3><div class="summary">' + [["Completed flips", T.flips + " (" + (T.units || 0).toLocaleString() + " items)"],
+    html.unshift('<h3 style="margin:4px 0 4px">Real trades (Edd)</h3><div class="summary">' + [["Completed flips", T.flips + " (" + (T.units || 0).toLocaleString() + " items)"],
       ["Realised profit", gp(T.profit) + (T.roi == null ? "" : " · " + pct(T.roi, 1))], ["Flips that made money", T.winning == null ? "–" : pct(T.winning, 0)],
       ["Buys on ranked items", T.buysOnRanked == null ? "–" : pct(T.buysOnRanked, 0) + " · picks " + pct(T.buysOnPicks, 0)],
       ["Margin per item: screener vs real", T.predictedMargin == null ? "–" : gp(T.predictedMargin) + " vs " + gp(T.realisedMargin)],
