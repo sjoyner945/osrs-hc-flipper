@@ -80,6 +80,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .rtbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rtgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 #rtChart svg { width: 100%; height: auto; display: block; }
+#rtStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
 .rt-up { color: var(--green, #4caf7a); } .rt-down { color: #e06c6c; }
 #rtKeyBox input { font: 16px var(--mono); padding: 8px 10px; min-height: 44px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 22ch; max-width: 100%; }
 </style>
@@ -1289,9 +1290,10 @@ function rtRender() {
     return "<tr><td>" + (i + 1) + ". " + rtName(x.id, RT.offers) + mv + '</td><td class="' + (x.pl >= 0 ? "rt-up" : "rt-down") + '">' + (x.pl >= 0 ? "+" : "") + gp(x.pl) +
       "</td><td>" + (x.cost ? pct(x.pl / x.cost, 1) : "–") + "</td><td>" + x.flips + "</td><td>" + pct(x.wins / x.flips, 0) + "</td></tr>"; };
   const head = "<table><thead><tr><th>Item</th><th>Profit</th><th>Return</th><th>Flips</th><th>Won</th></tr></thead><tbody>";
-  const best = board.filter((x) => x.pl > 0).slice(0, 10), worst = board.filter((x) => x.pl <= 0).slice(-10).reverse();
+  // best: the top 10; worst: the bottom 10 (losers first), never repeating an item already in the best list
+  const best = board.filter((x) => x.pl > 0).slice(0, 10), worst = board.filter((x) => !best.includes(x)).slice(-10).reverse();
   $("rtBest").innerHTML = best.length ? head + best.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No winning flips in this period yet.</p>';
-  $("rtWorst").innerHTML = worst.length ? head + worst.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No losing flips in this period.</p>';
+  $("rtWorst").innerHTML = worst.length ? head + worst.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">Not enough items yet to show a bottom ten.</p>';
   $("rtOpen").innerHTML = open.length ? "<table><thead><tr><th>Item</th><th>Side</th><th>Filled</th><th>Price</th><th>Started</th></tr></thead><tbody>" +
     open.sort((a, b) => b.start - a.start).map((o) => "<tr><td>" + rtName(o.id, RT.offers) + "</td><td>" + (o.buy ? "Buy" : "Sell") + "</td><td>" + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") +
       "</td><td>" + full(o.price) + "</td><td>" + hrs((now - o.start) / 3600) + " ago</td></tr>").join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No open offers.</p>';
@@ -1309,8 +1311,8 @@ function rtChart(flips, t0, t1) {
     rtName(f.id, RT.offers) + ": " + (f.profit >= 0 ? "+" : "") + gp(f.profit) + " (" + f.qty + " items)</title></circle>").join("");
   $("rtChart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumulative profit over the period, ' + gp(cum) + ' at the end">' +
     '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--line)" stroke-dasharray="4 4"/>' +
-    '<text x="' + (L - 6) + '" y="' + (Y(hi) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(hi) + "</text>" +
-    (lo < 0 ? '<text x="' + (L - 6) + '" y="' + (Y(lo) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(lo) + "</text>" : "") +
+    (Y(0) - Y(hi) > 14 ? '<text x="' + (L - 6) + '" y="' + (Y(hi) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(hi) + "</text>" : "") +
+    (lo < 0 && Y(lo) - Y(0) > 14 ? '<text x="' + (L - 6) + '" y="' + (Y(lo) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(lo) + "</text>" : "") +
     '<text x="' + (L - 6) + '" y="' + (Y(0) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">0</text>' +
     '<text x="' + L + '" y="' + (H - 8) + '" font-size="11" fill="var(--muted)">' + fmt(t0) + "</text>" +
     '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="11" fill="var(--muted)">now</text>' +
