@@ -343,7 +343,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
   <div class="rtbar">
     <div class="seg" role="group" aria-label="Period">
-      <button type="button" data-p="today" aria-pressed="false">Today</button><button type="button" data-p="7d" aria-pressed="true">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="false">All</button>
+      <button type="button" data-p="today" aria-pressed="true">Today</button><button type="button" data-p="7d" aria-pressed="false">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="false">All</button>
     </div>
     <button type="button" id="rtRefresh">Refresh</button>
   </div>
@@ -1237,7 +1237,7 @@ $("tabTrades").addEventListener("click", () => showView("trades"));
 
 // ---- Real trades: read Edd's file straight from the receiver in Sam's Drive (read key kept in this browser) ----
 const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
-const RT = { offers: null, files: [], at: 0, period: "7d", busy: false };
+const RT = { offers: null, files: [], at: 0, period: "today", busy: false };
 const rtKey = () => { try { return localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) { return ""; } };
 $("rtKeySave").addEventListener("click", () => { const k = $("rtKey").value.trim(); if (!k) return;
   try { localStorage.setItem("hcvalue.tradesKey", k); } catch (e) {} $("rtKey").value = ""; rtLoad(true); });
@@ -1279,7 +1279,7 @@ function rtRender() {
   const open = RT.offers.filter((o) => !o.closed);
   const stat = (k, v, cls) => '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '" style="font-size:1.35rem">' + v + "</div></div>";
   $("rtStats").innerHTML = stat("Profit", (pl >= 0 ? "+" : "") + gp(pl), pl >= 0 ? "rt-up" : "rt-down") + stat("Return", cost ? pct(pl / cost, 1) : "–") +
-    stat("Flips", flips.length + " · " + flips.reduce((s, f) => s + f.qty, 0).toLocaleString("en-GB") + " items") + stat("Made money", flips.length ? pct(wins / flips.length, 0) : "–") +
+    stat("Flips", String(flips.length)) + stat("Made money", flips.length ? pct(wins / flips.length, 0) : "–") +
     stat("Open offers", open.length + (open.length ? " · " + gp(open.filter((o) => o.buy).reduce((s, o) => s + o.qty * o.price, 0)) + " bought" : ""));
   rtChart(flips, from || (flips.length ? flips[0].bought : now), now);
   // leaderboard, with the change in place against the period before
