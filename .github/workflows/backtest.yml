@@ -27,8 +27,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # a run left queued for over 30 minutes never started (Dec 7: one sat queued from 19:18 to 22:00 and the
+          # watchdog counted it as active): cancel it, then decide as if it weren't there
+          stuck=$(gh run list -R "$GITHUB_REPOSITORY" -w backtest.yml -L 30 --json databaseId,status,createdAt \
+            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.status == \"queued\" or .status == \"pending\" or .status == \"waiting\" or .status == \"requested\") | select((now - (.createdAt | fromdateiso8601)) > 1800) | .databaseId] | join(\" \")")
+          for id in $stuck; do echo "Run $id has been queued over 30 minutes: cancelling it."; gh run cancel "$id" -R "$GITHUB_REPOSITORY" || true; done
+          skip=$(echo "$stuck" | tr ' ' ',')
           active=$(gh run list -R "$GITHUB_REPOSITORY" -w backtest.yml -L 30 --json databaseId,status \
-            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.status != \"completed\")] | length")
+            --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID) | select(.status != \"completed\") | select((.databaseId | tostring) as \$i | \",$skip,\" | contains(\",\" + \$i + \",\") | not)] | length")
           if [ "$active" -gt 0 ]; then echo "Chain running ($active active); nothing to do."; exit 0; fi
           echo "No active run: restarting the chain."
           gh workflow run backtest.yml -R "$GITHUB_REPOSITORY" --ref main
