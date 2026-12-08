@@ -105,3 +105,12 @@ test("RuneLite slots: the real offer price for each open offer, from the right a
   assert.equal(a[0].price, 146); assert.equal(a[1].price, 281); assert.equal(a[1].avg, 279); assert.equal(a[2].price, 0);   // slot 5 unknown
   assert.deepEqual(T.geSlotsOf(file, ["Nobody"]), {});   // two profiles and no name match: none chosen
 });
+
+test("advice: hedged raise when only the average fill price is known; a suggested switch carries its pick", () => {
+  const { adviseOffer } = require("../tools/trades.js"), now = 100000, r = { ok: true, buy: 281, sell: 299, p4h: 1 };
+  const part = { id: "566", buy: true, qty: 160, asked: 1500, price: 279, start: now - 4000, at: now - 4000 };
+  assert.match(adviseOffer(part, r, now, null).text, /if your bid is below 281/);
+  assert.match(adviseOffer(Object.assign({}, part, { listed: true }), r, now, null).text, /raise the bid to 281/);
+  const none = adviseOffer({ id: "1", buy: true, qty: 0, asked: 10, price: 0, start: now - 4300, at: now - 4300 }, r, now, { id: "9", name: "Gold ore", p4h: 36000 });
+  assert.equal(none.alt.name, "Gold ore");   // so the next offer is offered a different pick
+});

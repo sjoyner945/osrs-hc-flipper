@@ -81,7 +81,7 @@ function adviseOffer(o, r, now, alt, net) {
   // an offer with no fills yet has no price in the file: judge it on time alone
   if (!o.price) {
     if (since < STALL) return { act: "keep", text: "Placed " + m(since) + "m ago (its price shows after the first fill)" };
-    return { act: "raise", price: o.buy ? r.buy : null, text: o.buy ? "No fills in " + m(since) + "m: if your bid is below the screener's " + r.buy.toLocaleString("en-GB") + ", raise it to that" + (alt && since >= SWAP ? "; or cancel and try " + altTxt : "")
+    return { act: "raise", price: o.buy ? r.buy : null, alt: o.buy && alt && since >= SWAP ? alt : null, text: o.buy ? "No fills in " + m(since) + "m: if your bid is below the screener's " + r.buy.toLocaleString("en-GB") + ", raise it to that" + (alt && since >= SWAP ? "; or cancel and try " + altTxt : "")
       : "Nothing sold in " + m(since) + "m: if you listed above " + Math.round(r.curHi != null ? r.curHi : r.sell).toLocaleString("en-GB") + " (what buyers pay now), lower to that" };
   }
   if (o.buy) {
@@ -90,7 +90,10 @@ function adviseOffer(o, r, now, alt, net) {
       const why = left <= 0 ? "no margin left at your price (buyers pay ~" + Math.round(r.sell) + ")" : "it no longer passes the screener's checks" + (r.why && r.why[0] ? " (" + r.why[0] + ")" : "");
       return { act: alt ? "switch" : "cancel", alt: alt || null, text: "Cancel" + (o.qty ? " the rest and list the " + o.qty.toLocaleString("en-GB") + " bought" : "") + ": " + why + (altTxt ? ". Try " + altTxt : "") };
     }
-    if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: raise the bid to " + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
+    // without RuneLite's slot price, a part-filled offer's price is only the average paid so far, which can sit below
+    // the bid: hedge the advice
+    const exact = o.listed === true || !o.qty;
+    if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: " + (exact ? "raise the bid to " : "if your bid is below " + r.buy.toLocaleString("en-GB") + ", raise it to ") + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
     if (since >= SWAP && alt && alt.p4h > (r.p4h || 0) * 1.5) return { act: "switch", alt, text: "Not filling for " + m(since) + "m at a fair bid: cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
