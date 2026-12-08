@@ -283,3 +283,6 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
 - Dec 8, 2026: "Not for flipping" on Edd's offers: dismisses an open offer (by offer) or bought-not-listed stock (by
   item, up to its latest buy, so a later buy shows again), kept in the browser (`hcvalue.dismissed`); a footer counts
   them with Show/Hide, and each shown dismissed entry has Undo. The GE slot count still includes dismissed offers.
+- Dec 8, 2026: the listing ladder in Edd's offers counts from when the stock was bought (`heldSince`: the latest
+  completed buy of the item before the listing), not from the listing itself: lowering a price re-lists it, which
+  restarted the ladder at its first step each time. A cut still waits for the listing to have had an hour.

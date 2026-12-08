@@ -129,3 +129,13 @@ test("to list: completed buys not yet sold or listed, with a listing price", () 
   assert.equal(a.act, "list"); assert.equal(a.price, 161);
   assert.equal(T.adviseListing(u[0], { sell: 140 }, now).act, "lower");
 });
+
+test("advice: the listing ladder counts from when the stock was bought, so a re-listed cut keeps stepping down", () => {
+  const { adviseOffer, withHeldSince } = require("../tools/trades.js"), now = 100000, r = { ok: true, buy: 100, sell: 132, curHi: 132, curLo: 100 };
+  // bought 4.5h ago, already cut once (re-listed at 132 1.5h ago): next step is 25% of the way to sellers' price
+  const o = { id: "5", buy: false, qty: 0, asked: 50, price: 132, start: now - 5400, at: now - 5400, heldSince: now - 4.5 * 3600 };
+  const a = adviseOffer(o, r, now, null); assert.equal(a.act, "lower"); assert.equal(a.price, 124);
+  assert.equal(adviseOffer(Object.assign({}, o, { heldSince: undefined }), r, now, null).act, "keep");   // listing's own age: under 2h
+  const open = withHeldSince([o], [{ id: "5", buy: true, closed: true, at: now - 16000 }, { id: "5", buy: true, closed: true, at: now - 20000 }]);
+  assert.equal(open[0].heldSince, now - 16000);
+});

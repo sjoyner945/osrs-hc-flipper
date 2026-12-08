@@ -375,7 +375,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208g"></script>
+<script src="tools/trades.js?v=20261208h"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1298,6 +1298,7 @@ async function rtLoad(force) {
       if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
     const accounts = list.files.map((f) => f.name.replace(/\.json$/, "")).filter((n) => n !== "ge-slots");
     if (slotsFile) open = Trades.applySlots(open, Trades.geSlotsOf(slotsFile, accounts));
+    open = Trades.withHeldSince(open, offers);
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
     const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every minute while this tab is open.";

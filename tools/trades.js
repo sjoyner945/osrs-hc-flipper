@@ -98,13 +98,15 @@ function adviseOffer(o, r, now, alt, net) {
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
   }
-  // selling: the price-cut ladder, one step per 2h check-in since it was listed: buyers' price now, then 25/50/75% of the
-  // way to sellers' price, then sellers' price; never raised by the ladder
-  const k = Math.floor(age / CHECK);
-  if (k >= 1 && since >= CHECK / 2) {
+  // selling: the price-cut ladder, one step per 2h check-in since the stock was bought (o.heldSince; lowering a listing
+  // re-lists it, so the listing's own age would restart the ladder each time): buyers' price now, then 25/50/75% of the
+  // way to sellers' price, then sellers' price; never raised by the ladder. A cut waits until the listing has had an
+  // hour at its price.
+  const held = now - (o.heldSince && o.heldSince < (o.start || now) ? o.heldSince : (o.start || now)), k = Math.floor(held / CHECK);
+  if (k >= 1 && age >= CHECK / 2 && since >= CHECK / 2) {
     const f = k - 1 < LADDER_STEPS.length ? LADDER_STEPS[k - 1] : 1, hi = r.curHi != null ? r.curHi : r.sell, lo = r.curLo != null ? r.curLo : r.buy;
     const to = Math.round(hi - f * (hi - lo));
-    if (to < o.price) return { act: "lower", price: to, text: "Unsold after " + (age / 3600).toFixed(1) + "h: lower the listing to " + to.toLocaleString("en-GB") + (f ? " (" + f * 100 + "% of the way to sellers' price)" : " (what buyers pay now)") };
+    if (to < o.price) return { act: "lower", price: to, text: "Unsold " + (held / 3600).toFixed(1) + "h after buying: lower the listing to " + to.toLocaleString("en-GB") + (f ? " (" + f * 100 + "% of the way to sellers' price)" : " (what buyers pay now)") };
   }
   const hiNow = r.curHi != null ? r.curHi : r.sell, over = o.price / hiNow - 1;
   const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), so it may not sell" + (k < 1 ? " before the 2h check-in" : "") : "";
@@ -131,6 +133,13 @@ function unlistedOf(offers, open, now, hours) {
     out.push({ id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });
   }
   return out.sort((a, b) => b.at - a.at);
+}
+// when the stock behind each open listing was bought: the latest completed buy of the item before the listing started
+// (for the ladder in adviseOffer). offers: offersOf.
+function withHeldSince(open, offers) {
+  return open.map((o) => { if (o.buy) return o;
+    const b = offers.filter((x) => x.buy && x.closed && x.id === String(o.id) && x.at <= (o.start || Infinity)).reduce((m, x) => Math.max(m, x.at), 0);
+    return b ? Object.assign({}, o, { heldSince: b }) : o; });
 }
 // listing advice for stock bought but not listed: the screener's list price (what buyers pay), against the average cost
 function adviseListing(h, r, now, net) {
@@ -221,6 +230,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
