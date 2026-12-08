@@ -1329,16 +1329,18 @@ function renderOffers() {
     if (adv.alt) fi++;
     const name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
     const d = document.createElement("div"); d.className = "row";
+    // one meta block (the row grid has a single meta area): the offer on the first line, the advice under it
     const meta = document.createElement("div"); meta.className = "meta";
+    const info = document.createElement("div"), advEl = document.createElement("div"); advEl.style.marginTop = "4px";
     const chip = document.createElement("span"); chip.className = "chip " + cls[adv.act]; chip.textContent = label[adv.act];
     const txt = document.createElement("span"); txt.textContent = " " + adv.text;
-    meta.append(chip, txt);
+    advEl.append(chip, txt);
     if (adv.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "See " + adv.alt.name; b.style.marginLeft = "6px";
-      b.addEventListener("click", () => openDetail(adv.alt.id)); meta.appendChild(b); }
-    const info = document.createElement("div"); info.className = "meta";
+      b.addEventListener("click", () => openDetail(adv.alt.id)); advEl.appendChild(b); }
+    meta.append(info, advEl);
     info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + " at " + full(o.price) + " · open " + hrs((now - o.start) / 3600) +
       (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
-    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? "New price" : "Price", adv.price || o.price), info, meta);
+    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? "New price" : "Price", adv.price || o.price), meta);
     g.appendChild(d);
   }
 }
