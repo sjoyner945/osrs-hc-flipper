@@ -1376,23 +1376,37 @@ function rtRender() {
 }
 // the worm: cumulative profit through the period, one step per completed flip
 function rtChart(flips, t0, t1) {
-  const W = 640, H = 230, L = 58, R = 12, T = 12, B = 28;
+  // Dec 8: gridlines and labels on both axes (gp ticks at round values; times or dates at round intervals)
+  const W = 640, H = 240, L = 58, R = 14, T = 12, B = 34;
   let cum = 0; const pts = [[t0, 0]].concat(flips.map((f) => [f.sold, cum += f.profit])); pts.push([t1, cum]);
-  const ys = pts.map((p) => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = (hi - lo || 1) * 0.08;
-  const X = (t) => L + (W - L - R) * (t1 > t0 ? (t - t0) / (t1 - t0) : 1), Y = (v) => T + (H - T - B) * (1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)));
+  const ys = pts.map((p) => p[1]), lo0 = Math.min(0, ...ys), hi0 = Math.max(0, ...ys);
+  // round y ticks: a step of 1, 2 or 5 × 10^n giving about 5 ticks
+  const span = (hi0 - lo0) || 1, raw = span / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 5, 10].map((k) => k * mag).find((x) => x >= raw);
+  const lo = Math.floor(lo0 / step) * step, hi = Math.ceil(hi0 / step) * step || step;
+  const X = (t) => L + (W - L - R) * (t1 > t0 ? (t - t0) / (t1 - t0) : 1), Y = (v) => T + (H - T - B) * (1 - (v - lo) / ((hi - lo) || 1));
   let d = "M" + X(pts[0][0]).toFixed(1) + "," + Y(0).toFixed(1);
   for (let i = 1; i < pts.length; i++) d += "H" + X(pts[i][0]).toFixed(1) + "V" + Y(pts[i][1]).toFixed(1);
-  const col = cum >= 0 ? "#4caf7a" : "#e06c6c", fmt = (t) => new Date(t * 1000).toLocaleString("en-GB", t1 - t0 > 2 * 86400 ? { day: "numeric", month: "short" } : { hour: "2-digit", minute: "2-digit" });
+  const col = cum >= 0 ? "#4caf7a" : "#e06c6c";
+  const grid = [], txt = (x, y, a, t) => '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + a + '" font-size="11" fill="var(--muted)">' + t + "</text>";
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    grid.push('<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="var(--line)"' + (Math.abs(v) < step / 2 ? "" : ' stroke-opacity=".5"') + "/>");
+    grid.push(txt(L - 6, Y(v) + 4, "end", Math.abs(v) < step / 2 ? "0" : (v > 0 ? "+" : "") + gp(v)));
+  }
+  // x ticks: the round interval (hours or days) giving 4–7 ticks, in London time
+  const dur = t1 - t0, steps = [1800, 3600, 7200, 10800, 21600, 43200, 86400, 2 * 86400, 7 * 86400, 14 * 86400];
+  const xs = steps.find((x) => dur / x <= 6) || steps[steps.length - 1], days = xs >= 86400;
+  const lond = (t) => new Date(t * 1000).toLocaleString("en-GB", days ? { day: "numeric", month: "short", timeZone: "Europe/London" } : { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+  const off = (() => { const dt = new Date(t0 * 1000), h = +dt.toLocaleString("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" }); return (dt.getUTCHours() - h) * 3600; })();   // London vs UTC
+  for (let t = Math.ceil((t0 - off) / xs) * xs + off; t <= t1; t += xs) {
+    if (X(t) < L + 8 || X(t) > W - R - 8) continue;
+    grid.push('<line x1="' + X(t).toFixed(1) + '" x2="' + X(t).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-opacity=".5"/>');
+    grid.push(txt(X(t), H - B + 15, "middle", lond(t)));
+  }
+  if (!days && dur > 86400) grid.push(txt(L, H - 4, "start", new Date(t0 * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" })));
   const dots = flips.map((f, i) => '<circle cx="' + X(f.sold).toFixed(1) + '" cy="' + Y(pts[i + 1][1]).toFixed(1) + '" r="3.5" fill="' + (f.profit >= 0 ? "#4caf7a" : "#e06c6c") + '"><title>' +
-    rtName(f.id, RT.offers) + ": " + (f.profit >= 0 ? "+" : "") + gp(f.profit) + " (" + f.qty + " items)</title></circle>").join("");
-  $("rtChart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumulative profit over the period, ' + gp(cum) + ' at the end">' +
-    '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--line)" stroke-dasharray="4 4"/>' +
-    (Y(0) - Y(hi) > 14 ? '<text x="' + (L - 6) + '" y="' + (Y(hi) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(hi) + "</text>" : "") +
-    (lo < 0 && Y(lo) - Y(0) > 14 ? '<text x="' + (L - 6) + '" y="' + (Y(lo) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">' + gp(lo) + "</text>" : "") +
-    '<text x="' + (L - 6) + '" y="' + (Y(0) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)">0</text>' +
-    '<text x="' + L + '" y="' + (H - 8) + '" font-size="11" fill="var(--muted)">' + fmt(t0) + "</text>" +
-    '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="11" fill="var(--muted)">now</text>' +
-    '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.5"/>' + dots + "</svg>";
+    rtName(f.id, RT.offers) + ": " + (f.profit >= 0 ? "+" : "") + gp(f.profit) + " (" + f.qty + " items) · " + new Date(f.sold * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</title></circle>").join("");
+  $("rtChart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumulative profit over the period, ' + gp(cum) + ' at the end">' + grid.join("") +
+    '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.5"/>' + dots + txt(W - R, T + 10, "end", "now " + (cum >= 0 ? "+" : "") + gp(cum)) + "</svg>";
   $("rtChartNote").textContent = flips.length ? "Each step is a completed flip; tap or hover a dot for the item." : "No completed flips in this period yet.";
 }
 // #trades-demo: made-up trades, to check the tab's layout without the read key (no real data involved)
