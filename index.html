@@ -375,7 +375,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208h"></script>
+<script src="tools/trades.js?v=20261208i"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1313,7 +1313,7 @@ async function rtLoad(force) {
 // bought-not-listed stock by item up to the latest buy at the time (a later buy of the item shows again)
 function dismissed() { try { return JSON.parse(localStorage.getItem("hcvalue.dismissed") || "{}"); } catch (e) { return {}; } }
 function setDismissed(d) { try { localStorage.setItem("hcvalue.dismissed", JSON.stringify(d)); } catch (e) {} }
-var showDismissed = false;
+var showDismissed = false, showToList = false;
 function dismissBtn(label, apply) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.style.marginLeft = "6px"; b.textContent = label;
   b.addEventListener("click", () => { const d = dismissed(); apply(d); setDismissed(d); renderOffers(); }); return b; }
 function renderOffers() {
@@ -1338,7 +1338,7 @@ function renderOffers() {
   const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
   const nDis = allOpen.filter(isDisO).length + allToList.filter(isDisH).length;
   const openShown = showDismissed ? allOpen : allOpen.filter((o) => !isDisO(o)), toList = showDismissed ? allToList : allToList.filter((x) => !isDisH(x));
-  const footer = () => { if (!nDis) return; const f = document.createElement("div"); f.className = "meta"; f.style.margin = "8px 0 2px";
+  const footer = () => { if (!nDis) return; const f = document.createElement("div"); f.className = "note"; f.style.margin = "8px 12px 6px";
     f.textContent = nDis + " dismissed as not for flipping "; const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn";
     b.textContent = showDismissed ? "Hide them" : "Show them"; b.addEventListener("click", () => { showDismissed = !showDismissed; renderOffers(); }); f.appendChild(b); g.appendChild(f); };
   if (!openShown.length && !toList.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; footer(); return; }
@@ -1368,10 +1368,18 @@ function renderOffers() {
     d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? (o.price ? "New price" : "Screener bid") : o.qty && !o.listed ? "Avg so far" : "Price", adv.price || o.price || (r ? (o.buy ? r.buy : r.sell) : 0)), meta);
     g.appendChild(d);
   }
-  // bought in the last 48h but not sold or listed yet (Trades.unlistedOf): what to list it at
-  if (toList.length) {
-    const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Bought, not listed yet (last 48h; anything kept or used shows here too):"; g.appendChild(h);
-    for (const x of toList) {
+  // bought in the last 48h but not sold or listed yet (Trades.unlistedOf): what to list it at. Folded by default; leaves
+  // out items he's still buying (he lists those when the buy finishes) and small amounts (under 50k gp at cost:
+  // supplies and the like)
+  const toListShown = toList.filter((x) => !openShown.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000);
+  const nSmall = toList.length - toListShown.length;
+  if (toListShown.length || nSmall) {
+    const h = document.createElement("button"); h.type = "button"; h.className = "lockbtn"; h.style.margin = "10px 12px 6px"; h.style.justifySelf = "start";
+    h.textContent = (showToList ? "▾ " : "▸ ") + "Bought, not listed yet: " + toListShown.length + (nSmall ? " (+" + nSmall + " small or still buying, not shown)" : "");
+    h.addEventListener("click", () => { showToList = !showToList; renderOffers(); }); g.appendChild(h);
+  }
+  if (showToList && toListShown.length) {
+    for (const x of toListShown) {
       const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id));
       const name = (D.map && D.map[x.id] && D.map[x.id].n) || x.name || "Item " + x.id;
       const d = document.createElement("div"); d.className = "row";

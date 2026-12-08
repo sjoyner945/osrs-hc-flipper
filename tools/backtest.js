@@ -427,6 +427,17 @@ if (require.main === module) (async () => {
   }
   try { const t = await realTrades(meta); if (t) summary.trades = t; }
   catch (e) { console.error("trades", e); summary.trades = { error: String(e.message || e) }; }
+  // "play like Edd" simulation over every archived price block (Dec 8): one summary per run, sim/summary-hc.json
+  try {
+    const S = require("./sim.js"), { runs, blocks } = S.load(DIR, "hc", 0), cash = CONFIG.settings.hc.cash;
+    if (runs.length && blocks.length) {
+      const variants = {}; for (const [label, o] of S.VARIANTS) variants[label] = S.simulate(runs, blocks, Object.assign({ cash }, o));
+      fs.mkdirSync(path.join(DIR, "sim"), { recursive: true });
+      fs.writeFileSync(path.join(DIR, "sim", "summary-hc.json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), from: blocks[0].t, to: blocks[blocks.length - 1].t + 300,
+        cash, defaults: S.DEFAULTS, variants }));
+      summary.sim = { runs: runs.length, blocks: blocks.length };
+    }
+  } catch (e) { console.error("sim", e); summary.sim = { error: String(e.message || e) }; }
   prune();
   writeIndex(summary);
   console.log(JSON.stringify(summary));

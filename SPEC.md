@@ -286,3 +286,14 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
 - Dec 8, 2026: the listing ladder in Edd's offers counts from when the stock was bought (`heldSince`: the latest
   completed buy of the item before the listing), not from the listing itself: lowering a price re-lists it, which
   restarted the ladder at its first step each time. A cut still waits for the listing to have had an hour.
+- Dec 8, 2026: "Bought, not listed yet" is folded by default and leaves out items with an open buy offer (still
+  buying) and positions under 50k gp at cost; its header no longer uses the `.meta` class, whose `grid-row: 2` put it
+  under the first offer.
+- Dec 8, 2026: "play like Edd" simulation (`tools/sim.js`, run in each backtest run → `sim/summary-hc.json`): a check
+  every 30 minutes from 08:00 to 23:00 London time, none overnight; at each check the Edd's offers advice is
+  followed (raise, switch, cancel, lower), held stock is listed at the screener's list price, and free GE slots (8)
+  get the picks (top 30 by score, highest p4h first; at most a third of cash each). The screener's state at a check is
+  that run's records; offers fill from the archived five-minute blocks at the backtest's share (30%). Variants:
+  full advice, raises and cuts without switches, cuts only, no changes, checks every 60 minutes, round the clock.
+  Reports realised profit on flips (Edd's measure: win rate of completed sales), and the end result with stock valued
+  at sellers' (worst) and buyers' (best) prices.

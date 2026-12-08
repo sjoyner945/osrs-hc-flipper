@@ -1,0 +1,174 @@
+// "Play like Edd" simulation (Dec 8). Instead of scoring each pick on its own at a fixed 4h/8h mark, this plays the
+// screener the way Edd does: a check every 30 minutes through the day (none overnight, offers left in), and at each
+// check it follows the Edd's offers advice (Trades.adviseOffer: raise a stalled bid, cancel and switch, lower a listing
+// down the ladder), lists anything bought (Trades.adviseListing), and fills free GE slots with the screener's picks.
+// Offers fill between checks from the real five-minute trades, at the same share of volume as the backtest.
+//
+// Inputs come from the backtest data branch: the screener's state at each check is that run's records (every ranked
+// item, and since Dec 8 every excluded one), and the prices are the archived five-minute blocks.
+//   node tools/sim.js <data dir> [--cash 10m] [--from 2026-12-08] [--mode hc]
+"use strict";
+const fs = require("fs"), path = require("path"), zlib = require("zlib");
+const T = require("./trades.js");
+
+const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 1 / 3, pool: 30 };
+
+const hourIn = (ts, tz) => +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(ts * 1000));
+const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.dayEnd ? h >= o.dayStart && h < o.dayEnd : h >= o.dayStart || h < o.dayEnd; };
+
+// the screener's view of an item at a check, in the shape adviseOffer expects (core.js engine row)
+function rOf(rec) {
+  if (!rec) return null;
+  return { ok: rec.sample !== "excluded", buy: rec.buy, sell: rec.list, curHi: rec.mktHi, curLo: rec.mkt, p4h: rec.p4h || 0,
+    why: rec.failedChecks && rec.failedChecks.length ? ["fails check " + rec.failedChecks.join(", ")] : [] };
+}
+
+// runs: [{ ts, recs: Map(id -> record) }] sorted by ts; blocks: [{ t, d: { id: [lo, loVol, hi, hiVol] } }] sorted by t;
+// score(rec): the ranking score (default: the score logged with the record)
+function simulate(runs, blocks, opts) {
+  const o = Object.assign({}, DEFAULTS, opts || {}), score = o.score || ((r) => r.score);
+  const st = { cash: o.cash, offers: [], holds: new Map(), flips: [], n: 0, counts: { checks: 0, buys: 0, lists: 0, raise: 0, switch: 0, cancel: 0, lower: 0 }, inMarket: [] };
+  const hold = (id, lot) => { if (lot.qty > 1e-9) (st.holds.get(id) || st.holds.set(id, []).get(id)).push(lot); };
+  // a listing's sales so far become flips (matched first-in-first-out to its lots) when it ends or is re-listed
+  const closeSell = (of, keepRest) => {
+    for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (of.price - l.price) });
+    const rest = of.lots.map((l) => ({ qty: l.qty - l.sold, price: l.price, at: l.at, sold: 0 })).filter((l) => l.qty > 1e-9);
+    if (!keepRest) for (const l of rest) hold(of.id, { qty: l.qty, price: l.price, at: l.at });
+    return rest;
+  };
+  const fill = (b) => {
+    for (const of of st.offers) {
+      const x = b.d[of.id]; if (!x) continue;
+      if (of.buy) {
+        if (x[0] == null || !x[1] || x[0] > of.price) continue;
+        const n = Math.min(of.asked - of.qty, o.share * x[1]); if (n <= 1e-9) continue;
+        of.qty += n; st.cash -= n * of.price; of.at = b.t;
+      } else {
+        if (x[2] == null || !x[3] || x[2] < of.price) continue;
+        let n = Math.min(of.asked - of.qty, o.share * x[3]); if (n <= 1e-9) continue;
+        of.qty += n; st.cash += n * of.price; of.at = b.t;
+        for (const l of of.lots) { const k = Math.min(n, l.qty - l.sold); l.sold += k; n -= k; if (n <= 1e-9) break; }
+      }
+    }
+  };
+  const check = (run) => {
+    const now = run.ts, rec = (id) => run.recs.get(String(id)), day = daytime(now, o);
+    st.counts.checks++;
+    // 1. finished offers: bought stock is collected, finished listings become flips
+    st.offers = st.offers.filter((of) => {
+      if (of.qty < of.asked - 1e-6) return true;
+      if (of.buy) hold(of.id, { qty: of.qty, price: of.price, at: of.at }); else closeSell(of, false);
+      return false;
+    });
+    // free picks for switches: the picker's choices in items with no offer or stock (computed before slots are used)
+    const busy = new Set([...st.offers.map((x) => x.id), ...st.holds.keys()]);
+    const ranked = [...run.recs.values()].filter((r) => r.kind === "item" && r.sample !== "excluded" && r.buy > 0 && r.Q >= 1);
+    const pool = ranked.sort((a, b) => score(b) - score(a)).slice(0, o.pool).sort((a, b) => (b.p4h || 0) - (a.p4h || 0));
+    const free = pool.filter((r) => !busy.has(String(r.ids[0]))).map((r) => ({ id: String(r.ids[0]), name: String(r.ids[0]), p4h: r.p4h || 0 }));
+    // 2. the advice on each open offer
+    if (o.advice !== "none") {
+      let fi = 0;
+      for (const of of st.offers.slice()) {
+        if (of.buy && o.advice !== "full" && o.advice !== "noswitch") continue;   // advice: full | noswitch (raises and cuts) | ladder (cuts only) | none
+        const a = T.adviseOffer(of, rOf(rec(of.id)), now, free[fi] || null);
+        if (a.alt) fi++;
+        if (of.buy && a.act === "raise" && a.price && a.price > of.price) {
+          // a changed offer is a new one: what was bought is collected, the rest re-placed at the new price
+          hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts.raise++;
+          Object.assign(of, { asked: of.asked - of.qty, qty: 0, price: a.price, start: now, at: now });
+        } else if (of.buy && (a.act === "switch" || a.act === "cancel") && o.advice === "full") {
+          hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts[a.act]++;
+          st.offers.splice(st.offers.indexOf(of), 1);
+        } else if (!of.buy && a.act === "lower" && a.price < of.price) {
+          const rest = closeSell(of, true); st.counts.lower++;
+          Object.assign(of, { lots: rest, asked: rest.reduce((s, l) => s + l.qty, 0), qty: 0, price: a.price, start: now, at: now });
+        }
+      }
+      st.offers = st.offers.filter((x) => x.asked > 1e-9);
+    }
+    // 3. list what's held (one listing per item), at the screener's list price, or the average cost when it has none
+    for (const [id, lots] of [...st.holds]) {
+      if (st.offers.length >= o.geSlots) break;
+      const qty = lots.reduce((s, l) => s + l.qty, 0); if (qty <= 1e-9) { st.holds.delete(id); continue; }
+      const cost = lots.reduce((s, l) => s + l.qty * l.price, 0) / qty, a = T.adviseListing({ id, qty, cost }, rOf(rec(id)), now);
+      st.offers.push({ uuid: "s" + st.n++, id, buy: false, price: a.price || Math.ceil(cost), asked: qty, qty: 0, start: now, at: now,
+        heldSince: Math.max(...lots.map((l) => l.at)), lots: lots.map((l) => Object.assign({ sold: 0 }, l)) });
+      st.holds.delete(id); st.counts.lists++;
+    }
+    // 4. free GE slots: the picks, during the day only (overnight, offers are left as they are)
+    if (day) {
+      const busy2 = new Set([...st.offers.map((x) => x.id), ...st.holds.keys()]);
+      const committed = () => st.offers.reduce((s, x) => s + (x.buy ? (x.asked - x.qty) * x.price : 0), 0);
+      for (const r of pool) {
+        const id = String(r.ids[0]); if (busy2.has(id) || st.offers.length >= o.geSlots) continue;
+        const freeCash = st.cash - committed(), slotsLeft = o.geSlots - st.offers.length;
+        const budget = Math.min(freeCash / slotsLeft, o.cash * o.maxShare), qty = Math.min(r.Q, Math.floor(budget / r.buy));
+        if (qty < 1) continue;
+        st.offers.push({ uuid: "b" + st.n++, id, buy: true, price: r.buy, asked: qty, qty: 0, start: now, at: now });
+        busy2.add(id); st.counts.buys++;
+      }
+    }
+    st.inMarket.push(1 - Math.max(0, st.cash - st.offers.reduce((s, x) => s + (x.buy ? (x.asked - x.qty) * x.price : 0), 0)) / o.cash);
+  };
+  // walk the timeline: blocks fill offers; a check runs on the run at or after each 30-minute mark (daytime only;
+  // overnight there are no checks at all)
+  let bi = 0, lastCheck = -Infinity, lastRun = null;
+  for (const run of runs) {
+    while (bi < blocks.length && blocks[bi].t < run.ts) fill(blocks[bi++]);
+    if (bi >= blocks.length) break;
+    lastRun = run;
+    if (daytime(run.ts, o) && run.ts - lastCheck >= o.checkMin * 60 - 120) { check(run); lastCheck = run.ts; }
+  }
+  while (bi < blocks.length) fill(blocks[bi++]);
+  // the end: value stock still held, listed or bought in open offers at sellers' price (the worst case) and at buyers' price
+  const val = (id, q, cost, side) => { const r = lastRun && lastRun.recs.get(String(id)); const p = r ? (side === "lo" ? r.mkt : r.mktHi) : cost; return q * (p || cost); };
+  let lo = 0, hi = 0;
+  for (const [id, lots] of st.holds) for (const l of lots) { lo += val(id, l.qty, l.price, "lo"); hi += val(id, l.qty, l.price, "hi"); }
+  for (const of of st.offers) {
+    if (of.buy) { lo += val(of.id, of.qty, of.price, "lo"); hi += val(of.id, of.qty, of.price, "hi"); }
+    else for (const l of of.lots) { const q = l.qty - l.sold; lo += val(of.id, q, l.price, "lo"); hi += val(of.id, q, l.price, "hi"); }
+    if (!of.buy) for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (of.price - l.price), open: true });
+  }
+  const realised = st.flips.reduce((s, f) => s + f.profit, 0), cost = st.flips.reduce((s, f) => s + f.qty * f.buy, 0);
+  const won = st.flips.filter((f) => f.profit > 0).length;
+  return { from: runs.length ? runs[0].ts : null, to: blocks.length ? blocks[blocks.length - 1].t + 300 : null, cash: o.cash,
+    realised, roi: cost ? realised / cost : null, flips: st.flips.length, winRate: st.flips.length ? won / st.flips.length : null,
+    endWorst: st.cash + lo - o.cash, endBest: st.cash + hi - o.cash, heldAtEnd: lo, inMarket: st.inMarket.length ? st.inMarket.reduce((a, b) => a + b, 0) / st.inMarket.length : 0,
+    counts: st.counts, openAtEnd: st.offers.length };
+}
+
+// the ways of playing compared in each run's summary
+const VARIANTS = [["advice, every 30m", { advice: "full" }], ["raises and cuts, no switch", { advice: "noswitch" }], ["listing cuts only", { advice: "ladder" }],
+  ["no changes", { advice: "none" }], ["advice, every 60m", { advice: "full", checkMin: 60 }], ["advice, round the clock", { advice: "full", dayStart: 0, dayEnd: 24 }]];
+
+// ---------- loading the data branch ----------
+const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString());
+const lines = (f) => zlib.gunzipSync(fs.readFileSync(f)).toString().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+function load(dir, mode, fromTs) {
+  const five = {};
+  const arch = path.join(dir, "archive");
+  if (fs.existsSync(arch)) for (const f of fs.readdirSync(arch)) if (f.startsWith("five-" + mode + "-")) Object.assign(five, gz(path.join(arch, f)));
+  const cf = path.join(dir, "cache", "blocks-" + mode + ".json.gz"); if (fs.existsSync(cf)) Object.assign(five, gz(cf).five);
+  const blocks = Object.keys(five).map(Number).filter((t) => t >= (fromTs || 0)).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
+  const byTs = new Map(), t0 = blocks.length ? blocks[0].t : Infinity;
+  const rd = path.join(dir, "records");
+  for (const f of fs.readdirSync(rd).filter((f) => f.endsWith("-" + mode + ".jsonl.gz")).sort())
+    for (const r of lines(path.join(rd, f))) { if (r.ts < t0 || r.kind !== "item") continue;
+      let m = byTs.get(r.ts); if (!m) byTs.set(r.ts, m = new Map()); m.set(String(r.ids[0]), r); }
+  const runs = [...byTs.keys()].sort((a, b) => a - b).map((ts) => ({ ts, recs: byTs.get(ts) }));
+  return { runs, blocks };
+}
+
+if (require.main === module) {
+  const args = process.argv.slice(2), dir = args[0] || "data", opt = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
+  const amount = (s) => { const m = String(s).match(/^([\d.]+)\s*([km]?)$/i); return m ? +m[1] * (m[2].toLowerCase() === "m" ? 1e6 : m[2].toLowerCase() === "k" ? 1e3 : 1) : +s; };
+  const mode = opt("mode", "hc"), from = opt("from", null), cash = amount(opt("cash", "10m"));
+  const { runs, blocks } = load(dir, mode, from ? Date.parse(from + "T00:00:00Z") / 1000 : 0);
+  const k = (x) => (x >= 0 ? "+" : "") + Math.round(x / 1e3).toLocaleString("en-GB") + "k";
+  const show = (label, r) => console.log(label.padEnd(24), "realised", k(r.realised).padStart(7), "| end worst", k(r.endWorst).padStart(7), "best", k(r.endBest).padStart(7),
+    "| flips", String(r.flips).padStart(3), "won", r.winRate == null ? "–" : Math.round(r.winRate * 100) + "%", "| cash in market", Math.round(r.inMarket * 100) + "%", "|", JSON.stringify(r.counts));
+  console.log(mode, "from", new Date(blocks[0].t * 1000).toISOString(), "to", new Date((blocks[blocks.length - 1].t + 300) * 1000).toISOString(), "runs", runs.length, "cash", cash);
+  for (const [label, o] of VARIANTS) show(label, simulate(runs, blocks, Object.assign({ cash }, o)));
+}
+
+module.exports = { simulate, load, rOf, daytime, DEFAULTS, VARIANTS };

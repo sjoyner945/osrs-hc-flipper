@@ -147,7 +147,7 @@ function adviseListing(h, r, now, net) {
   const cost = Math.round(h.cost);
   if (!r || r.sell == null) return { act: "keep", price: null, text: "No recent trades in this item: list near your average cost " + cost.toLocaleString("en-GB") + " or above" };
   const per = net(r.sell, h.id) - h.cost;
-  if (per > 0) return { act: "list", price: r.sell, text: "List at " + r.sell.toLocaleString("en-GB") + " (what buyers pay): ~" + Math.round(per).toLocaleString("en-GB") + " margin each over your average " + cost.toLocaleString("en-GB") };
+  if (per > -0.5) return { act: "list", price: r.sell, text: "List at " + r.sell.toLocaleString("en-GB") + " (what buyers pay): " + (per < 0.5 ? "about break-even with" : "~" + Math.round(per).toLocaleString("en-GB") + " margin each over") + " your average " + cost.toLocaleString("en-GB") };
   return { act: "lower", price: r.sell, text: "Buyers pay ~" + r.sell.toLocaleString("en-GB") + ", below your average " + cost.toLocaleString("en-GB") + ": listing there loses ~" + Math.round(-per).toLocaleString("en-GB") + " each. List at " + r.sell.toLocaleString("en-GB") + " to get out, or higher and cut at each 2h check-in" };
 }
 
