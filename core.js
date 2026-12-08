@@ -27,7 +27,7 @@ const FACTORS = [
   ["trend", "24h trend", 0, "Price direction over the last 24h; falling scores low (0 since Dec 7: no clear effect; check 13 still excludes falls)"],
   ["alch", "Near alch value", 0, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
   // new-factors spec (Dec 6): measured and logged with weight 0 until the backtest shows they predict realised ROI
-  ["steady", "Volume steadiness", 0, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2)"],
+  ["steady", "Volume steadiness", 5, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2; weight 5 since Dec 8)"],
   ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
   ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
   ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"],

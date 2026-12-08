@@ -135,3 +135,18 @@ test("alternative bid is scored alongside the real one", () => {
   assert.ok(r.alt.seq.realised > r.seq.realised);   // fills an hour later, 5 gp cheaper
   assert.equal(evaluate(rec(), 4, five, 0.3, net, 2).alt, undefined);
 });
+
+test("archive: five-minute blocks are kept by UTC day; main-game days older than 7 days are dropped", () => {
+  const fs = require("fs"), os = require("os"), path = require("path"), zlib = require("zlib");
+  const { archiveFive } = require("../tools/backtest.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arch-")), read = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, f))));
+  const d1 = Date.UTC(2026, 11, 7, 23, 55) / 1000, d2 = d1 + 300;   // 23:55 on Dec 7, then 00:00 on Dec 8
+  archiveFive("hc", { [d1]: { 1: [10, 1, 12, 1] } }, dir, d2);
+  archiveFive("hc", { [d1]: { 1: [99, 1, 99, 1] }, [d2]: { 1: [11, 2, 13, 2] } }, dir, d2);   // the cache again, plus a new block
+  assert.deepEqual(read("five-hc-2026-12-07.json.gz"), { [d1]: { 1: [10, 1, 12, 1] } });   // existing blocks are never overwritten
+  assert.deepEqual(Object.keys(read("five-hc-2026-12-08.json.gz")), [String(d2)]);
+  archiveFive("main", { [d1]: { 1: [10, 1, 12, 1] } }, dir, d2);
+  archiveFive("main", {}, dir, d2 + 8 * 86400);
+  assert.ok(!fs.existsSync(path.join(dir, "five-main-2026-12-07.json.gz")));
+  assert.ok(fs.existsSync(path.join(dir, "five-hc-2026-12-07.json.gz")));   // Hardcore kept for good
+});

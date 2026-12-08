@@ -130,7 +130,7 @@ trend (weakest leg); other factors rank 0.5.
 
 Computed for every item, shown in the pop-out and logged with every backtest record (`nf` and `factors`); they don't
 change the ranking until the backtest shows they predict realised ROI. Constants are in `NF` in core.js. Since Dec 7,
-crash risk (16) carries weight 15; the other three stay at 0.
+crash risk (16) carries weight 15, and since Dec 8 volume steadiness (13) weight 5; the other two stay at 0.
 
 | # | Factor | Value | Better |
 | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ profile), measure 6 (track record, needs 14 days of records) and the update-day 
 ## Backtest (review spec, change 1)
 
 `tools/backtest.js`, run every 15 minutes by `.github/workflows/backtest.yml` (full logging at most every 25 minutes), ranks both modes with this core (settings in
-`tools/backtest-config.json`) and logs the picks, the ranked items (all of them on Hardcore, the top 150 on the main game) and 50 random excluded items with their check numbers. Each
+`tools/backtest-config.json`) and logs the picks, the ranked items (all of them on Hardcore, the top 150 on the main game) and the excluded items with their check numbers (every one that can be scored, Q ≥ 1, on Hardcore; 200 sampled on the main game; 50 sampled before Dec 8). Every five-minute price block is archived by UTC day in `archive/five-<mode>-<day>.json.gz` (Hardcore kept for good, main game 7 days), so any idea can be replayed over past prices. Each
 record is evaluated at 4h, 8h and 12h using only blocks after it: buys fill from share × instant-sell volume at or below the
 bid; listings fill from share × instant-buy volume at or above the list, what was bought is listed at each 2h check-in (a variant listing
 as soon as bought is also recorded); from v4, unsold listings are cut down the same ladder as the ranking assumes; unsold stock is valued at the last hour's instant-sell VWAP after tax. Each result
@@ -244,3 +244,13 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   `altList`; no ranking or page change. Replayed on the cached 13h of blocks (records from 05:55 Dec 7): it applies to
   about half the ranked items; Hardcore 8h +6.5k → +8.3k a record (ROI 2.0% → 2.8%, better on 295, worse on 85), 4h
   +1.7k → +1.3k (less sells in time); main game mixed.
+- Dec 8, 2026: volume steadiness weighted 5 (Sam approved). Overnight runs neither set had seen: main game better at
+  every horizon (8h +80k vs +67k a run), Hardcore better at 8h and 12h (+106k vs +98k at 8h) and worse at 4h; it
+  pushes down lumpy items such as Raw pyre fox. Golden output: Hardcore top 40 keeps 38 items, picks unchanged; main
+  game top 40 keeps 38, picks 2497 and 4099 → 24613 and 10378. Page settings v7: saved weights get steadiness 5, other
+  custom weights kept.
+  Backtest: every excluded Hardcore item is logged (was 50 sampled; main game 200), so each check can be tested; every
+  five-minute block is archived by day (`archive/`). Edd's trades summary: a buy counts only if a screener run was
+  logged in the 30 minutes before it (`buysMatched`, `buysUnmatched`); shares are of matched buys, on ranked items
+  (`buysOnRanked`) and in the picker's top 30 (`buysInPool`, replacing `buysOnPicks`, which compared with the
+  backtest's own 10m-cash picks rather than what Edd's page showed).

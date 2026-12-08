@@ -4,7 +4,7 @@
    For each game mode it:
      1. keeps a cache of 5-minute blocks (last 13h) and hourly blocks (last 7 days), fetching only what's missing;
      2. runs the same ranking core as the page (core.js) with the settings in tools/backtest-config.json;
-     3. logs a record for every pick, the ranked items (all on Hardcore, top 150 on the main game) and 50 randomly sampled excluded items;
+     3. logs a record for every pick, every ranked item, and the excluded items (all on Hardcore, 200 sampled on the main game);
      4. evaluates earlier records at 4h, 8h and 12h against the blocks that followed them (no look-ahead).
 
    Usage: node tools/backtest.js <data-dir>      (data-dir = a checkout of the backtest-data branch)
@@ -25,7 +25,7 @@ const BASES = { hc: "https://prices.runescape.wiki/api/v2/osrs-hc/", main: "http
 const WIKI = "https://oldschool.runescape.wiki/api.php";
 const HORIZONS = [4, 8, 12];
 const KEEP_DAYS = 30, FIVE_KEEP_H = 13, HOUR_KEEP_H = 168, MAX_FETCH = 200, CONCURRENCY = 4;
-const TOP_N = { hc: Infinity, main: Infinity }, EXCLUDED_N = 50;   // every ranked item in both modes (main game from Dec 7), so the logged set doesn't depend on the weights
+const TOP_N = { hc: Infinity, main: Infinity }, EXCLUDED_N = { hc: Infinity, main: 200 };   // Dec 8: every excluded Hardcore item (was 50 sampled), 200 sampled on the main game   // every ranked item in both modes (main game from Dec 7), so the logged set doesn't depend on the weights
 const DIR = path.resolve(process.argv[2] || "data");
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "backtest-config.json"), "utf8"));
 
@@ -104,6 +104,7 @@ async function runMode(mode, meta) {
   let main24 = {};
   if (mode === "hc") jobs.push(async () => { const j = await get(BASES.main + "24h"); main24 = (j && j.data) || {}; });
   await pool(jobs, CONCURRENCY);
+  archiveFive(mode, cache.five);   // before the cache drops blocks older than 13h
   for (const ts of Object.keys(cache.five)) if (+ts < T5 - FIVE_KEEP_H * 3600) delete cache.five[ts];
   for (const ts of Object.keys(cache.hour)) if (+ts <= T1 - HOUR_KEEP_H * 3600) delete cache.hour[ts];
   writeGz(cf, cache);
@@ -164,7 +165,7 @@ async function runMode(mode, meta) {
     recs.push(rec); seen.add(key);
   });
   const excluded = Object.values(E.all).filter((r) => !r.ok && r.failed && r.failed.length && r.Q >= 1 && r.buy > 0);
-  shuffle(excluded).slice(0, EXCLUDED_N).forEach((r) => recs.push(itemRec(r, { picked: false, slotIndex: null, sample: "excluded", score: null })));
+  shuffle(excluded).slice(0, EXCLUDED_N[mode]).forEach((r) => recs.push(itemRec(r, { picked: false, slotIndex: null, sample: "excluded", score: null })));
   recs.forEach((r) => r.id = r.ts + "-" + mode + "-" + r.kind + "-" + r.ids.join("."));
   const rf = path.join(DIR, "records", day(now) + "-" + mode + ".jsonl.gz");
   const existing = readLines(rf);
@@ -203,7 +204,7 @@ async function realTrades(meta) {
   const out = {}, mode = "hc";     // Edd plays Hardcore; his file sits in the plugin's hc folder
   const records = [];
   for (const f of fs.existsSync(path.join(DIR, "records")) ? fs.readdirSync(path.join(DIR, "records")).filter((f) => f.endsWith("-" + mode + ".jsonl.gz")).sort() : [])
-    for (const r of readLines(path.join(DIR, "records", f))) records.push({ ts: r.ts, kind: r.kind, ids: r.ids, sample: r.sample, picked: r.picked, margin: r.margin, buy: r.buy });
+    for (const r of readLines(path.join(DIR, "records", f))) records.push({ ts: r.ts, kind: r.kind, ids: r.ids, sample: r.sample, picked: r.picked, margin: r.margin, buy: r.buy, score: r.score });
   records.sort((a, b) => a.ts - b.ts);
   const net = (p) => p;           // Hardcore worlds: no GE tax
   let offers = [];
@@ -370,6 +371,24 @@ function factorValue(k, r) {
 const round = (x, d) => x == null || !isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
+// Dec 8: every five-minute block is archived by UTC day (archive/five-<mode>-<day>.json.gz, { ts: packed block } as in
+// the cache), so new ideas can be replayed over all past prices instead of the cache's last 13 hours. Hardcore is kept
+// for good; the main game (ranking on hold) for ARCHIVE_MAIN_DAYS days.
+const ARCHIVE_MAIN_DAYS = 7;
+function archiveFive(mode, five, dir = path.join(DIR, "archive"), now = Date.now() / 1000) {
+  const byDay = {};
+  for (const ts in five) (byDay[day(+ts)] = byDay[day(+ts)] || {})[ts] = five[ts];
+  for (const d in byDay) {
+    const f = path.join(dir, "five-" + mode + "-" + d + ".json.gz"), cur = readGz(f, {});
+    let added = 0; for (const ts in byDay[d]) if (!cur[ts]) { cur[ts] = byDay[d][ts]; added++; }
+    if (added) writeGz(f, cur);
+  }
+  if (mode === "main" && fs.existsSync(dir)) {
+    const cutoff = day(now - ARCHIVE_MAIN_DAYS * 86400);
+    for (const f of fs.readdirSync(dir)) { const m = f.match(/^five-main-(\d{4}-\d{2}-\d{2})\.json\.gz$/); if (m && m[1] < cutoff) fs.unlinkSync(path.join(dir, f)); }
+  }
+}
+
 function prune() {
   const cutoff = day(Date.now() / 1000 - KEEP_DAYS * 86400);
   for (const sub of ["records", "results"]) {
@@ -399,4 +418,4 @@ if (require.main === module) (async () => {
   if (Object.values(summary).every((s) => s.error)) process.exit(1);
 })();
 
-module.exports = { evaluate, exitPrice, altBid, altList, lvlPrices, realTrades, EVAL_VERSION };
+module.exports = { evaluate, exitPrice, altBid, altList, lvlPrices, archiveFive, realTrades, EVAL_VERSION };

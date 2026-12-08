@@ -364,9 +364,9 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261207d"></script>
+<script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261207a"></script>
+<script src="tools/trades.js?v=20261208a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -412,10 +412,11 @@ try {
   if ((s.v || 0) < 4) { delete s.minQty; delete s.minVol; }   // new filter defaults
   if ((s.v || 0) < 5 && s.w) { s.w.profit = 0; s.w.liq = 0; }   // Dec 7: profit and volume weights to 0, other custom weights kept
   if ((s.v || 0) < 6) delete s.w;   // Dec 7 afternoon: full reweight from the backtest, so saved weights go back to the defaults
+  else if ((s.v || 0) < 7 && s.w) s.w.steady = 5;   // Dec 8: volume steadiness weighted 5; other saved weights kept
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
   if (s.w) Object.keys(W).forEach((k) => { if (s.w[k] != null) W[k] = +s.w[k]; });
 } catch (e) {}
-function save() { try { const o = { v: 6, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+function save() { try { const o = { v: 7, w: W }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1400); }
@@ -1021,7 +1022,7 @@ function renderBacktest() {
   if (T) {
     html.unshift('<h3 style="margin:4px 0 4px">Real trades (Edd)</h3><div class="summary">' + [["Completed flips", T.flips + " (" + (T.units || 0).toLocaleString() + " items)"],
       ["Realised profit", gp(T.profit) + (T.roi == null ? "" : " · " + pct(T.roi, 1))], ["Flips that made money", T.winning == null ? "–" : pct(T.winning, 0)],
-      ["Buys on ranked items", T.buysOnRanked == null ? "–" : pct(T.buysOnRanked, 0) + " · picks " + pct(T.buysOnPicks, 0)],
+      ["Buys on ranked items", T.buysOnRanked == null ? "–" : pct(T.buysOnRanked, 0) + " · top 30 " + (T.buysInPool == null ? "–" : pct(T.buysInPool, 0)) + (T.buysUnmatched ? " · " + T.buysUnmatched + " placed while the screener wasn't logging" : "")],
       ["Margin per item: screener vs real", T.predictedMargin == null ? "–" : gp(T.predictedMargin) + " vs " + gp(T.realisedMargin)],
       ["Buy price vs screener's", T.buyVsScreener == null ? "–" : (T.buyVsScreener >= 0 ? "+" : "") + pct(T.buyVsScreener, 1)]]
       .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + v + "</div></div>").join("") +
