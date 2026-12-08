@@ -73,9 +73,10 @@ test("advice: raise a stalled bid, switch when the margin is gone, keep a fillin
   assert.equal(adviseOffer(buy({ price: 105, start: now - 4000, at: now - 4000 }), r, now, alt).act, "switch");   // fair bid, 66m, much better pick
   assert.equal(adviseOffer(buy({ price: 105, start: now - 2000, at: now - 2000 }), r, now, alt).act, "keep");
   const sell = (o) => Object.assign({ id: "5", buy: false, qty: 0, asked: 50, price: 140, start: now - 2.5 * 3600, at: now - 2.5 * 3600 }, o);
-  const a1 = adviseOffer(sell(), r, now, null); assert.equal(a1.act, "lower"); assert.equal(a1.price, 132);       // first check-in: buyers' price
+  const a1 = adviseOffer(sell(), r, now, null); assert.equal(a1.act, "lower"); assert.equal(a1.price, 130);       // first check-in, nothing sold: the screener's list (below buyers' 132)
   const a2 = adviseOffer(sell({ start: now - 4.5 * 3600, at: now - 4.5 * 3600 }), r, now, null); assert.equal(a2.price, 125);   // 25% towards sellers
-  assert.equal(adviseOffer(sell({ start: now - 3600, at: now - 3600 }), r, now, null).act, "keep");             // before the first check-in
+  assert.equal(adviseOffer(sell({ start: now - 3600, at: now - 3600 }), r, now, null).price, 130);           // before the check-in, nothing sold, above the list: matched now
+  assert.equal(adviseOffer(sell({ start: now - 3600, at: now - 3600, price: 129 }), r, now, null).act, "keep");  // at or below the list: waits for the check-in
   assert.equal(adviseOffer(sell({ price: 120 }), r, now, null).act, "keep");                                    // never advised up
   assert.equal(adviseOffer(sell(), null, now, null).act, "keep");
 });
@@ -138,4 +139,12 @@ test("advice: the listing ladder counts from when the stock was bought, so a re-
   assert.equal(adviseOffer(Object.assign({}, o, { heldSince: undefined }), r, now, null).act, "keep");   // listing's own age: under 2h
   const open = withHeldSince([o], [{ id: "5", buy: true, closed: true, at: now - 16000 }, { id: "5", buy: true, closed: true, at: now - 20000 }]);
   assert.equal(open[0].heldSince, now - 16000);
+});
+
+test("advice: a listing above the screener's list with nothing sold for 30 minutes is matched to it", () => {
+  const { adviseOffer } = require("../tools/trades.js"), now = 100000, r = { ok: true, buy: 284, sell: 288, curHi: 288, curLo: 284 };
+  const soul = { id: "566", buy: false, qty: 0, asked: 1441, price: 290, start: now - 3000, at: now - 3000, heldSince: now - 3300 };
+  const a = adviseOffer(soul, r, now, null); assert.equal(a.act, "lower"); assert.equal(a.price, 288);
+  assert.equal(adviseOffer(Object.assign({}, soul, { start: now - 1200, at: now - 1200 }), r, now, null).act, "keep");    // only 20 minutes
+  assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6 }), r, now, null).act, "keep");                                // selling at its price
 });

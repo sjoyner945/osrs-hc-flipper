@@ -297,3 +297,7 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   full advice, raises and cuts without switches, cuts only, no changes, checks every 60 minutes, round the clock.
   Reports realised profit on flips (Edd's measure: win rate of completed sales), and the end result with stock valued
   at sellers' (worst) and buyers' (best) prices.
+- Dec 8, 2026: an early listing cut: a listing with nothing sold for 30 minutes and above the screener's list price
+  (what buyers paid in the past hour) is advised down to that list price at once, rather than at the first 2h
+  check-in; the ladder's step is used instead when it is lower. A listing that has sold some at its price is left to
+  the ladder. In the simulation's first day this made a little less (cuts only: +205k vs +233k realised).
