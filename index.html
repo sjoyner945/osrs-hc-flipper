@@ -1308,6 +1308,13 @@ async function rtLoad(force) {
 // ---- Edd's offers (Dec 8): his open GE offers from the synced RuneLite file, each with advice against the screener's
 // current prices (Trades.adviseOffer): raise a stalled bid, cancel and switch to a free pick, cut an old listing down the
 // 2h ladder, or keep. Free picks are this page's picks (its cash and slots) in items he has no offer in.
+// entries Edd dismisses as not for flipping (quest items and the like), kept in this browser: open offers by offer id,
+// bought-not-listed stock by item up to the latest buy at the time (a later buy of the item shows again)
+function dismissed() { try { return JSON.parse(localStorage.getItem("hcvalue.dismissed") || "{}"); } catch (e) { return {}; } }
+function setDismissed(d) { try { localStorage.setItem("hcvalue.dismissed", JSON.stringify(d)); } catch (e) {} }
+var showDismissed = false;
+function dismissBtn(label, apply) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.style.marginLeft = "6px"; b.textContent = label;
+  b.addEventListener("click", () => { const d = dismissed(); apply(d); setDismissed(d); renderOffers(); }); return b; }
 function renderOffers() {
   const box = $("offersBox"); if (!box) return;
   if (location.hash === "#offers-demo" && E && !RT.open) {
@@ -1325,12 +1332,22 @@ function renderOffers() {
   $("offNote").textContent = RT.open.length + " of 8 GE slots in use · RuneLite sync " + (ageM == null ? "time unknown" : ageM < 1 ? "just now" : ageM + "m ago") +
     (ageM != null && ageM > 20 ? " (old: advice may be out of date)" : "") + (location.hash === "#offers-demo" ? " · demo offers" : "");
   const g = $("offList"); g.innerHTML = "";
-  const toList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];
-  if (!RT.open.length && !toList.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; return; }
+  const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
+  const allOpen = RT.open, allToList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];
+  const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
+  const nDis = allOpen.filter(isDisO).length + allToList.filter(isDisH).length;
+  const openShown = showDismissed ? allOpen : allOpen.filter((o) => !isDisO(o)), toList = showDismissed ? allToList : allToList.filter((x) => !isDisH(x));
+  const footer = () => { if (!nDis) return; const f = document.createElement("div"); f.className = "meta"; f.style.margin = "8px 0 2px";
+    f.textContent = nDis + " dismissed as not for flipping "; const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn";
+    b.textContent = showDismissed ? "Hide them" : "Show them"; b.addEventListener("click", () => { showDismissed = !showDismissed; renderOffers(); }); f.appendChild(b); g.appendChild(f); };
+  if (!openShown.length && !toList.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; footer(); return; }
   const cls = { keep: "ok", raise: "warn", lower: "warn", switch: "bad", cancel: "bad" }, label = { keep: "Keep", raise: "Raise", lower: "Lower", switch: "Switch", cancel: "Cancel" };
   let fi = 0;
-  const list = RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start);
+  const list = openShown.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start);
   for (const o of list) {
+    if (isDisO(o)) { const d = document.createElement("div"); d.className = "row"; const nm = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
+      const m0 = document.createElement("div"); m0.className = "meta"; m0.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + " · dismissed as not for flipping";
+      m0.appendChild(dismissBtn("Undo", (dd) => { dd.offers = dd.offers || {}; delete dd.offers[o.uuid]; })); d.append(nameBtn({ id: o.id, name: nm }, "iname"), m0); g.appendChild(d); continue; }
     const r = E.all[o.id] || null, adv = Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id));
     if (adv.alt) fi++;
     const name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
@@ -1343,6 +1360,7 @@ function renderOffers() {
     advEl.append(chip, txt);
     if (adv.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "See " + adv.alt.name; b.style.marginLeft = "6px";
       b.addEventListener("click", () => openDetail(adv.alt.id)); advEl.appendChild(b); }
+    advEl.appendChild(dismissBtn("Not for flipping", (dd) => { dd.offers = dd.offers || {}; dd.offers[o.uuid] = Math.floor(now); }));
     meta.append(info, advEl);
     info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + (o.price ? " at " + full(o.price) + (o.avg && o.avg !== o.price ? " (avg " + full(o.avg) + " so far)" : "") + (o.listed || !o.qty ? "" : " avg so far") : " · price not in the file until the first fill") + " · open " + hrs((now - o.start) / 3600) +
       (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
@@ -1360,11 +1378,15 @@ function renderOffers() {
       const info = document.createElement("div"); info.textContent = x.qty.toLocaleString("en-GB") + " bought at avg " + full(Math.round(x.cost)) + " · " + hrs((now - x.at) / 3600) + " ago" + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
       const advEl = document.createElement("div"); advEl.style.marginTop = "4px";
       const chip = document.createElement("span"); chip.className = "chip " + (adv.act === "list" ? "ok" : "warn"); chip.textContent = adv.act === "list" ? "List" : adv.act === "lower" ? "Loss" : "List";
-      const txt = document.createElement("span"); txt.textContent = " " + adv.text; advEl.append(chip, txt); meta.append(info, advEl);
+      const txt = document.createElement("span"); txt.textContent = " " + adv.text; advEl.append(chip, txt);
+      advEl.appendChild(isDisH(x) ? dismissBtn("Undo", (dd) => { dd.items = dd.items || {}; delete dd.items[x.id]; })
+        : dismissBtn("Not for flipping", (dd) => { dd.items = dd.items || {}; dd.items[x.id] = x.at; }));
+      meta.append(info, advEl);
       d.append(nameBtn({ id: x.id, name }, "iname"), priceBtn("sell", "List at", adv.price || Math.round(x.cost)), meta);
       g.appendChild(d);
     }
   }
+  footer();
 }
 function rtFrom(p, now) { if (p === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
   return p === "7d" ? now - 7 * 86400 : p === "30d" ? now - 30 * 86400 : 0; }

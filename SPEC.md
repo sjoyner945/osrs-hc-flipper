@@ -280,3 +280,6 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   `ge-slots.sh` now reads the settings file that holds the slots (RuneLite keeps game-profile data in
   `$rsprofile--1.properties`, not the default profile); `tools/ge-slots.service` and `.timer` run it every minute
   under systemd.
+- Dec 8, 2026: "Not for flipping" on Edd's offers: dismisses an open offer (by offer) or bought-not-listed stock (by
+  item, up to its latest buy, so a later buy shows again), kept in the browser (`hcvalue.dismissed`); a footer counts
+  them with Show/Hide, and each shown dismissed entry has Undo. The GE slot count still includes dismissed offers.
