@@ -150,3 +150,11 @@ test("advice: a listing above the screener's list is matched to it at every look
   assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6 }), r, now, null).act, "keep");                                // sold at its price in the last hour
   assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6, start: now - 5000, at: now - 4000 }), r, now, null).price, 288);   // last sale over an hour ago
 });
+
+test("to list: a sale of stock collected while the buy was still filling counts", () => {
+  const T = require("../tools/trades.js"), now = 100000;
+  const offers = [
+    { id: "7", buy: true, qty: 1000, price: 200, start: now - 9000, at: now - 3000, closed: true },   // buy filled until 50m ago
+    { id: "7", buy: false, qty: 600, price: 210, start: now - 6000, at: now - 5000, closed: true } ];  // 600 sold before that
+  assert.deepEqual(T.unlistedOf(offers, [], now, 48).map((x) => [x.id, x.qty]), [["7", 400]]);
+});

@@ -123,17 +123,19 @@ function adviseOffer(o, r, now, alt, net) {
 // (first-in-first-out, as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
 // openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }].
 function unlistedOf(offers, open, now, hours) {
-  const lots = new Map(), from = now - (hours || 48) * 3600;
-  for (const o of offers.slice().sort((a, b) => a.at - b.at)) {
-    if (o.buy) { if (o.closed) (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push({ qty: o.qty, price: o.price, at: o.at, name: o.name }); continue; }
-    let left = o.qty; const q = lots.get(o.id) || [];
-    while (left > 0 && q.length) { const n = Math.min(left, q[0].qty); q[0].qty -= n; left -= n; if (!q[0].qty) q.shift(); }
-  }
-  const listed = new Map(); for (const o of open || []) if (!o.buy) listed.set(o.id, (listed.get(o.id) || 0) + Math.max(0, o.asked - o.qty));
+  // per item: completed buys as lots; every sale since the item's first buy started comes off the oldest lots. (Not
+  // matched in time order: a sale of stock collected from a buy still filling ends before that buy's last update.)
+  const lots = new Map(), sold = new Map(), first = new Map(), from = now - (hours || 48) * 3600;
+  for (const o of offers) if (o.buy && o.closed && o.qty > 0) {
+    (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push({ qty: o.qty, price: o.price, at: o.at, name: o.name });
+    first.set(o.id, Math.min(first.get(o.id) == null ? Infinity : first.get(o.id), o.start || o.at)); }
+  for (const o of offers) if (!o.buy && o.qty > 0 && first.has(o.id) && (o.at || o.start) >= first.get(o.id)) sold.set(o.id, (sold.get(o.id) || 0) + o.qty);
+  for (const o of open || []) if (!o.buy) sold.set(o.id, (sold.get(o.id) || 0) + Math.max(0, o.asked - o.qty));   // listed now counts as handled
   const out = [];
   for (const [id, q] of lots) {
-    let rest = listed.get(id) || 0;
-    for (const lot of q) { const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }   // listed units come off the oldest lots
+    q.sort((a, b) => a.at - b.at);
+    let rest = sold.get(id) || 0;
+    for (const lot of q) { const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }
     const keep = q.filter((l) => l.qty > 0 && l.at >= from); if (!keep.length) continue;
     const qty = keep.reduce((a, l) => a + l.qty, 0);
     out.push({ id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });

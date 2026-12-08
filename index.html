@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <header>
   <div>
     <h1>GE Value Screener <span class="hc">·</span> <span id="wTitle" style="font-weight:600;font-size:1.4rem;color:var(--muted)">Hardcore</span></h1>
-    <p class="sub"><span id="taxNote" hidden>Main game margins are after the 2% GE tax (none under 50 gp, capped at 5m, tax-exempt items excluded).</span> Bonds include the 10% conversion fee to make a bought bond tradeable again.</p>
+    <p class="sub"><span id="taxNote" hidden>Main game margins are after the 2% GE tax (none under 50 gp, capped at 5m, tax-exempt items excluded).</span></p>
   </div>
   <div class="status">
     <span class="pill" id="srcPill"><span class="dot"></span><span id="srcText">Loading…</span></span>
@@ -72,7 +72,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="banner" id="banner" hidden></div>
 <style>
 /* Dec 7: two views, the screener and Edd's real trades */
-#viewScreener[hidden], #viewTrades[hidden] { display: none !important; }
+#viewScreener[hidden], #viewTrades[hidden], #viewMore[hidden] { display: none !important; }
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
 .tabs button + button { border-left: 1px solid var(--line); }
@@ -304,7 +304,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208m"></script>
+<script src="tools/trades.js?v=20261208n"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1323,6 +1323,13 @@ function renderOffers() {
     t.appendChild(tb); g.appendChild(t);
   }
   const hidden = allToList.length - toList.length - (showDismissed ? 0 : allToList.filter(isDisH).length);
+  const clearable = toList.filter((x) => !isDisH(x));
+  if (clearable.length) {
+    // one tap to mark every To list row as handled (kept, used, or sold where the sync can't see it); a later buy shows again
+    const c = document.createElement("button"); c.type = "button"; c.className = "lockbtn"; c.style.margin = "8px 12px 0"; c.textContent = "Clear all To list (" + clearable.length + ")";
+    c.addEventListener("click", () => { const d = dismissed(); d.items = d.items || {}; for (const x of clearable) d.items[x.id] = x.at; setDismissed(d); renderOffers(); });
+    g.appendChild(c);
+  }
   if (nDis || hidden > 0) {
     const f = document.createElement("p"); f.className = "note"; f.style.margin = "8px 12px 8px";
     f.textContent = [nDis ? nDis + " not for flipping" : "", hidden > 0 ? hidden + " small or still-buying not shown" : ""].filter(Boolean).join(" · ") + " ";

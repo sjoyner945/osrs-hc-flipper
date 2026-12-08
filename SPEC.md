@@ -319,3 +319,7 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   Item sets sections, How the prices work, the Backtest panel (reported in chat instead). A More tab holds All ranked
   items and High alch. Slots moved to the top bar. Real trades: no open offers table or footnotes; the share box shows
   only until a name is set. The item pop-out keeps one line under the prices.
+- Dec 8, 2026: To list counts every sale since an item's first buy started against its lots (oldest first), instead of
+  matching in time order, which missed sales of stock collected while the buy was still filling. A "Clear all To list"
+  button marks every shown row as handled (a later buy of the item shows again). The More tab's sections no longer
+  show on the other tabs (missing `[hidden]` rule); the bonds note is gone from the header.
