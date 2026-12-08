@@ -106,7 +106,7 @@ function adviseOffer(o, r, now, alt, net) {
   const recentSale = o.qty > 0 && since < SWAP, falling = !!(r.falling || (r.failed && r.failed.includes(13)));
   const lo = r.curLo != null ? r.curLo : r.buy;
   if (falling && since >= SWAP && lo != null && Math.round(lo) < o.price)
-    return { act: "lower", price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
+    return { act: "lower", exit: true, price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
   if (!recentSale) {
     // worth a relist: 1 gp under 100 gp, else 2 gp or 0.5%, whichever is more
     const to = r.sell, gap = Math.abs(to - o.price), min = o.price < 100 ? 1 : Math.max(2, 0.005 * o.price);

@@ -310,3 +310,12 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   under 100 gp, else 2 gp or 0.5%); the forced ladder towards sellers' prices is gone. Only a falling item (check 13)
   with nothing sold for an hour is sold to the bids (sellers' price) rather than followed down. A listing that sold
   at its own price in the last hour is left alone. The simulation relists up as well as down.
+- Dec 8, 2026: page cleanup (Sam). Your offers (was Edd's offers) sits above Buy now as one table: item, side,
+  filled / total, price, when bought, when listed, action, new price or the pick to switch to; rows green (keep),
+  yellow (change the price, or list), red (cancel and replace, sell part, or sell now when falling); tap a row for
+  the reason and Not for flipping. Buy now is a table: item, buy, list, qty, value, profit per 4h, ROI (profit ÷
+  value); decants and set unpacks appear there when they make the picks. No copy-on-tap (the game client can't take
+  a paste). Removed: Lock, Not filling (saved locks and bumps are ignored), My trades (screenshots), Decanting and
+  Item sets sections, How the prices work, the Backtest panel (reported in chat instead). A More tab holds All ranked
+  items and High alch. Slots moved to the top bar. Real trades: no open offers table or footnotes; the share box shows
+  only until a name is set. The item pop-out keeps one line under the prices.

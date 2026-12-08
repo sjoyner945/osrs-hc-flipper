@@ -87,6 +87,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="tabs" role="tablist" aria-label="View">
   <button type="button" role="tab" id="tabScreener" aria-selected="true" aria-controls="viewScreener">Screener</button>
   <button type="button" role="tab" id="tabTrades" aria-selected="false" aria-controls="viewTrades">Real trades</button>
+  <button type="button" role="tab" id="tabMore" aria-selected="false" aria-controls="viewMore">More</button>
 </div>
 <div id="viewScreener" role="tabpanel" aria-labelledby="tabScreener" style="display:grid;gap:18px">
 
@@ -180,6 +181,9 @@ td .chips { margin-top: 3px; }
 .scorebar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--line); vertical-align: middle; margin-left: 6px; overflow: hidden; }
 .scorebar i { display: block; height: 100%; background: var(--gold); }
 input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 240px; max-width: 100%; }
+tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-soft); } tr.bad td { background: var(--hc-soft); }
+tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offList tbody tr:not(.why) { cursor: pointer; }
+.linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
 </style>
 
 <style>
@@ -198,23 +202,18 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
   <label for="cash">Your cash</label>
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
-  <span class="hint" id="cashHint">gp · type 250k or 1.5m</span>
+  <label for="buySlots">Slots</label><select id="buySlots"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
 </div>
 
-<section id="holdBox" style="display:grid;gap:10px" aria-labelledby="holdH" hidden>
-  <div class="section-head"><h2 id="holdH">Locked</h2><span class="note">Items you're holding to sell. Edit the quantity and what you paid; tap Sold when done.</span></div>
-  <div class="panel list" id="holds"></div>
+<section id="offersBox" style="display:grid;gap:10px" aria-labelledby="offH" hidden>
+  <div class="section-head"><h2 id="offH">Your offers</h2><span class="note" id="offNote"></span></div>
+  <div class="panel tbl" id="offList"></div>
 </section>
 
 <section style="display:grid;gap:10px" aria-labelledby="pickH">
-  <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote">Tap a price to copy it.</span></div>
-  <div class="panel list" id="picks"><div class="empty">Loading 4 hours of trades…</div></div>
+  <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote"></span></div>
+  <div class="panel tbl" id="picks"><div class="empty">Loading 4 hours of trades…</div></div>
 </section>
-<section id="offersBox" style="display:grid;gap:10px" aria-labelledby="offH" hidden>
-  <div class="section-head"><h2 id="offH">Edd's offers</h2><span class="note" id="offNote"></span></div>
-  <div class="panel list" id="offList"></div>
-</section>
-
 <section style="display:grid;gap:10px" aria-labelledby="lookH">
   <h2 id="lookH">Look up an item</h2>
   <div class="lookbar">
@@ -224,29 +223,10 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <div class="panel list" id="lookRes" hidden></div>
 </section>
 
-<details class="panel more" id="trBox">
-  <summary>My trades</summary>
-  <div class="inner">
-    <p class="note">Upload a screenshot of the Grand Exchange history and the page reads the trades from it. The game's pixel font is hard to read reliably, so check each row before saving: fix the item, side, quantity or price where needed. Trades are saved in this browser only, separately for each game mode.</p>
-    <div class="lookbar">
-      <label class="filter" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-height:40px;background:var(--bg)">
-        <input id="trFile" type="file" accept="image/*" multiple style="width:0;height:0;opacity:0;position:absolute"> <span>Upload screenshot</span></label>
-      <button type="button" id="trAdd">Add a trade by hand</button>
-    </div>
-    <p class="note" id="trStatus"></p>
-    <div id="trReview" hidden>
-      <div class="tbl"><table><thead><tr><th>Keep</th><th>Side</th><th>Item</th><th>Qty</th><th>Price each</th><th>Read as</th></tr></thead><tbody id="trRows"></tbody></table></div>
-      <div class="lookbar" style="margin-top:8px"><button type="button" id="trSave">Save trades</button><button type="button" id="trCancel">Discard</button></div>
-    </div>
-    <div id="trSaved"></div>
-  </div>
-</details>
-
 <details class="panel more" id="setBox">
   <summary id="setSum">Settings</summary>
   <div class="inner">
     <div class="controls">
-      <div class="field"><label for="buySlots">Buy slots</label><select id="buySlots"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><span class="hint">Rest of your 8 hold sells</span></div>
       <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
       <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
       <div class="field"><label for="minQty">Min quantity per buy</label><input id="minQty" type="number" min="1" max="1000" step="1" value="1"><span class="hint">Raise to skip one-off big-ticket buys</span></div>
@@ -259,94 +239,16 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
 </details>
 
-<details class="panel more">
-  <summary>All ranked items</summary>
-  <div class="inner">
-    <div class="section-head"><p class="note"><b>Buy / List</b> are the prices to offer at. <b>Limit ROI</b> uses the 4-hour limit prices, <b>Now ROI</b> the latest instant-buy and instant-sell. <b>vs history</b> is today's price against its 7-day average (24h where marked *) in std devs; <b>vs main</b> compares with the main game.</p>
-    <input id="search" class="filter" type="search" placeholder="Filter items…" aria-label="Filter items"></div>
-    <div class="tbl"><table>
-      <thead><tr id="thead"></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table></div>
-  </div>
-</details>
-
-<details class="panel more">
-  <summary>Decanting</summary>
-  <div class="inner">
-    <div class="section-head"><p class="note">Buy one dose size, have Bob Barter at the Grand Exchange decant it, sell the other size. Doses per 4h are capped by the buy limit, your share of volume on both sides and your cash per slot.</p>
-    <input id="dsearch" class="filter" type="search" placeholder="Filter potions…" aria-label="Filter potions"></div>
-    <div class="tbl"><table>
-      <thead><tr id="dhead"></tr></thead>
-      <tbody id="dbody"></tbody>
-    </table></div>
-  </div>
-</details>
-
-<details class="panel more">
-  <summary>Item sets</summary>
-  <div class="inner">
-    <div class="section-head"><p class="note">The Grand Exchange clerk packs and unpacks sets for free, so either buy the pieces and sell the set, or buy the set and sell the pieces. Set markets can be thin, so this uses prices up to 24h old where needed (see <i>Oldest price</i>). Buying pieces takes one buy slot per piece. Sets per 4h are capped by buy limits, your share of volume on every item involved, and your cash for the slots used.</p>
-    <input id="ssearch" class="filter" type="search" placeholder="Filter sets…" aria-label="Filter sets"></div>
-    <div class="tbl"><table>
-      <thead><tr id="shead"></tr></thead>
-      <tbody id="sbody"><tr><td colspan="10" style="color:var(--muted)">Loading set list…</td></tr></tbody>
-    </table></div>
-  </div>
-</details>
-
-<details class="panel more">
-  <summary>High alch</summary>
-  <div class="inner">
-    <p class="note">Items you can buy on the GE for less than their high alch value, after the cost of a nature rune (<span id="natNote">–</span>). Quantity per 4h is capped by the buy limit, your share of the last 4 hours' selling, and your cash. You can do roughly 1,200 alchs an hour.</p>
-    <div class="lookbar"><input id="asearch" class="filter" type="search" placeholder="Filter items…" aria-label="Filter alch items"><input id="amax" class="filter" type="text" inputmode="decimal" placeholder="Max price each" aria-label="Maximum price per item" style="width:11em"></div>
-    <div class="tbl"><table>
-      <thead><tr id="ahead"></tr></thead>
-      <tbody id="abody"><tr><td colspan="9" style="color:var(--muted)">Loading…</td></tr></tbody>
-    </table></div>
-  </div>
-</details>
-
-<details class="panel more" id="btBox">
-  <summary>Backtest</summary>
-  <div class="inner">
-    <p class="note">Every 30 minutes a GitHub Action ranks both game modes (it runs every 15 minutes; the runs in between score results) with the same logic as this page (cash 10m on Hardcore, 900m on the main game, other settings at their defaults; only records made with the current settings are shown). It logs the picks, every ranked item and 50 excluded items, then checks each one 4, 8 and 12 hours later against the prices that actually followed: your buy fills from 30% of the instant-sells at or below it, whatever you've bought is listed at each 2-hour check-in and sells from 30% of the instant-buys at or above your list price, and anything unsold is valued at the last hour's selling price.</p>
-    <div class="lookbar">
-      <select id="btMode" class="filter" aria-label="Game mode"><option value="hc">Hardcore</option><option value="main">Main game</option></select>
-      <select id="btDays" class="filter" aria-label="Date range"><option value="1">Last day</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select>
-      <select id="btH" class="filter" aria-label="Horizon"><option value="4" selected>4h later</option><option value="8">8h later</option><option value="12">12h later</option></select>
-      <select id="btSeq" class="filter" aria-label="Fill order"><option value="seq" selected>List at each 2h check-in</option><option value="par">List as soon as bought</option></select>
-      <button type="button" id="btCsv">Export CSV</button>
-    </div>
-    <div id="btOut"><p class="note">Open to load.</p></div>
-  </div>
-</details>
-
-<details class="panel more">
-  <summary>How the prices work</summary>
-  <div class="inner">
-  <p class="note" style="margin-top:6px"><b>Target size.</b> Each buy slot gets an equal share of your cash. Target quantity is the smaller of the buy limit and what that cash buys. Items with no published limit are sized by cash alone.</p>
-  <p class="note" style="margin-top:6px"><b>Limit buy price.</b> The last 4 hours of 5-minute instant-sell trades (where buy offers fill) are sorted cheapest first. The buy price is the interpolated price at which your quantity, grossed up by your share, would have traded: with a 30% share, buying 300 needs 1,000 to have traded at or below that price. If there wasn't that much volume, it's the top of the range and the fill time runs past 4h. <b>Limit sell price</b> mirrors this on instant-buy trades, from the top down. The buy is then never below the market now, so it fills. "The market" is the past hour's volume-weighted average (VWAP) on each side, or the 4-hour VWAP if the past hour was thin on that side (trades in fewer than 3 five-minute windows, or under a quarter of a typical hour's volume). The listing is never above the market for buyers either, so a peak that has passed doesn't set it (marked <i>moved in 4h</i>).</p>
-  <p class="note" style="margin-top:6px"><b>Offer prices (Buy / List).</b> If the past hour's average instant-sell is already below your limit buy price, the buy offer goes 75% of the way from your limit buy down to it (at least 1 gp above the instant-sell): no point paying the full limit price, but bidding just above the market gets you filled first. Otherwise the buy is the limit price. If the latest instant-buy is above your limit sell price, the listing goes three-quarters of the way up to it (at least 1 gp under); otherwise it's the limit sell price. Profit and fill estimates use these offer prices; <i>Limit ROI</i> keeps the limit prices.</p>
-  <p class="note" style="margin-top:6px"><b>Unstable prices.</b> Items are left out if the past hour's average selling price is more than 25% below where it was 3–4 hours ago, or if hourly average prices have swung more than 25% within the 4 hours (moves under 5 gp are ignored, so cheap items aren't caught by a tick or two).</p>
-  <p class="note" style="margin-top:6px"><b>Thin markets.</b> An item needs at least the minimum units traded on each side over 4 hours (Settings, default 5), both sides traded within the last 2 hours, and room for the minimum quantity in your cash per slot (default 1). Busier items then score better on <i>Traded volume</i>: the gp value traded on the quieter side over 4 hours.</p>
-  <p class="note" style="margin-top:6px"><b>Volume balance.</b> Lopsided buy:sell volume isn't penalised (consumables are mostly bought, for example), but quantity and fill time are always sized on the quieter side. Items past 2:1 get a tag so you can see it.</p>
-  <p class="note" style="margin-top:6px"><b>Decants and sets in the picks.</b> A decant (buy one dose size, sell another) or a set unpack (buy the set, sell the pieces) can take a buy slot when every item involved passes the same volume and stability checks, and it scores well on profit, ROI, traded volume and fill speed. Its other factors count as middling. <b>Offers</b> are 1 gp in front of the computed price (buy +1, list −1) on items of 100 gp or more.</p>
-  <p class="note" style="margin-top:6px"><b>Factors.</b> Profit per 4h cycle (quantity × margin, where quantity is the smallest of the buy limit, your cash ÷ buy price and your share of the thinner side's 4h volume) · limit ROI · current ROI · margin ÷ hourly std dev · 24h margin holding up vs the 4h one · traded volume (gp on the quieter side) · current price below your buy price · cheap vs 7-day history · cheap vs main game · fill speed · 24h trend (last 4 hours' average vs the first 4 of the day) · near alch value (high alch minus a nature rune, as a share of the buy price; a floor under the price). Items whose sell side has spiked more than 2 std devs above its 24h norm are flagged and kept out of the picks.</p>
-  <p class="note" style="margin-top:6px">Data: OSRS Wiki real-time prices, Hardcore worlds (<code>/api/v2/osrs-hc</code>) and main game (<code>/api/v2/osrs</code>). Refreshes every 5 minutes. Settings and weights are saved in this browser only.</p>
-  </div>
-</details>
-
 </div>
 <section id="viewTrades" role="tabpanel" aria-labelledby="tabTrades" style="display:grid;gap:14px" hidden>
-  <div class="section-head"><h2>Real trades</h2><span class="note" id="rtNote">Edd's trades from his Flipping Utilities file. Updates every 10 minutes while his PC is on.</span></div>
+  <div class="section-head"><h2>Real trades</h2><span class="note" id="rtNote"></span></div>
   <div id="rtKeyBox" class="panel" style="padding:14px" hidden>
     <p class="note" style="margin:0 0 8px">Paste the read key once on this device to see the trades. It's stored only in this browser.</p>
     <input id="rtKey" type="password" autocomplete="off" spellcheck="false" placeholder="Read key" aria-label="Read key">
     <button type="button" id="rtKeySave">Save</button>
   </div>
   <div id="rtShareBox" class="panel" style="padding:14px" hidden>
-    <p class="note" style="margin:0 0 8px">Share what the Screener shows with the backtest, so real buys can be matched to the picks on screen. While a name is set, each time the Screener ranks this browser sends the time, your cash and slots, the picks and the top 30 to Sam's Drive. Clear the name to stop.</p>
+    <p class="note" style="margin:0 0 8px">Share this page's picks with the backtest as:</p>
     <input id="rtShareAs" type="text" autocomplete="off" spellcheck="false" placeholder="Name, e.g. Edd" aria-label="Share as" maxlength="30">
     <button type="button" id="rtShareSave">Save</button> <span id="rtShareNote" class="meta"></span>
   </div>
@@ -362,8 +264,31 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
     <div><h3 style="margin:0 0 6px">Best performers</h3><div class="tbl" id="rtBest"></div></div>
     <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
   </div>
-  <div><h3 style="margin:0 0 6px">Open offers</h3><div class="tbl" id="rtOpen"></div></div>
-  <p class="note">A flip is a sale matched first-in-first-out to earlier buys of the same item, at Hardcore prices (no GE tax). Sales of stock bought before tracking started aren't counted. ▲▼ show the change in leaderboard place against the period before.</p>
+</section>
+<section id="viewMore" role="tabpanel" aria-labelledby="tabMore" style="display:grid;gap:14px" hidden>
+<details class="panel more">
+  <summary>All ranked items</summary>
+  <div class="inner">
+    <div class="section-head"><p class="note"><b>Buy / List</b> are the prices to offer at. <b>Limit ROI</b> uses the 4-hour limit prices, <b>Now ROI</b> the latest instant-buy and instant-sell. <b>vs history</b> is today's price against its 7-day average (24h where marked *) in std devs; <b>vs main</b> compares with the main game.</p>
+    <input id="search" class="filter" type="search" placeholder="Filter items…" aria-label="Filter items"></div>
+    <div class="tbl"><table>
+      <thead><tr id="thead"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </div>
+</details>
+
+<details class="panel more">
+  <summary>High alch</summary>
+  <div class="inner">
+    <p class="note">Items you can buy on the GE for less than their high alch value, after the cost of a nature rune (<span id="natNote">–</span>). Quantity per 4h is capped by the buy limit, your share of the last 4 hours' selling, and your cash. You can do roughly 1,200 alchs an hour.</p>
+    <div class="lookbar"><input id="asearch" class="filter" type="search" placeholder="Filter items…" aria-label="Filter alch items"><input id="amax" class="filter" type="text" inputmode="decimal" placeholder="Max price each" aria-label="Maximum price per item" style="width:11em"></div>
+    <div class="tbl"><table>
+      <thead><tr id="ahead"></tr></thead>
+      <tbody id="abody"><tr><td colspan="9" style="color:var(--muted)">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+</details>
 </section>
 </div>
 <dialog id="dlg" aria-labelledby="dTitle">
@@ -375,7 +300,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208l"></script>
+<script src="tools/trades.js?v=20261208m"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -386,7 +311,8 @@ const itemUrl = (id) => "https://prices.runescape.wiki/" + (isMain() ? "osrs" : 
 // main game: 2% GE tax on the seller, nothing under 50 gp, capped at 5m per item; Hardcore worlds have none
 // main game GE tax: 2% of the sale price, rounded down (so nothing under 50 gp), capped at 5m per item, except for the
 // items on the wiki's "Items exempt from Grand Exchange tax" list. Hardcore worlds have no tax.
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id) || ($.stub[id] = $.stub[id] || document.createElement("div"));   // removed sections (Dec 8 cleanup) get a detached stand-in
+$.stub = {};
 const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "minGp", "members"];
 // ranking logic lives in core.js (shared with the tests and the backtest Action); the page fetches data, builds a
 // snapshot, and renders what the engine returns
@@ -395,12 +321,12 @@ let E = null, combos = [];
 const tax = (p, id) => E ? E.tax(p, id) : 0, net = (p, id) => p - tax(p, id), fee = (id, ref) => E ? E.fee(id, ref) : 0;
 const ctx = () => E.ctx(), evalItem = (id, budget, C, forceQ) => E.evalItem(id, budget, C, forceQ), makePlan = () => E.makePlan();
 function makeEngine() {
-  const locked = locks().filter((x) => x.w === WORLD).map((x) => String(x.id));
+  const locked = [];   // Dec 8 cleanup: Lock and Not filling are gone (Your offers covers them), so saved locks and bumps are ignored
   const h7 = D.hist7 && D.hist7.world === WORLD ? D.hist7 : null;
   E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked,
     hist7: h7 || undefined, index: h7 ? h7.index : undefined },
     { cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, minQty: +$("minQty").value || 1,
-      minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: bumpMap() });
+      minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: {} });
   return E;
 }
 const W = {}; FACTORS.forEach(([k, , d]) => W[k] = d);
@@ -520,8 +446,7 @@ function priceBtn(cls, label, price) {
   const v = document.createElement("span"); v.className = "v"; v.textContent = price ? full(price) : "–"; if (v.textContent.length > 7) v.classList.add("long");
   b.append(k, v);
   if (!price) { b.disabled = true; return b; }
-  b.setAttribute("aria-label", label + " " + full(price) + ", copy");
-  b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(String(price)); toast("Copied " + full(price)); } catch (e) { toast(full(price)); } });
+  b.tabIndex = -1; b.setAttribute("aria-label", label + " " + full(price));
   return b;
 }
 function nameBtn(item, cls) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = item.name; b.addEventListener("click", () => openDetail(item.id)); return b; }
@@ -624,27 +549,26 @@ function renderAlch() {
 }
 const ago = (s) => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + "m ago" : (s / 3600).toFixed(1) + "h ago";
 function renderPicks() {
-  const slots = +$("buySlots").value || 4, g = $("picks"); g.innerHTML = "";
+  // Dec 8 cleanup: one table row per pick (item, buy, list, qty, value, profit per 4h, ROI); decants and set unpacks
+  // appear here when they make the picks
+  const g = $("picks"); g.innerHTML = "";
   if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
   const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
-  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
+  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " / 4h · " + gp(used) + " of " + gp(cash) + " in use" + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  if (sharingAs()) $("pickNote").textContent += " · sharing picks with the backtest as " + sharingAs();
+  const t = document.createElement("table"), tb = document.createElement("tbody");
+  t.innerHTML = "<thead><tr><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / 4h</th><th>ROI</th></tr></thead>";
   for (const r of plan) {
-    if (r.kind) { g.appendChild(rowEl({ id: r.legId, name: r.name }, r.Q, r.buy, r.sell, r.meta + " · ≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH),
-      r.kind === "decant" ? lockBtn(r.b.id, r.b.name, r.nB, Math.round(r.Q * r.buy / r.nB)) : null)); continue; }
-    const bm = bumpMap()[r.id];
-    g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH) + (bm ? " · bid raised " + bm + "×" : ""), pickBtns(r)));
+    const tr = document.createElement("tr"), td0 = document.createElement("td"), value = r.Q * r.buy;
+    td0.appendChild(nameBtn({ id: r.kind ? r.legId : r.id, name: r.name }, "tname"));
+    if (r.kind) { const c = document.createElement("div"); c.className = "meta"; c.textContent = r.meta; td0.appendChild(c); }
+    tr.appendChild(td0);
+    [full(r.buy), full(r.sell), full(r.Q), gp(value), gp(r.p4h), value ? pct(r.p4h / value, 1) : "–"].forEach((x, k) => {
+      const td = document.createElement("td"); td.textContent = x; if (k === 4) td.className = "pos"; tr.appendChild(td); });
+    tb.appendChild(tr);
   }
-  // offers you raised that are still worth having but no longer make the picks: keep them visible so you can match them
-  const bm2 = bumpMap(), inPlan = new Set(plan.map((p) => String(p.id))), extra = Object.keys(bm2).filter((id) => !inPlan.has(id) && E.all[id] && E.all[id].ok);
-  // raised so far there's no margin left: still listed, so the raise can be undone
-  const gone = Object.keys(bm2).filter((id) => !inPlan.has(id) && E.all[id] && !E.all[id].ok);
-  if (extra.length) { const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Offers you raised that dropped out of the picks (still a margin at these prices):"; g.appendChild(h);
-    for (const id of extra) { const r = E.all[id]; g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "≈" + gp(r.p4h) + " per 4h · bid raised " + bm2[id] + "×", pickBtns(r))); } }
-  if (gone.length) { const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Offers you raised until no margin was left (off the list for 12 hours unless you undo):"; g.appendChild(h);
-    for (const id of gone) { const r = E.all[id]; g.appendChild(rowEl(r, r.Q, r.buy, r.sell, "bid raised " + bm2[id] + "×", undoBumpBtn(r))); } }
+  t.appendChild(tb); g.appendChild(t);
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {
@@ -776,8 +700,8 @@ function openDetail(id) {
   if (!r) { p(L ? "Not enough trades on both sides in the last 4 hours to score this item. Latest prices: " + full(L.low) + " / " + full(L.high) + "." : "No recent trades."); $("dlg").showModal(); return; }
   const pr = document.createElement("div"); pr.className = "dprices";
   pr.append(priceBtn("qty", "Qty", r.Q), priceBtn("buy", "Buy", r.buy), priceBtn("sell", "List", r.sell)); body.appendChild(pr);
-  p("Limit prices " + full(r.ibuy) + " / " + full(r.isell) + " · past hour " + full(r.curLo) + " / " + full(r.curHi) + " · last trade " + full(r.low) + " / " + full(r.high) + " · ≈" + gp(r.p4h) + " profit per 4h" + (r.drift ? " after ~" + gp(r.drift) + " each for the 24h fall (" + (r.slope * 100).toFixed(1) + "%/h over a " + hrs(r.holdH) + " hold)" : "") + (r.pSell != null && r.pSell < 0.995 ? " and a " + pct(1 - r.pSell, 0) + " chance the listing doesn't sell by the next 2h check-in (cutting the price each check-in then gets ~" + gp(r.exitIfNot) + " each after tax)" : "") + " · limit " + (r.limit ? full(r.limit) : "none")
-    + (isMain() ? (r.taxEach ? " · GE tax " + full(r.taxEach) + " each" : " · no GE tax on this item") : "") + (r.conv ? " · bond conversion fee " + full(r.conv) : ""));
+  p("≈" + gp(r.p4h) + " profit / 4h · last trade " + full(r.low) + " / " + full(r.high) + (r.pSell != null && r.pSell < 0.995 ? " · " + pct(1 - r.pSell, 0) + " may not sell in 2h" : "") +
+    (isMain() && r.taxEach ? " · tax " + full(r.taxEach) + " each" : "") + (r.conv ? " · bond fee " + full(r.conv) : ""));
   const drawNow = chartBlock(r, body);
   const t = document.createElement("table"); t.className = "fx";
   t.innerHTML = "<thead><tr><th>Factor</th><th>Value</th><th>Rank</th><th>Weight</th><th>Points</th></tr></thead><tbody></tbody><tfoot></tfoot>";
@@ -905,7 +829,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); sendView(); renderOffers(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1237,15 +1161,16 @@ $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
 // ---- views: Screener / Real trades (Dec 7) ----
 function showView(v) {
-  const t = v === "trades";
-  $("tabScreener").setAttribute("aria-selected", String(!t)); $("tabTrades").setAttribute("aria-selected", String(t));
-  $("viewScreener").hidden = t; $("viewTrades").hidden = !t;
-  try { history.replaceState(null, "", t ? "#trades" : location.pathname + location.search); } catch (e) {}
+  const t = v === "trades", mo = v === "more";
+  $("tabScreener").setAttribute("aria-selected", String(!t && !mo)); $("tabTrades").setAttribute("aria-selected", String(t)); $("tabMore").setAttribute("aria-selected", String(mo));
+  $("viewScreener").hidden = t || mo; $("viewTrades").hidden = !t; $("viewMore").hidden = !mo;
+  try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : location.pathname + location.search); } catch (e) {}
   if (t && RT.offers && $("rtNote").textContent.startsWith("Demo")) RT.offers = null;
   if (t) rtLoad(false);
 }
 $("tabScreener").addEventListener("click", () => showView("screener"));
 $("tabTrades").addEventListener("click", () => showView("trades"));
+$("tabMore").addEventListener("click", () => showView("more"));
 
 // ---- Real trades: read Edd's file straight from the receiver in Sam's Drive (read key kept in this browser) ----
 const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
@@ -1269,13 +1194,19 @@ function sendView() {
   const v = { v: 1, at: now, who, world: WORLD, cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, picks, top };
   fetch("https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec" + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(v) }).catch(() => {});
 }
+var shareEdit = false;
 function rtShareShow() {
-  const key = rtKey(), who = shareAs(); $("rtShareBox").hidden = !key; $("rtShareAs").value = who;
+  const key = rtKey(), who = shareAs(); $("rtShareBox").hidden = !key || (!!who && !shareEdit); $("rtShareAs").value = who;
   $("rtShareNote").textContent = who ? "Sharing as " + who : "Not sharing";
+  let line = document.getElementById("rtShareLine");
+  if (!line) { line = document.createElement("p"); line.id = "rtShareLine"; line.className = "note"; $("rtShareBox").after(line); }
+  line.hidden = !key || !who || shareEdit; line.innerHTML = "";
+  if (who) { line.append("Sharing picks as " + who + " "); const b = document.createElement("button"); b.type = "button"; b.className = "linkbtn"; b.textContent = "Change";
+    b.addEventListener("click", () => { shareEdit = true; rtShareShow(); }); line.appendChild(b); }
 }
 $("rtShareSave").addEventListener("click", () => { const n = $("rtShareAs").value.trim().slice(0, 30);
   try { if (n) localStorage.setItem("hcvalue.shareAs", n); else localStorage.removeItem("hcvalue.shareAs"); } catch (e) {}
-  lastView = { sig: "", at: 0 }; rtShareShow(); sendView(); });
+  lastView = { sig: "", at: 0 }; shareEdit = false; rtShareShow(); sendView(); });
 $("rtKeySave").addEventListener("click", () => { const k = $("rtKey").value.trim(); if (!k) return;
   try { localStorage.setItem("hcvalue.tradesKey", k); } catch (e) {} $("rtKey").value = ""; rtLoad(true); });
 $("rtRefresh").addEventListener("click", () => rtLoad(true));
@@ -1317,11 +1248,14 @@ var showDismissed = false, showToList = false;
 function dismissBtn(label, apply) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.style.marginLeft = "6px"; b.textContent = label;
   b.addEventListener("click", () => { const d = dismissed(); apply(d); setDismissed(d); renderOffers(); }); return b; }
 function renderOffers() {
+  // Dec 8 cleanup (Sam): one table, a row per offer: item, buy/sell, filled / total, when bought, when listed, the
+  // action and the new price (or the pick to switch to). Green: keep. Yellow: change the price. Red: cancel and
+  // replace, or sell. Tap a row for the reason and Not for flipping.
   const box = $("offersBox"); if (!box) return;
   if (location.hash === "#offers-demo" && E && !RT.open) {
-    const ids = (rows || []).slice(0, 6).map((r) => r), now0 = Date.now() / 1000;
+    const ids = (rows || []).slice(0, 6), now0 = Date.now() / 1000;
     RT.open = ids.map((r, i) => ({ uuid: "d" + i, id: String(r.id), name: r.name, slot: i, buy: i < 4, qty: i % 2 ? 40 : 0, asked: 200, price: i === 0 ? r.buy - 3 : i === 1 ? r.sell + 50 : i < 4 ? r.buy : r.sell + 5,
-      start: now0 - [2400, 1200, 4200, 600, 9300, 3000][i], at: now0 - [2400, 300, 4200, 600, 9300, 3000][i], state: i < 4 ? "BUYING" : "SELLING" }));
+      start: now0 - [2400, 1200, 4200, 600, 9300, 3000][i], at: now0 - [2400, 300, 4200, 600, 9300, 3000][i], state: i < 4 ? "BUYING" : "SELLING", listed: true, heldSince: i >= 4 ? now0 - 10000 : undefined }));
     RT.upd = Date.now() - 90e3;
   }
   let key = ""; try { key = localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) {}
@@ -1330,72 +1264,68 @@ function renderOffers() {
   const now = Date.now() / 1000, mine = new Set(RT.open.map((o) => String(o.id)));
   const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: p.p4h }));
   const ageM = RT.upd ? Math.round((Date.now() - RT.upd) / 60000) : null;
-  $("offNote").textContent = RT.open.length + " of 8 GE slots in use · RuneLite sync " + (ageM == null ? "time unknown" : ageM < 1 ? "just now" : ageM + "m ago") +
-    (ageM != null && ageM > 20 ? " (old: advice may be out of date)" : "") + (location.hash === "#offers-demo" ? " · demo offers" : "");
-  const g = $("offList"); g.innerHTML = "";
+  $("offNote").textContent = RT.open.length + "/8 slots · synced " + (ageM == null ? "?" : ageM < 1 ? "just now" : ageM + "m ago") + (ageM != null && ageM > 20 ? " (old)" : "") + (location.hash === "#offers-demo" ? " · demo" : "");
   const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
-  const allOpen = RT.open, allToList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];
   const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
-  const nDis = allOpen.filter(isDisO).length + allToList.filter(isDisH).length;
-  const openShown = showDismissed ? allOpen : allOpen.filter((o) => !isDisO(o)), toList = showDismissed ? allToList : allToList.filter((x) => !isDisH(x));
-  const footer = () => { if (!nDis) return; const f = document.createElement("div"); f.className = "note"; f.style.margin = "8px 12px 6px";
-    f.textContent = nDis + " dismissed as not for flipping "; const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn";
-    b.textContent = showDismissed ? "Hide them" : "Show them"; b.addEventListener("click", () => { showDismissed = !showDismissed; renderOffers(); }); f.appendChild(b); g.appendChild(f); };
-  if (!openShown.length && !toList.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; footer(); return; }
-  const cls = { keep: "ok", raise: "warn", lower: "warn", switch: "bad", cancel: "bad" }, label = { keep: "Keep", raise: "Raise", lower: "Lower", switch: "Switch", cancel: "Cancel" };
+  const allToList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];
+  const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length;
+  const openShown = showDismissed ? RT.open : RT.open.filter((o) => !isDisO(o));
+  // to list: leaves out items still being bought and amounts under 50k gp at cost
+  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000);
+  const g = $("offList"); g.innerHTML = "";
+  const nm = (id, n) => (D.map && D.map[id] && D.map[id].n) || n || "Item " + id;
+  const ago = (t) => t ? hrs((now - t) / 3600) : "–";
+  const rowsOut = [];
   let fi = 0;
-  const list = openShown.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start);
-  for (const o of list) {
-    if (isDisO(o)) { const d = document.createElement("div"); d.className = "row"; const nm = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
-      const m0 = document.createElement("div"); m0.className = "meta"; m0.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + " · dismissed as not for flipping";
-      m0.appendChild(dismissBtn("Undo", (dd) => { dd.offers = dd.offers || {}; delete dd.offers[o.uuid]; })); d.append(nameBtn({ id: o.id, name: nm }, "iname"), m0); g.appendChild(d); continue; }
-    const r = E.all[o.id] || null, adv = Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id));
+  for (const o of openShown.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
+    const r = E.all[o.id] || null, adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id));
     if (adv.alt) fi++;
-    const name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
-    const d = document.createElement("div"); d.className = "row";
-    // one meta block (the row grid has a single meta area): the offer on the first line, the advice under it
-    const meta = document.createElement("div"); meta.className = "meta";
-    const info = document.createElement("div"), advEl = document.createElement("div"); advEl.style.marginTop = "4px";
-    const chip = document.createElement("span"); chip.className = "chip " + cls[adv.act]; chip.textContent = label[adv.act];
-    const txt = document.createElement("span"); txt.textContent = " " + adv.text;
-    advEl.append(chip, txt);
-    if (adv.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "See " + adv.alt.name; b.style.marginLeft = "6px";
-      b.addEventListener("click", () => openDetail(adv.alt.id)); advEl.appendChild(b); }
-    advEl.appendChild(dismissBtn("Not for flipping", (dd) => { dd.offers = dd.offers || {}; dd.offers[o.uuid] = Math.floor(now); }));
-    meta.append(info, advEl);
-    info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + (o.price ? " at " + full(o.price) + (o.avg && o.avg !== o.price ? " (avg " + full(o.avg) + " so far)" : "") + (o.listed || !o.qty ? "" : " avg so far") : " · price not in the file until the first fill") + " · open " + hrs((now - o.start) / 3600) +
-      (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
-    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? (o.price ? "New price" : "Screener bid") : o.qty && !o.listed ? "Avg so far" : "Price", adv.price || o.price || (r ? (o.buy ? r.buy : r.sell) : 0)), meta);
-    g.appendChild(d);
+    const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
+    const label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
+      : adv.act === "switch" ? (partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + ", switch" : "Switch") : partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") : "Cancel";
+    const cls = isDisO(o) ? "" : adv.act === "keep" ? "ok" : adv.act === "switch" || adv.act === "cancel" || adv.exit ? "bad" : "adj";
+    rowsOut.push({ id: o.id, name: nm(o.id, o.name), side: o.buy ? "Buy" : "Sell", qty: o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB"),
+      bought: o.buy ? ago(o.start) : ago(o.heldSince), listed: o.buy ? "–" : ago(o.start), label, cls, price: adv.price, alt: adv.alt, why: adv.text,
+      now: o.price ? full(o.price) : "?", dis: isDisO(o), undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
-  // bought in the last 48h but not sold or listed yet (Trades.unlistedOf): what to list it at. Folded by default; leaves
-  // out items he's still buying (he lists those when the buy finishes) and small amounts (under 50k gp at cost:
-  // supplies and the like)
-  const toListShown = toList.filter((x) => !openShown.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000);
-  const nSmall = toList.length - toListShown.length;
-  if (toListShown.length || nSmall) {
-    const h = document.createElement("button"); h.type = "button"; h.className = "lockbtn"; h.style.margin = "10px 12px 6px"; h.style.justifySelf = "start";
-    h.textContent = (showToList ? "▾ " : "▸ ") + "Bought, not listed yet: " + toListShown.length + (nSmall ? " (+" + nSmall + " small or still buying, not shown)" : "");
-    h.addEventListener("click", () => { showToList = !showToList; renderOffers(); }); g.appendChild(h);
+  for (const x of toList) {
+    const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id));
+    rowsOut.push({ id: x.id, name: nm(x.id, x.name), side: "To list", qty: x.qty.toLocaleString("en-GB"), bought: ago(x.at), listed: "–", label: isDisH(x) ? "Not flipping" : "List",
+      cls: isDisH(x) ? "" : "adj", price: adv.price, why: adv.text + " (average cost " + full(Math.round(x.cost)) + ")", now: "–", dis: isDisH(x),
+      undo: (d) => { delete d.items[x.id]; }, set: (d) => { d.items[x.id] = x.at; } });
   }
-  if (showToList && toListShown.length) {
-    for (const x of toListShown) {
-      const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id));
-      const name = (D.map && D.map[x.id] && D.map[x.id].n) || x.name || "Item " + x.id;
-      const d = document.createElement("div"); d.className = "row";
-      const meta = document.createElement("div"); meta.className = "meta";
-      const info = document.createElement("div"); info.textContent = x.qty.toLocaleString("en-GB") + " bought at avg " + full(Math.round(x.cost)) + " · " + hrs((now - x.at) / 3600) + " ago" + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
-      const advEl = document.createElement("div"); advEl.style.marginTop = "4px";
-      const chip = document.createElement("span"); chip.className = "chip " + (adv.act === "list" ? "ok" : "warn"); chip.textContent = adv.act === "list" ? "List" : adv.act === "lower" ? "Loss" : "List";
-      const txt = document.createElement("span"); txt.textContent = " " + adv.text; advEl.append(chip, txt);
-      advEl.appendChild(isDisH(x) ? dismissBtn("Undo", (dd) => { dd.items = dd.items || {}; delete dd.items[x.id]; })
-        : dismissBtn("Not for flipping", (dd) => { dd.items = dd.items || {}; dd.items[x.id] = x.at; }));
-      meta.append(info, advEl);
-      d.append(nameBtn({ id: x.id, name }, "iname"), priceBtn("sell", "List at", adv.price || Math.round(x.cost)), meta);
-      g.appendChild(d);
+  if (!rowsOut.length) g.innerHTML = '<div class="empty">No open offers.</div>';
+  else {
+    const t = document.createElement("table"), tb = document.createElement("tbody");
+    t.innerHTML = "<thead><tr><th>Item</th><th>Side</th><th>Qty</th><th>Price</th><th>Bought</th><th>Listed</th><th>Action</th><th>New</th></tr></thead>";
+    for (const x of rowsOut) {
+      const tr = document.createElement("tr"); if (x.cls) tr.className = x.cls;
+      const td0 = document.createElement("td"); td0.appendChild(nameBtn({ id: x.id, name: x.name }, "tname")); tr.appendChild(td0);
+      [x.side, x.qty, x.now, x.bought, x.listed, x.label].forEach((v) => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+      const tdN = document.createElement("td");
+      if (x.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "linkbtn"; b.textContent = x.alt.name; b.addEventListener("click", (e) => { e.stopPropagation(); openDetail(x.alt.id); }); tdN.appendChild(b);
+        if (x.price) tdN.append(" (bid " + full(x.price) + ")"); }
+      else tdN.textContent = x.price ? full(x.price) : "";
+      tr.appendChild(tdN);
+      // tap: the reason, and Not for flipping / Undo
+      const why = document.createElement("tr"); why.className = "why"; why.hidden = true;
+      const wtd = document.createElement("td"); wtd.colSpan = 8; wtd.textContent = x.why + " ";
+      const db = document.createElement("button"); db.type = "button"; db.className = "lockbtn"; db.textContent = x.dis ? "Undo" : "Not for flipping";
+      db.addEventListener("click", (e) => { e.stopPropagation(); const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
+      wtd.appendChild(db); why.appendChild(wtd);
+      tr.addEventListener("click", (e) => { if (e.target.closest("button")) return; why.hidden = !why.hidden; });
+      tb.append(tr, why);
     }
+    t.appendChild(tb); g.appendChild(t);
   }
-  footer();
+  const hidden = allToList.length - toList.length - (showDismissed ? 0 : allToList.filter(isDisH).length);
+  if (nDis || hidden > 0) {
+    const f = document.createElement("p"); f.className = "note"; f.style.margin = "8px 12px 8px";
+    f.textContent = [nDis ? nDis + " not for flipping" : "", hidden > 0 ? hidden + " small or still-buying not shown" : ""].filter(Boolean).join(" · ") + " ";
+    if (nDis) { const b = document.createElement("button"); b.type = "button"; b.className = "linkbtn"; b.textContent = showDismissed ? "Hide" : "Show";
+      b.addEventListener("click", () => { showDismissed = !showDismissed; renderOffers(); }); f.appendChild(b); }
+    g.appendChild(f);
+  }
 }
 function rtFrom(p, now) { if (p === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
   return p === "7d" ? now - 7 * 86400 : p === "30d" ? now - 30 * 86400 : 0; }
@@ -1465,7 +1395,7 @@ function rtDemo() {
   RT.offers = offers; RT.at = Date.now(); $("rtKeyBox").hidden = true; $("rtNote").textContent = "Demo: made-up trades.";
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
-if (location.hash === "#trades") showView("trades"); else if (location.hash === "#trades-demo") rtDemo();
+if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#trades-demo") rtDemo();
 setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
 if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 
