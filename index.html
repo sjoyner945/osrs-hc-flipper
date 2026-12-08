@@ -1279,7 +1279,7 @@ document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventLi
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
 async function rtLoad(force) {
   const key = rtKey(); $("rtKeyBox").hidden = !!key; rtShareShow(); if (!key) { $("rtStats").innerHTML = ""; return; }
-  if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 120000)) { rtRender(); return; }
+  if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 50000)) { rtRender(); return; }
   RT.busy = true; $("rtNote").textContent = "Loading Edd's trades…";
   try {
     const q = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=flipping" + extra, { cache: "no-store" }).then((r) => r.json());
@@ -1290,7 +1290,7 @@ async function rtLoad(force) {
     for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name)); if (body && body.trades) offers = offers.concat(Trades.offersOf(body)); }
     RT.offers = offers; RT.files = list.files; RT.at = Date.now();
     const upd = Math.max(...list.files.map((f) => Date.parse(f.updated)));
-    $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every 5 minutes while this tab is open.";
+    $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every minute while this tab is open.";
     rtRender();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
@@ -1364,7 +1364,7 @@ function rtDemo() {
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
 if (location.hash === "#trades") showView("trades"); else if (location.hash === "#trades-demo") rtDemo();
-setInterval(() => { if (!document.hidden && !$("viewTrades").hidden) rtLoad(true); }, 300000);
+setInterval(() => { if (!document.hidden && !$("viewTrades").hidden) rtLoad(true); }, 60000);   // Dec 8: every minute (was 5), to keep up with a 1-minute RuneLite sync
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
