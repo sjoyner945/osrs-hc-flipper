@@ -89,3 +89,19 @@ test("advice: offers with no fills have no price in the file, so they're judged 
   const over = adviseOffer({ id: "1275", buy: false, qty: 1, asked: 10, price: 28945, start: now - 4700, at: now - 4400 }, { ok: true, buy: 18039, sell: 18665, curHi: 18665, curLo: 18039 }, now, null);
   assert.equal(over.act, "keep"); assert.match(over.text, /55% above what buyers pay/);
 });
+
+test("RuneLite slots: the real offer price for each open offer, from the right account", () => {
+  const T = require("../tools/trades.js");
+  const file = { at: 1, lines: [
+    "rsprofile.rsprofile.AAA.displayName=Hal Raiser", "rsprofile.rsprofile.BBB.displayName=Main Acct",
+    'geoffer.rsprofile.AAA.3={"itemId"\\:9144,"quantitySold"\\:0,"totalQuantity"\\:1000,"price"\\:146,"spent"\\:0,"state"\\:"BUYING"}',
+    'geoffer.rsprofile.BBB.3={"itemId"\\:1,"quantitySold"\\:0,"totalQuantity"\\:5,"price"\\:9,"spent"\\:0,"state"\\:"BUYING"}',
+    'geoffer.rsprofile.AAA.4={"itemId"\\:566,"quantitySold"\\:160,"totalQuantity"\\:1500,"price"\\:281,"spent"\\:44640,"state"\\:"BUYING"}'] };
+  const slots = T.geSlotsOf(file, ["Hal Raiser"]);
+  assert.deepEqual(slots[3], { id: "9144", price: 146, total: 1000, sold: 0, state: "BUYING" });
+  const open = [{ id: "9144", slot: 3, buy: true, qty: 0, asked: 1000, price: 0 }, { id: "566", slot: 4, buy: true, qty: 160, asked: 1500, price: 279 },
+    { id: "777", slot: 5, buy: true, qty: 0, asked: 10, price: 0 }];
+  const a = T.applySlots(open, slots);
+  assert.equal(a[0].price, 146); assert.equal(a[1].price, 281); assert.equal(a[1].avg, 279); assert.equal(a[2].price, 0);   // slot 5 unknown
+  assert.deepEqual(T.geSlotsOf(file, ["Nobody"]), {});   // two profiles and no name match: none chosen
+});

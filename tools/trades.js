@@ -27,7 +27,7 @@ function offersOf(file) {
 // has them, else every offer whose latest state is still BUYING or SELLING. A later closed event for the same offer wins.
 const OPEN = new Set(["BUYING", "SELLING"]);
 function openOffersOf(file) {
-  const conv = (o, slot) => ({ uuid: o.uuid, id: String(o.id), name: o.name || null, slot: slot == null ? null : +slot, buy: !!o.b, qty: o.cQIT || 0,
+  const conv = (o, slot) => ({ uuid: o.uuid, id: String(o.id), name: o.name || null, slot: o.s != null ? +o.s : slot == null ? null : +slot, buy: !!o.b, qty: o.cQIT || 0,
     asked: o.tQIT || 0, price: o.p || 0, start: Math.round((o.tradeStartedAt || o.t || 0) / 1000), at: Math.round((o.t || 0) / 1000), state: o.st || "" });
   const last = new Map();
   for (const tr of file.trades || []) for (const o of (tr.h && tr.h.sO) || []) if (o && o.uuid) { const p = last.get(o.uuid); if (!p || (o.t || 0) >= (p.t || 0)) last.set(o.uuid, Object.assign({ name: tr.name }, o)); }
@@ -35,6 +35,36 @@ function openOffersOf(file) {
   const cand = keys.length ? keys.map((k) => { const o = slots[k], h = o && o.uuid && last.get(o.uuid); return conv(h && (h.t || 0) > (o.t || 0) ? Object.assign({ name: h.name }, h) : Object.assign({ name: h && h.name }, o), k); })
     : [...last.values()].map((o) => conv(o, null));
   return cand.filter((o) => OPEN.has(o.state) && o.asked > o.qty);
+}
+
+// RuneLite's own saved GE slots (Dec 8). Flipping Utilities doesn't save an offer's price (only the average filled so
+// far), but RuneLite's Grand Exchange plugin keeps each slot's offer in its settings file, written at least every 5
+// minutes. Edd's PC sends just those lines (tools/ge-slots.sh) as ge-slots.json { at, lines }:
+//   geoffer.rsprofile.<profile>.<slot>={"itemId":…,"quantitySold":…,"totalQuantity":…,"price":…,"spent":…,"state":"BUYING"}
+//   rsprofile.rsprofile.<profile>.displayName=<account name>
+// geSlotsOf returns { slot: { id, price, total, sold, state } } for the profile whose name is one of accounts (the
+// Flipping Utilities file names), or the only profile with slots.
+function unescapeProp(v) { return v.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, "$1"); }
+function geSlotsOf(file, accounts) {
+  const names = {}, byProf = {};
+  for (const line of (file && file.lines) || []) {
+    const m = line.match(/^([^=:\s]+)\s*[=:]\s*(.*)$/); if (!m) continue;
+    const k = m[1].split("."), v = unescapeProp(m[2]);
+    if (k[0] === "rsprofile" && k[1] === "rsprofile" && k[3] === "displayName") names[k[2]] = v;
+    else if (k[0] === "geoffer" && k[1] === "rsprofile" && k.length === 4) { try { (byProf[k[2]] = byProf[k[2]] || {})[+k[3]] = JSON.parse(v); } catch (e) { /* skip */ } }
+  }
+  const want = new Set((accounts || []).map((a) => String(a).toLowerCase()));
+  const profs = Object.keys(byProf), pick = profs.find((p) => names[p] && want.has(names[p].toLowerCase())) || (profs.length === 1 ? profs[0] : null);
+  const out = {}; if (!pick) return out;
+  for (const slot in byProf[pick]) { const o = byProf[pick][slot];
+    out[slot] = { id: String(o.itemId), price: o.price || 0, total: o.totalQuantity || 0, sold: o.quantitySold || 0, state: o.state || "" }; }
+  return out;
+}
+// the real offer price for each open offer whose slot holds the same item: price becomes the offer's price, avg keeps
+// the average filled so far
+function applySlots(open, slots) {
+  return open.map((o) => { const s = o.slot != null && slots && slots[o.slot];
+    return s && s.id === String(o.id) && s.price ? Object.assign({}, o, { avg: o.price || null, price: s.price, listed: true }) : o; });
 }
 
 // advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
@@ -157,6 +187,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, adviseOffer, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

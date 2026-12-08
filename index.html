@@ -375,7 +375,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208d"></script>
+<script src="tools/trades.js?v=20261208e"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1292,9 +1292,14 @@ async function rtLoad(force) {
       throw new Error(list.error || "no answer"); }
     let offers = [];
     let open = [];
-    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name)); if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
-    RT.offers = offers; RT.open = open; RT.files = list.files; RT.at = Date.now();
-    const upd = Math.max(...list.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
+    let slotsFile = null;
+    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name));
+      if (f.name === "ge-slots.json") { slotsFile = body; continue; }   // RuneLite's saved slots: real offer prices (tools/ge-slots.sh)
+      if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
+    const accounts = list.files.map((f) => f.name.replace(/\.json$/, "")).filter((n) => n !== "ge-slots");
+    if (slotsFile) open = Trades.applySlots(open, Trades.geSlotsOf(slotsFile, accounts));
+    RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
+    const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every minute while this tab is open.";
     rtRender(); renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
@@ -1338,9 +1343,9 @@ function renderOffers() {
     if (adv.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "See " + adv.alt.name; b.style.marginLeft = "6px";
       b.addEventListener("click", () => openDetail(adv.alt.id)); advEl.appendChild(b); }
     meta.append(info, advEl);
-    info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + (o.price ? (o.qty ? " · avg " : " at ") + full(o.price) : " · price not in the file until the first fill") + " · open " + hrs((now - o.start) / 3600) +
+    info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + (o.price ? " at " + full(o.price) + (o.avg && o.avg !== o.price ? " (avg " + full(o.avg) + " so far)" : "") + (o.listed || !o.qty ? "" : " avg so far") : " · price not in the file until the first fill") + " · open " + hrs((now - o.start) / 3600) +
       (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
-    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? (o.price ? "New price" : "Screener bid") : o.qty ? "Avg so far" : "Price", adv.price || o.price || (r ? (o.buy ? r.buy : r.sell) : 0)), meta);
+    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? (o.price ? "New price" : "Screener bid") : o.qty && !o.listed ? "Avg so far" : "Price", adv.price || o.price || (r ? (o.buy ? r.buy : r.sell) : 0)), meta);
     g.appendChild(d);
   }
 }

@@ -268,3 +268,9 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   from the first 2h check-in, lower along the ladder (buyers' price now, then 25/50/75% of the way to sellers' price,
   then sellers' price), never raised; else keep. Free picks are the page's own picks in items he has no offer in.
   The page now reads Edd's file every minute whenever a key is saved. `#offers-demo` shows made-up offers.
+- Dec 8, 2026: real offer prices. Flipping Utilities saves only the average price filled so far, so an offer with no
+  fills has no price. RuneLite's Grand Exchange plugin keeps each slot's offer (item, price, quantity, state) in its
+  settings file, written at least every 5 minutes; `tools/ge-slots.sh` (cron on Edd's PC, every minute) sends just
+  those `geoffer` lines and each profile's display name as `ge-slots.json` to the receiver, only when they change.
+  The page matches each open offer to its slot (same item) and uses that price (`Trades.geSlotsOf`, `applySlots`);
+  the account is picked by matching the display name to the Flipping Utilities file names.
