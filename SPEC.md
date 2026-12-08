@@ -301,3 +301,8 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   (what buyers paid in the past hour) is advised down to that list price at once, rather than at the first 2h
   check-in; the ladder's step is used instead when it is lower. A listing that has sold some at its price is left to
   the ladder. In the simulation's first day this made a little less (cuts only: +205k vs +233k realised).
+- Dec 8, 2026 (Sam): listing advice is live at every look instead of at 2h check-ins. A listing above the screener's
+  list price is advised down to it at once; stock unsold 2h after buying goes 25/50/75% of the way to sellers' price
+  for each further 2h, then to sellers' price (whichever is lower); never up. A listing that sold at its own price in
+  the last hour is left alone. Replaces the 30-minute early cut. Simulation, first day, cuts only: +193k realised
+  (2h check-ins: +233k; no changes: +253k).

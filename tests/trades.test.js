@@ -87,7 +87,7 @@ test("advice: offers with no fills have no price in the file, so they're judged 
   assert.equal(adviseOffer(o, r, now, null).act, "keep");
   const late = adviseOffer(Object.assign({}, o, { start: now - 2400, at: now - 2400 }), r, now, null);
   assert.equal(late.act, "raise"); assert.equal(late.price, 145);
-  const over = adviseOffer({ id: "1275", buy: false, qty: 1, asked: 10, price: 28945, start: now - 4700, at: now - 4400 }, { ok: true, buy: 18039, sell: 18665, curHi: 18665, curLo: 18039 }, now, null);
+  const over = adviseOffer({ id: "1275", buy: false, qty: 1, asked: 10, price: 28945, start: now - 4700, at: now - 2000 }, { ok: true, buy: 18039, sell: 18665, curHi: 18665, curLo: 18039 }, now, null);   // sold 33m ago: left alone
   assert.equal(over.act, "keep"); assert.match(over.text, /55% above what buyers pay/);
 });
 
@@ -141,10 +141,11 @@ test("advice: the listing ladder counts from when the stock was bought, so a re-
   assert.equal(open[0].heldSince, now - 16000);
 });
 
-test("advice: a listing above the screener's list with nothing sold for 30 minutes is matched to it", () => {
+test("advice: a listing above the screener's list is matched to it at every look", () => {
   const { adviseOffer } = require("../tools/trades.js"), now = 100000, r = { ok: true, buy: 284, sell: 288, curHi: 288, curLo: 284 };
   const soul = { id: "566", buy: false, qty: 0, asked: 1441, price: 290, start: now - 3000, at: now - 3000, heldSince: now - 3300 };
   const a = adviseOffer(soul, r, now, null); assert.equal(a.act, "lower"); assert.equal(a.price, 288);
-  assert.equal(adviseOffer(Object.assign({}, soul, { start: now - 1200, at: now - 1200 }), r, now, null).act, "keep");    // only 20 minutes
-  assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6 }), r, now, null).act, "keep");                                // selling at its price
+  assert.equal(adviseOffer(Object.assign({}, soul, { start: now - 60, at: now - 60 }), r, now, null).price, 288);        // live: even a minute after listing
+  assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6 }), r, now, null).act, "keep");                                // sold at its price in the last hour
+  assert.equal(adviseOffer(Object.assign({}, soul, { qty: 6, start: now - 5000, at: now - 4000 }), r, now, null).price, 288);   // last sale over an hour ago
 });

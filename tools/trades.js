@@ -98,22 +98,18 @@ function adviseOffer(o, r, now, alt, net) {
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
   }
-  // selling: the price-cut ladder, one step per 2h check-in since the stock was bought (o.heldSince; lowering a listing
-  // re-lists it, so the listing's own age would restart the ladder each time): buyers' price now, then 25/50/75% of the
-  // way to sellers' price, then sellers' price; never raised by the ladder. A cut waits until the listing has had an
-  // hour at its price.
-  // nothing sold at this price for 30 minutes and it's above the screener's list price (what buyers paid in the past
-  // hour, the cap on listings): match it now rather than wait for the 2h check-in. A listing that has sold some at its
-  // price is left to the ladder (buyers have paid it)
-  const early = !o.qty && age >= STALL && r.sell < o.price ? { act: "lower", price: r.sell, text: "Nothing sold in " + m(age) + "m and above where buyers are trading: lower to " + r.sell.toLocaleString("en-GB") + " (the screener's list price)" } : null;
+  // selling, live at every look (Dec 8, Sam): the listing should sit at the screener's list price now (what buyers
+  // paid in the past hour, the cap on listings). Stock unsold for longer goes further: from 2h after buying (heldSince;
+  // a re-list doesn't reset it), 25/50/75% of the way from buyers' to sellers' price for each further 2h, then sellers'
+  // price. Never advised up. A listing that sold at its own price in the last hour is left alone: buyers are paying it.
   const held = now - (o.heldSince && o.heldSince < (o.start || now) ? o.heldSince : (o.start || now)), k = Math.floor(held / CHECK);
-  if (k >= 1 && age >= CHECK / 2 && since >= CHECK / 2) {
-    const f = k - 1 < LADDER_STEPS.length ? LADDER_STEPS[k - 1] : 1, hi = r.curHi != null ? r.curHi : r.sell, lo = r.curLo != null ? r.curLo : r.buy;
-    const to = Math.round(hi - f * (hi - lo));
-    // the lower of the ladder step and the early match, if either is below the listing
-    if (to < o.price && (!early || to <= early.price)) return { act: "lower", price: to, text: "Unsold " + (held / 3600).toFixed(1) + "h after buying: lower the listing to " + to.toLocaleString("en-GB") + (f ? " (" + f * 100 + "% of the way to sellers' price)" : " (what buyers pay now)") };
+  const recentSale = o.qty > 0 && since < SWAP;
+  if (!recentSale) {
+    const hi = r.curHi != null ? r.curHi : r.sell, lo = r.curLo != null ? r.curLo : r.buy, f = k < 1 ? null : k - 1 < LADDER_STEPS.length ? LADDER_STEPS[k - 1] : 1;
+    const step = f == null ? null : Math.round(hi - f * (hi - lo)), to = step == null ? r.sell : Math.min(r.sell, step);
+    if (to < o.price) return { act: "lower", price: to, text: (f ? "Unsold " + (held / 3600).toFixed(1) + "h after buying: lower to " + to.toLocaleString("en-GB") + " (" + f * 100 + "% of the way to sellers' price)"
+      : "Above where buyers are trading: lower to " + to.toLocaleString("en-GB") + " (the screener's list price)") };
   }
-  if (early) return early;
   const hiNow = r.curHi != null ? r.curHi : r.sell, over = o.price / hiNow - 1;
   const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), so it may not sell" + (k < 1 ? " before the 2h check-in" : "") : "";
   return { act: "keep", text: (o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago") + note };
