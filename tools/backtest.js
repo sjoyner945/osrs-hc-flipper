@@ -212,11 +212,26 @@ async function realTrades(meta) {
     const body = await getT(url + sep + "kind=flipping&name=" + encodeURIComponent(file.name));
     if (body && body.trades) offers = offers.concat(T.offersOf(body));
   }
+  // what Edd's page showed (Dec 8): views shared as CONFIG.tradesViewer, for the days he traded and the day before;
+  // matched to his buys in the summary only, never written to the data branch
+  let views = null;
+  try {
+    const vl = await getT(url + sep + "kind=views"), want = new Set();
+    for (const o of offers) { want.add(day(o.start)); want.add(day(o.start - 86400)); }
+    views = [];
+    for (const vf of (vl && vl.ok && vl.files) || []) {
+      const m = vf.name.match(/^views-(\d{4}-\d{2}-\d{2})\.jsonl$/); if (!m || !want.has(m[1])) continue;
+      let txt = null;
+      for (let i = 0; i < 3 && txt == null; i++) { try { const r = await fetch(url + sep + "kind=views&name=" + encodeURIComponent(vf.name)); if (r.ok) txt = await r.text(); } catch (e) { /* retry */ } }
+      for (const line of (txt || "").split("\n")) { if (!line.trim()) continue; try { const v = JSON.parse(line);
+        if (String(v.who || "").toLowerCase() === String(CONFIG.tradesViewer || "").toLowerCase()) views.push(v); } catch (e) { /* skip a bad line */ } }
+    }
+  } catch (e) { console.warn("views: not read"); views = null; }
   const flips = T.flipsOf(offers, net), byDay = {};
   for (const o of offers) (byDay[day(o.start)] = byDay[day(o.start)] || { offers: [], flips: [] }).offers.push(o);
   for (const f of flips) (byDay[day(f.sold)] = byDay[day(f.sold)] || { offers: [], flips: [] }).flips.push(f);
-  for (const d in byDay) out[d] = T.summarise(byDay[d].offers, byDay[d].flips, records);
-  const all = T.summarise(offers, flips, records);
+  for (const d in byDay) out[d] = T.summarise(byDay[d].offers, byDay[d].flips, records, views && views.filter((v) => day(v.at) === d));
+  const all = T.summarise(offers, flips, records, views);
   fs.mkdirSync(path.join(DIR, "trades"), { recursive: true });
   fs.writeFileSync(path.join(DIR, "trades", "summary-" + mode + ".json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), files: (list.files || []).length, all, byDay: out }));
   return { files: (list.files || []).length, offers: offers.length, flips: flips.length };

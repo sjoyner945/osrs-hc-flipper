@@ -341,6 +341,11 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
     <input id="rtKey" type="password" autocomplete="off" spellcheck="false" placeholder="Read key" aria-label="Read key">
     <button type="button" id="rtKeySave">Save</button>
   </div>
+  <div id="rtShareBox" class="panel" style="padding:14px" hidden>
+    <p class="note" style="margin:0 0 8px">Share what the Screener shows with the backtest, so real buys can be matched to the picks on screen. While a name is set, each time the Screener ranks this browser sends the time, your cash and slots, the picks and the top 30 to Sam's Drive. Clear the name to stop.</p>
+    <input id="rtShareAs" type="text" autocomplete="off" spellcheck="false" placeholder="Name, e.g. Edd" aria-label="Share as" maxlength="30">
+    <button type="button" id="rtShareSave">Save</button> <span id="rtShareNote" class="meta"></span>
+  </div>
   <div class="rtbar">
     <div class="seg" role="group" aria-label="Period">
       <button type="button" data-p="today" aria-pressed="true">Today</button><button type="button" data-p="7d" aria-pressed="false">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="false">All</button>
@@ -366,7 +371,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208a"></script>
+<script src="tools/trades.js?v=20261208b"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -621,6 +626,7 @@ function renderPicks() {
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " profit per 4h · " + gp(used) + " of " + gp(cash) + " cash in buys" + (mp.left >= cash * 0.03 ? " (the rest is beyond what these items' limits and volume can take)" : "") + " · tap a number to copy" : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
+  if (sharingAs()) $("pickNote").textContent += " · sharing picks with the backtest as " + sharingAs();
   for (const r of plan) {
     if (r.kind) { g.appendChild(rowEl({ id: r.legId, name: r.name }, r.Q, r.buy, r.sell, r.meta + " · ≈" + gp(r.p4h) + " per 4h · fills ~" + hrs(r.fillH),
       r.kind === "decant" ? lockBtn(r.b.id, r.b.name, r.nB, Math.round(r.Q * r.buy / r.nB)) : null)); continue; }
@@ -895,7 +901,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); sendView(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1023,6 +1029,7 @@ function renderBacktest() {
     html.unshift('<h3 style="margin:4px 0 4px">Real trades (Edd)</h3><div class="summary">' + [["Completed flips", T.flips + " (" + (T.units || 0).toLocaleString() + " items)"],
       ["Realised profit", gp(T.profit) + (T.roi == null ? "" : " · " + pct(T.roi, 1))], ["Flips that made money", T.winning == null ? "–" : pct(T.winning, 0)],
       ["Buys on ranked items", T.buysOnRanked == null ? "–" : pct(T.buysOnRanked, 0) + " · top 30 " + (T.buysInPool == null ? "–" : pct(T.buysInPool, 0)) + (T.buysUnmatched ? " · " + T.buysUnmatched + " placed while the screener wasn't logging" : "")],
+      ["Buys on picks shown on his page", T.buysOnShownPicks == null ? "– (no shared views yet)" : pct(T.buysOnShownPicks, 0) + " · top 30 shown " + pct(T.buysInShownTop30, 0) + " · " + T.buysWithView + " buys matched"],
       ["Margin per item: screener vs real", T.predictedMargin == null ? "–" : gp(T.predictedMargin) + " vs " + gp(T.realisedMargin)],
       ["Buy price vs screener's", T.buyVsScreener == null ? "–" : (T.buyVsScreener >= 0 ? "+" : "") + pct(T.buyVsScreener, 1)]]
       .map(([k, v]) => '<div class="stat"><div class="k">' + k + '</div><div class="v" style="font-size:1.2rem">' + v + "</div></div>").join("") +
@@ -1240,13 +1247,38 @@ $("tabTrades").addEventListener("click", () => showView("trades"));
 const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
 const RT = { offers: null, files: [], at: 0, period: "today", busy: false };
 const rtKey = () => { try { return localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) { return ""; } };
+// Dec 8: share what the Screener showed (opt-in per browser: needs the read key and a "share as" name) so the backtest
+// can match real buys to the picks on screen; see tools/trades-receiver.gs. Skips a repeat of the same picks within 30m.
+// function declarations and var: renderPicks can call these before this part of the script has run
+function shareAs() { try { return localStorage.getItem("hcvalue.shareAs") || ""; } catch (e) { return ""; } }
+function sharingAs() { try { return localStorage.getItem("hcvalue.tradesKey") ? shareAs() : ""; } catch (e) { return ""; } }
+var lastView;
+function sendView() {
+  lastView = lastView || { sig: "", at: 0 };
+  let key = ""; try { key = localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) {}
+  const who = shareAs(); if (!who || !key || !E || !plan) return;
+  const picks = plan.map((r) => [String(r.kind ? r.legId : r.id), r.kind || "item", r.buy, r.sell, r.Q]);
+  const top = (rows || []).slice().sort((a, b) => b.score - a.score).slice(0, 30).map((r) => String(r.id));
+  const sig = WORLD + JSON.stringify(picks.map((p) => p[0])) + top.join(","), now = Math.floor(Date.now() / 1000);
+  if (sig === lastView.sig && now - lastView.at < 1800) return;
+  lastView = { sig, at: now };
+  const v = { v: 1, at: now, who, world: WORLD, cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, picks, top };
+  fetch("https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec" + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(v) }).catch(() => {});
+}
+function rtShareShow() {
+  const key = rtKey(), who = shareAs(); $("rtShareBox").hidden = !key; $("rtShareAs").value = who;
+  $("rtShareNote").textContent = who ? "Sharing as " + who : "Not sharing";
+}
+$("rtShareSave").addEventListener("click", () => { const n = $("rtShareAs").value.trim().slice(0, 30);
+  try { if (n) localStorage.setItem("hcvalue.shareAs", n); else localStorage.removeItem("hcvalue.shareAs"); } catch (e) {}
+  lastView = { sig: "", at: 0 }; rtShareShow(); sendView(); });
 $("rtKeySave").addEventListener("click", () => { const k = $("rtKey").value.trim(); if (!k) return;
   try { localStorage.setItem("hcvalue.tradesKey", k); } catch (e) {} $("rtKey").value = ""; rtLoad(true); });
 $("rtRefresh").addEventListener("click", () => rtLoad(true));
 document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventListener("click", () => {
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
 async function rtLoad(force) {
-  const key = rtKey(); $("rtKeyBox").hidden = !!key; if (!key) { $("rtStats").innerHTML = ""; return; }
+  const key = rtKey(); $("rtKeyBox").hidden = !!key; rtShareShow(); if (!key) { $("rtStats").innerHTML = ""; return; }
   if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 120000)) { rtRender(); return; }
   RT.busy = true; $("rtNote").textContent = "Loading Edd's trades…";
   try {

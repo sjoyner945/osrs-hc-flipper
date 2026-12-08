@@ -61,8 +61,23 @@ function runsIndex(records) {
   IDX.set(records, out); return out;
 }
 
+// Dec 8: what Edd's page showed. A view is { at, who, world, cash, slots, picks: [[id, kind, buy, list, qty]], top: [ids] },
+// sent by the page each time it ranks (see trades-receiver.gs). The view in force for a buy is the latest one at or
+// before it, within 30 minutes; buys with none are left out of these shares.
+function viewsMatch(buys, views) {
+  const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at);
+  let withView = 0, onPicks = 0, inTop = 0;
+  for (const o of buys) {
+    let v = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { v = vs[i]; break; }
+    if (!v || o.start - v.at >= RUN_GAP) continue;
+    withView++; const id = String(o.id), pk = (v.picks || []).some((p) => String(p[0]) === id);
+    if (pk) onPicks++; if (pk || (v.top || []).map(String).includes(id)) inTop++;
+  }
+  return { buysWithView: withView, buysOnShownPicks: withView ? onPicks / withView : null, buysInShownTop30: withView ? inTop / withView : null };
+}
+
 // aggregate only: nothing here identifies a single trade
-function summarise(offers, flips, records) {
+function summarise(offers, flips, records, views) {
   const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
   const buys = offers.filter((o) => o.buy), R = runsIndex(records);
   const matched = buys.map((o) => ({ o, run: R.at(o.start) })).filter((x) => x.run);
@@ -78,6 +93,7 @@ function summarise(offers, flips, records) {
     buysMatched: matched.length, buysUnmatched: buys.length - matched.length,
     buysOnRanked: matched.length ? ranked.length / matched.length : null,
     buysInPool: matched.length ? ranked.filter((x) => x.r.rank && x.r.rank <= POOL).length / matched.length : null,
+    ...(views ? Object.assign({ views: views.length }, viewsMatch(buys, views)) : {}),
     predictedMargin: withRec.length ? sum(withRec, (x) => (x.r.margin || 0) * x.f.qty) / sum(withRec, (x) => x.f.qty) : null,
     realisedMargin: withRec.length ? sum(withRec, (x) => x.f.profit) / sum(withRec, (x) => x.f.qty) : null,
     buyVsScreener: linked.length ? sum(linked, (x) => x.o.price / x.r.buy - 1) / linked.length : null,
@@ -86,6 +102,6 @@ function summarise(offers, flips, records) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, flipsOf, recordAt, runsIndex, summarise, CLOSED };
+const API = { offersOf, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

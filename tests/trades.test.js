@@ -37,3 +37,16 @@ test("summary: buys with no screener run in the 30 minutes before are left out, 
   const s2 = T.summarise(T.offersOf(file), [], [{ ts: 800, kind: "item", ids: ["100"], sample: "excluded", score: null }]);
   assert.equal(s2.buysMatched, 1); assert.equal(s2.buysOnRanked, 0);
 });
+
+test("views: each buy is matched to what the page showed in the 30 minutes before it", () => {
+  const buys = [{ id: 100, start: 1000 }, { id: 200, start: 1100 }, { id: 300, start: 1200 }, { id: 400, start: 9000 }];
+  const views = [
+    { at: 900, world: "hc", picks: [["100", "item", 50, 60, 10]], top: ["100", "200"] },
+    { at: 950, world: "main", picks: [["300", "item", 5, 6, 1]], top: [] }   // other game mode: ignored
+  ];
+  const m = require("../tools/trades.js").viewsMatch(buys, views);
+  assert.equal(m.buysWithView, 3);                      // the 9000 s buy has no view within 30 minutes
+  assert.equal(m.buysOnShownPicks, 1 / 3);              // only item 100 was a pick
+  assert.equal(m.buysInShownTop30, 2 / 3);              // 100 and 200 were in the top 30 shown
+  assert.equal(require("../tools/trades.js").viewsMatch(buys, []).buysOnShownPicks, null);
+});

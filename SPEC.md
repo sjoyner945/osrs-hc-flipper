@@ -254,3 +254,9 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   logged in the 30 minutes before it (`buysMatched`, `buysUnmatched`); shares are of matched buys, on ranked items
   (`buysOnRanked`) and in the picker's top 30 (`buysInPool`, replacing `buysOnPicks`, which compared with the
   backtest's own 10m-cash picks rather than what Edd's page showed).
+- Dec 8, 2026 (later): what Edd's page showed. A browser with the read key and a "share as" name (Real trades tab)
+  sends a view each time the Screener ranks (time, name, game mode, cash, slots, share, max fill, picks, top 30; a
+  repeat of the same picks within 30 minutes is skipped) to the Apps Script, which appends it to
+  `views-<day>.jsonl` in the Drive folder "GE screener views". The backtest reads the views shared as
+  `tradesViewer` (config, "Edd") and matches each buy to the view in the 30 minutes before it: `buysWithView`,
+  `buysOnShownPicks`, `buysInShownTop30` in the trades summary (shares only; views stay in Drive).

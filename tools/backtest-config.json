@@ -1,5 +1,5 @@
 {
-  "note": "Settings the backtest Action ranks with, per game mode. checkInH: hours between check-ins, when bought stock gets listed. Weights are the page defaults.",
+  "note": "Settings the backtest Action ranks with, per game mode. checkInH: hours between check-ins, when bought stock gets listed. Weights are the page defaults. tradesViewer: the 'share as' name whose page views are matched to Edd's buys.",
   "settings": {
     "hc": {
       "cash": 10000000,
@@ -22,5 +22,6 @@
       "f2p": false
     }
   },
-  "checkInH": 2
+  "checkInH": 2,
+  "tradesViewer": "Edd"
 }
