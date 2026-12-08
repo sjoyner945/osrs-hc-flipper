@@ -79,3 +79,13 @@ test("advice: raise a stalled bid, switch when the margin is gone, keep a fillin
   assert.equal(adviseOffer(sell({ price: 120 }), r, now, null).act, "keep");                                    // never advised up
   assert.equal(adviseOffer(sell(), null, now, null).act, "keep");
 });
+
+test("advice: offers with no fills have no price in the file, so they're judged on time", () => {
+  const { adviseOffer } = require("../tools/trades.js"), now = 100000, r = { ok: true, buy: 145, sell: 157, curHi: 158, curLo: 144, p4h: 1 };
+  const o = { id: "9144", buy: true, qty: 0, asked: 1000, price: 0, start: now - 1600, at: now - 1600 };
+  assert.equal(adviseOffer(o, r, now, null).act, "keep");
+  const late = adviseOffer(Object.assign({}, o, { start: now - 2400, at: now - 2400 }), r, now, null);
+  assert.equal(late.act, "raise"); assert.equal(late.price, 145);
+  const over = adviseOffer({ id: "1275", buy: false, qty: 1, asked: 10, price: 28945, start: now - 4700, at: now - 4400 }, { ok: true, buy: 18039, sell: 18665, curHi: 18665, curLo: 18039 }, now, null);
+  assert.equal(over.act, "keep"); assert.match(over.text, /55% above what buyers pay/);
+});

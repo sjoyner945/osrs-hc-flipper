@@ -47,6 +47,13 @@ function adviseOffer(o, r, now, alt, net) {
   const since = now - Math.max(o.at || 0, o.start || 0), age = now - (o.start || now), m = (x) => Math.round(x / 60);
   const altTxt = alt ? alt.name + " instead (≈" + Math.round(alt.p4h / 1e3) + "k per 4h)" : null;
   if (!r || r.buy == null || r.sell == null) return { act: "keep", text: "No recent trades in this item to judge against" };
+  // Flipping Utilities saves the average price filled so far, not the offer's price (its listed price isn't saved), so
+  // an offer with no fills yet has no price in the file: judge it on time alone
+  if (!o.price) {
+    if (since < STALL) return { act: "keep", text: "Placed " + m(since) + "m ago (its price shows after the first fill)" };
+    return { act: "raise", price: o.buy ? r.buy : null, text: o.buy ? "No fills in " + m(since) + "m: if your bid is below the screener's " + r.buy.toLocaleString("en-GB") + ", raise it to that" + (alt && since >= SWAP ? "; or cancel and try " + altTxt : "")
+      : "Nothing sold in " + m(since) + "m: if you listed above " + Math.round(r.curHi != null ? r.curHi : r.sell).toLocaleString("en-GB") + " (what buyers pay now), lower to that" };
+  }
   if (o.buy) {
     const left = net(r.sell, o.id) - o.price;
     if (!r.ok || left <= 0) {
@@ -66,7 +73,9 @@ function adviseOffer(o, r, now, alt, net) {
     const to = Math.round(hi - f * (hi - lo));
     if (to < o.price) return { act: "lower", price: to, text: "Unsold after " + (age / 3600).toFixed(1) + "h: lower the listing to " + to.toLocaleString("en-GB") + (f ? " (" + f * 100 + "% of the way to sellers' price)" : " (what buyers pay now)") };
   }
-  return { act: "keep", text: o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago" + (k < 1 ? "; first check-in at 2h" : "") };
+  const hiNow = r.curHi != null ? r.curHi : r.sell, over = o.price / hiNow - 1;
+  const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), so it may not sell" + (k < 1 ? " before the 2h check-in" : "") : "";
+  return { act: "keep", text: (o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago") + note };
 }
 
 // sales matched first-in-first-out against earlier buys of the same item; net(price, id) applies the GE tax
