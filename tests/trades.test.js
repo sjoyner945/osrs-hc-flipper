@@ -158,3 +158,17 @@ test("to list: a sale of stock collected while the buy was still filling counts"
     { id: "7", buy: false, qty: 600, price: 210, start: now - 6000, at: now - 5000, closed: true } ];  // 600 sold before that
   assert.deepEqual(T.unlistedOf(offers, [], now, 48).map((x) => [x.id, x.qty]), [["7", 400]]);
 });
+
+test("flips: a sale during a still-filling buy is matched; a sale just before its buy's recorded start is matched too", () => {
+  const T = require("../tools/trades.js"), now = 100000, net = (p) => p;
+  const offers = [
+    { uuid: "b", id: "7", buy: true, qty: 1000, price: 200, start: now - 9000, at: now - 3000, closed: true },
+    { uuid: "s", id: "7", buy: false, qty: 600, price: 210, start: now - 6000, at: now - 5000, closed: true },
+    { uuid: "s2", id: "8", buy: false, qty: 5, price: 50, start: now - 2000, at: now - 1900, closed: true },   // clock slop: buy logged 5 min later
+    { uuid: "b2", id: "8", buy: true, qty: 5, price: 40, start: now - 1600, at: now - 1600, closed: true },
+    { uuid: "s3", id: "9", buy: false, qty: 3, price: 9, start: now - 900, at: now - 800, closed: true } ];    // bought before tracking
+  const f = T.flipsOf(offers, net);
+  assert.equal(f.filter((x) => x.id === "7").reduce((a, x) => a + x.profit, 0), 6000);
+  assert.equal(f.filter((x) => x.id === "8").reduce((a, x) => a + x.profit, 0), 50);
+  assert.equal(f.unmatched, 3);
+});

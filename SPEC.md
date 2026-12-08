@@ -323,3 +323,7 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   matching in time order, which missed sales of stock collected while the buy was still filling. A "Clear all To list"
   button marks every shown row as handled (a later buy of the item shows again). The More tab's sections no longer
   show on the other tabs (missing `[hidden]` rule); the bonds note is gone from the header.
+- Dec 8, 2026: flips match sales to buys by when each buy was placed (not its last fill), so a sale of stock
+  collected while the buy was still filling counts. Sales with no stock wait in a running list and take a buy placed
+  up to 10 minutes later (clock slop); what's left is stock from before tracking (`flips.unmatched`). Edd's profit and
+  flip counts on the Real trades tab and in the backtest summary change accordingly.

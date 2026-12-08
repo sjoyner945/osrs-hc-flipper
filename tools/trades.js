@@ -161,16 +161,25 @@ function adviseListing(h, r, now, net) {
 
 // sales matched first-in-first-out against earlier buys of the same item; net(price, id) applies the GE tax
 function flipsOf(offers, net) {
-  const lots = new Map(), flips = [];
-  for (const o of offers.slice().sort((a, b) => a.at - b.at)) {
-    if (o.buy) { (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push({ qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }); continue; }
-    let left = o.qty; const q = lots.get(o.id) || [];
-    while (left > 0 && q.length) {
-      const lot = q[0], n = Math.min(left, lot.qty);
-      flips.push({ id: o.id, qty: n, buy: lot.price, sell: o.price, bought: lot.start, sold: o.at, buyUuid: lot.uuid, profit: n * (net(o.price, o.id) - lot.price) });
-      lot.qty -= n; left -= n; if (!lot.qty) q.shift();
+  // Dec 8: buys enter at the time they were placed, sales at their last fill, so a sale of stock collected while its buy
+  // was still filling is matched (by last-update time the sale came first and went unmatched). Sales with no stock to
+  // match wait in a running list and take a buy placed up to 10 minutes after them (clock slop); anything left is stock
+  // bought before tracking (flips.unmatched units).
+  const lots = new Map(), wait = new Map(), flips = [], SLOP = 600;
+  const ev = offers.map((o) => ({ o, t: o.buy ? (o.start || o.at) : (o.at || o.start) })).sort((a, b) => a.t - b.t || (a.o.buy ? -1 : 1));
+  const flip = (sale, lot, n) => flips.push({ id: sale.id, qty: n, buy: lot.price, sell: sale.price, bought: lot.start, sold: sale.at, buyUuid: lot.uuid, profit: n * (net(sale.price, sale.id) - lot.price) });
+  for (const { o, t } of ev) {
+    if (o.buy) {
+      const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(o.id) || [];
+      while (lot.qty > 0 && w.length) { const s0 = w[0]; if (t - s0.t > SLOP) { w.shift(); continue; } const n = Math.min(lot.qty, s0.left); flip(s0.o, lot, n); lot.qty -= n; s0.left -= n; if (!s0.left) w.shift(); }
+      if (lot.qty > 0) (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push(lot);
+      continue;
     }
+    let left = o.qty; const q = lots.get(o.id) || [];
+    while (left > 0 && q.length) { const lot = q[0], n = Math.min(left, lot.qty); flip(o, lot, n); lot.qty -= n; left -= n; if (!lot.qty) q.shift(); }
+    if (left > 0) (wait.get(o.id) || wait.set(o.id, []).get(o.id)).push({ o, t, left });
   }
+  flips.unmatched = [...wait.values()].reduce((s, w) => s + w.reduce((a, x) => a + x.left, 0), 0);
   return flips;
 }
 
