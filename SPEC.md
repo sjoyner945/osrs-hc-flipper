@@ -274,3 +274,9 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   those `geoffer` lines and each profile's display name as `ge-slots.json` to the receiver, only when they change.
   The page matches each open offer to its slot (same item) and uses that price (`Trades.geSlotsOf`, `applySlots`);
   the account is picked by matching the display name to the Flipping Utilities file names.
+- Dec 8, 2026: "Bought, not listed yet" under Edd's offers: completed buys of the last 48h less what has sold
+  (first-in-first-out) and what is listed in open sell offers (`Trades.unlistedOf`), each with a listing price
+  (`Trades.adviseListing`: the screener's list price, with the margin over his average cost or the loss if below).
+  `ge-slots.sh` now reads the settings file that holds the slots (RuneLite keeps game-profile data in
+  `$rsprofile--1.properties`, not the default profile); `tools/ge-slots.service` and `.timer` run it every minute
+  under systemd.

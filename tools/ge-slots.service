@@ -1,0 +1,7 @@
+# GE Value Screener: send RuneLite's saved GE slots (see ge-slots.sh). Install to ~/.config/systemd/user/
+[Unit]
+Description=Send RuneLite GE slots to the GE screener
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh %h/ge-slots.sh

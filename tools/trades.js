@@ -111,6 +111,37 @@ function adviseOffer(o, r, now, alt, net) {
   return { act: "keep", text: (o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago") + note };
 }
 
+// bought but not yet sold or listed (Dec 8, "To list"): completed buys of the last `hours` hours, less what has sold
+// (first-in-first-out, as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
+// openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }].
+function unlistedOf(offers, open, now, hours) {
+  const lots = new Map(), from = now - (hours || 48) * 3600;
+  for (const o of offers.slice().sort((a, b) => a.at - b.at)) {
+    if (o.buy) { if (o.closed) (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push({ qty: o.qty, price: o.price, at: o.at, name: o.name }); continue; }
+    let left = o.qty; const q = lots.get(o.id) || [];
+    while (left > 0 && q.length) { const n = Math.min(left, q[0].qty); q[0].qty -= n; left -= n; if (!q[0].qty) q.shift(); }
+  }
+  const listed = new Map(); for (const o of open || []) if (!o.buy) listed.set(o.id, (listed.get(o.id) || 0) + Math.max(0, o.asked - o.qty));
+  const out = [];
+  for (const [id, q] of lots) {
+    let rest = listed.get(id) || 0;
+    for (const lot of q) { const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }   // listed units come off the oldest lots
+    const keep = q.filter((l) => l.qty > 0 && l.at >= from); if (!keep.length) continue;
+    const qty = keep.reduce((a, l) => a + l.qty, 0);
+    out.push({ id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+// listing advice for stock bought but not listed: the screener's list price (what buyers pay), against the average cost
+function adviseListing(h, r, now, net) {
+  net = net || ((p) => p);
+  const cost = Math.round(h.cost);
+  if (!r || r.sell == null) return { act: "keep", price: null, text: "No recent trades in this item: list near your average cost " + cost.toLocaleString("en-GB") + " or above" };
+  const per = net(r.sell, h.id) - h.cost;
+  if (per > 0) return { act: "list", price: r.sell, text: "List at " + r.sell.toLocaleString("en-GB") + " (what buyers pay): ~" + Math.round(per).toLocaleString("en-GB") + " margin each over your average " + cost.toLocaleString("en-GB") };
+  return { act: "lower", price: r.sell, text: "Buyers pay ~" + r.sell.toLocaleString("en-GB") + ", below your average " + cost.toLocaleString("en-GB") + ": listing there loses ~" + Math.round(-per).toLocaleString("en-GB") + " each. List at " + r.sell.toLocaleString("en-GB") + " to get out, or higher and cut at each 2h check-in" };
+}
+
 // sales matched first-in-first-out against earlier buys of the same item; net(price, id) applies the GE tax
 function flipsOf(offers, net) {
   const lots = new Map(), flips = [];
@@ -190,6 +221,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

@@ -1,0 +1,12 @@
+# Runs ge-slots.service every minute. Install to ~/.config/systemd/user/, then:
+#   systemctl --user daemon-reload && systemctl --user enable --now ge-slots.timer
+[Unit]
+Description=Send RuneLite GE slots to the GE screener every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -375,7 +375,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208f"></script>
+<script src="tools/trades.js?v=20261208g"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1325,7 +1325,8 @@ function renderOffers() {
   $("offNote").textContent = RT.open.length + " of 8 GE slots in use · RuneLite sync " + (ageM == null ? "time unknown" : ageM < 1 ? "just now" : ageM + "m ago") +
     (ageM != null && ageM > 20 ? " (old: advice may be out of date)" : "") + (location.hash === "#offers-demo" ? " · demo offers" : "");
   const g = $("offList"); g.innerHTML = "";
-  if (!RT.open.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; return; }
+  const toList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];
+  if (!RT.open.length && !toList.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; return; }
   const cls = { keep: "ok", raise: "warn", lower: "warn", switch: "bad", cancel: "bad" }, label = { keep: "Keep", raise: "Raise", lower: "Lower", switch: "Switch", cancel: "Cancel" };
   let fi = 0;
   const list = RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start);
@@ -1347,6 +1348,22 @@ function renderOffers() {
       (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
     d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? (o.price ? "New price" : "Screener bid") : o.qty && !o.listed ? "Avg so far" : "Price", adv.price || o.price || (r ? (o.buy ? r.buy : r.sell) : 0)), meta);
     g.appendChild(d);
+  }
+  // bought in the last 48h but not sold or listed yet (Trades.unlistedOf): what to list it at
+  if (toList.length) {
+    const h = document.createElement("div"); h.className = "meta"; h.style.margin = "10px 0 4px"; h.textContent = "Bought, not listed yet (last 48h; anything kept or used shows here too):"; g.appendChild(h);
+    for (const x of toList) {
+      const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id));
+      const name = (D.map && D.map[x.id] && D.map[x.id].n) || x.name || "Item " + x.id;
+      const d = document.createElement("div"); d.className = "row";
+      const meta = document.createElement("div"); meta.className = "meta";
+      const info = document.createElement("div"); info.textContent = x.qty.toLocaleString("en-GB") + " bought at avg " + full(Math.round(x.cost)) + " · " + hrs((now - x.at) / 3600) + " ago" + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
+      const advEl = document.createElement("div"); advEl.style.marginTop = "4px";
+      const chip = document.createElement("span"); chip.className = "chip " + (adv.act === "list" ? "ok" : "warn"); chip.textContent = adv.act === "list" ? "List" : adv.act === "lower" ? "Loss" : "List";
+      const txt = document.createElement("span"); txt.textContent = " " + adv.text; advEl.append(chip, txt); meta.append(info, advEl);
+      d.append(nameBtn({ id: x.id, name }, "iname"), priceBtn("sell", "List at", adv.price || Math.round(x.cost)), meta);
+      g.appendChild(d);
+    }
   }
 }
 function rtFrom(p, now) { if (p === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }

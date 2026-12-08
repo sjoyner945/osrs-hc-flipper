@@ -6,11 +6,18 @@
 # ones (item, price, quantity and state of each GE slot) and each game profile's display name, so the screener can
 # pick the right account. Nothing else in the file leaves this PC. Posts only when they've changed.
 #
-# Setup: put the receiver URL with the write key (the same one the trades cron job uses, ending in ?key=…) on the
-# first line of ~/.ge-screener-url, then add to crontab -e:   * * * * * sh ~/ge-slots.sh
+# Setup: put the receiver URL with the write key (the same one the trades sync uses, ending in ?key=…) on the first
+# line of ~/.ge-screener-url, then run this every minute (systemd timer: tools/ge-slots.timer, or cron
+# "* * * * * sh ~/ge-slots.sh").
 set -e
-URL=$(head -n 1 "$HOME/.ge-screener-url")
-F=$(ls -t "$HOME"/.runelite/profiles2/*.properties 2>/dev/null | head -n 1)
+URL=$(head -n 1 "$HOME/.ge-screener-url" | tr -d '\r')
+# the settings file that holds the GE slots: RuneLite keeps game-profile data in its own profile file
+# ($rsprofile--1.properties), not the default one; if several have slots, the most recently written
+F=""
+for f in "$HOME"/.runelite/profiles2/*.properties; do
+  grep -q '^geoffer\.rsprofile\.' "$f" 2>/dev/null || continue
+  if [ -z "$F" ] || [ "$f" -nt "$F" ]; then F="$f"; fi
+done
 [ -n "$F" ] || exit 0
 OUT=$(grep -E '^(geoffer\.rsprofile\.|rsprofile\.rsprofile\.[^.=:]+\.displayName[=:])' "$F" || true)
 STATE="$HOME/.cache/ge-slots.last"; mkdir -p "$HOME/.cache"

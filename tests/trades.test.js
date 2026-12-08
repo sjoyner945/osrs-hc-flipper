@@ -114,3 +114,18 @@ test("advice: hedged raise when only the average fill price is known; a suggeste
   const none = adviseOffer({ id: "1", buy: true, qty: 0, asked: 10, price: 0, start: now - 4300, at: now - 4300 }, r, now, { id: "9", name: "Gold ore", p4h: 36000 });
   assert.equal(none.alt.name, "Gold ore");   // so the next offer is offered a different pick
 });
+
+test("to list: completed buys not yet sold or listed, with a listing price", () => {
+  const T = require("../tools/trades.js"), now = 100000;
+  const offers = [
+    { id: "9144", buy: true, qty: 1000, price: 142, start: now - 4000, at: now - 600, closed: true },     // bought, collected
+    { id: "9144", buy: false, qty: 300, price: 160, start: now - 500, at: now - 100, closed: true },      // 300 sold
+    { id: "566", buy: true, qty: 160, price: 279, start: now - 4000, at: now - 1000, closed: false },     // still buying: not counted
+    { id: "1", buy: true, qty: 50, price: 10, start: now - 300000, at: now - 290000, closed: true } ];    // too old
+  const open = [{ id: "9144", buy: false, qty: 0, asked: 200, price: 161 }];                              // 200 listed now
+  const u = T.unlistedOf(offers, open, now, 48);
+  assert.deepEqual(u.map((x) => [x.id, x.qty, x.cost]), [["9144", 500, 142]]);
+  const a = T.adviseListing(u[0], { sell: 161 }, now);
+  assert.equal(a.act, "list"); assert.equal(a.price, 161);
+  assert.equal(T.adviseListing(u[0], { sell: 140 }, now).act, "lower");
+});
