@@ -306,3 +306,7 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   for each further 2h, then to sellers' price (whichever is lower); never up. A listing that sold at its own price in
   the last hour is left alone. Replaces the 30-minute early cut. Simulation, first day, cuts only: +193k realised
   (2h check-ins: +233k; no changes: +253k).
+- Dec 8, 2026 (Sam): listings track the screener's list price both ways at every look (relist when it has moved 1 gp
+  under 100 gp, else 2 gp or 0.5%); the forced ladder towards sellers' prices is gone. Only a falling item (check 13)
+  with nothing sold for an hour is sold to the bids (sellers' price) rather than followed down. A listing that sold
+  at its own price in the last hour is left alone. The simulation relists up as well as down.

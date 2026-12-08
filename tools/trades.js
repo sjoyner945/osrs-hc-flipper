@@ -69,8 +69,7 @@ function applySlots(open, slots) {
 
 // advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
 // curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
-// net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }. A listing is never
-// advised up: one priced below what buyers pay would already have sold, so the buyers' figure must be stale.
+// net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }.
 const STALL = 1800, SWAP = 3600, CHECK = 7200, LADDER_STEPS = [0, 0.25, 0.5, 0.75];
 function adviseOffer(o, r, now, alt, net) {
   net = net || ((p) => p);
@@ -98,20 +97,25 @@ function adviseOffer(o, r, now, alt, net) {
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
   }
-  // selling, live at every look (Dec 8, Sam): the listing should sit at the screener's list price now (what buyers
-  // paid in the past hour, the cap on listings). Stock unsold for longer goes further: from 2h after buying (heldSince;
-  // a re-list doesn't reset it), 25/50/75% of the way from buyers' to sellers' price for each further 2h, then sellers'
-  // price. Never advised up. A listing that sold at its own price in the last hour is left alone: buyers are paying it.
-  const held = now - (o.heldSince && o.heldSince < (o.start || now) ? o.heldSince : (o.start || now)), k = Math.floor(held / CHECK);
-  const recentSale = o.qty > 0 && since < SWAP;
+  // selling, live at every look (Dec 8, Sam): keep the listing at the screener's current list price (what buyers paid in
+  // the past hour, the cap on listings), relisting up or down when it has moved enough to matter (below). No forced
+  // ladder towards sellers' prices: only when the item is falling (check 13) and nothing has sold for an hour, sell to
+  // the buyers' bids now (sellers' price) rather than follow it down. A listing that sold at its own price in the last
+  // hour is left alone: buyers are paying it.
+  const held = now - (o.heldSince && o.heldSince < (o.start || now) ? o.heldSince : (o.start || now));
+  const recentSale = o.qty > 0 && since < SWAP, falling = !!(r.falling || (r.failed && r.failed.includes(13)));
+  const lo = r.curLo != null ? r.curLo : r.buy;
+  if (falling && since >= SWAP && lo != null && Math.round(lo) < o.price)
+    return { act: "lower", price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
   if (!recentSale) {
-    const hi = r.curHi != null ? r.curHi : r.sell, lo = r.curLo != null ? r.curLo : r.buy, f = k < 1 ? null : k - 1 < LADDER_STEPS.length ? LADDER_STEPS[k - 1] : 1;
-    const step = f == null ? null : Math.round(hi - f * (hi - lo)), to = step == null ? r.sell : Math.min(r.sell, step);
-    if (to < o.price) return { act: "lower", price: to, text: (f ? "Unsold " + (held / 3600).toFixed(1) + "h after buying: lower to " + to.toLocaleString("en-GB") + " (" + f * 100 + "% of the way to sellers' price)"
-      : "Above where buyers are trading: lower to " + to.toLocaleString("en-GB") + " (the screener's list price)") };
+    // worth a relist: 1 gp under 100 gp, else 2 gp or 0.5%, whichever is more
+    const to = r.sell, gap = Math.abs(to - o.price), min = o.price < 100 ? 1 : Math.max(2, 0.005 * o.price);
+    if (gap >= min) return to < o.price
+      ? { act: "lower", price: to, text: "The market has moved: relist at " + to.toLocaleString("en-GB") + " (the screener's list price now)" + (held >= CHECK ? "; held " + (held / 3600).toFixed(1) + "h" : "") }
+      : { act: "raise", price: to, text: "Buyers are paying more now: relist at " + to.toLocaleString("en-GB") + " (the screener's list price now)" };
   }
   const hiNow = r.curHi != null ? r.curHi : r.sell, over = o.price / hiNow - 1;
-  const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), so it may not sell" + (k < 1 ? " before the 2h check-in" : "") : "";
+  const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), but it's selling at that price" : "";
   return { act: "keep", text: (o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago") + note };
 }
 

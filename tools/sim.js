@@ -20,7 +20,7 @@ const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.
 function rOf(rec) {
   if (!rec) return null;
   return { ok: rec.sample !== "excluded", buy: rec.buy, sell: rec.list, curHi: rec.mktHi, curLo: rec.mkt, p4h: rec.p4h || 0,
-    why: rec.failedChecks && rec.failedChecks.length ? ["fails check " + rec.failedChecks.join(", ")] : [] };
+    failed: rec.failedChecks || [], why: rec.failedChecks && rec.failedChecks.length ? ["fails check " + rec.failedChecks.join(", ")] : [] };
 }
 
 // runs: [{ ts, recs: Map(id -> record) }] sorted by ts; blocks: [{ t, d: { id: [lo, loVol, hi, hiVol] } }] sorted by t;
@@ -79,8 +79,8 @@ function simulate(runs, blocks, opts) {
         } else if (of.buy && (a.act === "switch" || a.act === "cancel") && o.advice === "full") {
           hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts[a.act]++;
           st.offers.splice(st.offers.indexOf(of), 1);
-        } else if (!of.buy && a.act === "lower" && a.price < of.price) {
-          const rest = closeSell(of, true); st.counts.lower++;
+        } else if (!of.buy && (a.act === "lower" || a.act === "raise") && a.price !== of.price) {
+          const rest = closeSell(of, true); st.counts[a.act === "lower" ? "lower" : "relistUp"] = (st.counts[a.act === "lower" ? "lower" : "relistUp"] || 0) + 1;
           Object.assign(of, { lots: rest, asked: rest.reduce((s, l) => s + l.qty, 0), qty: 0, price: a.price, start: now, at: now });
         }
       }
