@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <header>
   <div>
     <h1>GE Value Screener <span class="hc">·</span> <span id="wTitle" style="font-weight:600;font-size:1.4rem;color:var(--muted)">Hardcore</span></h1>
-    <p class="sub">What to buy and what to list at, from the last 4 hours of Grand Exchange trades. <span id="taxNote" hidden>Main game margins are after the 2% GE tax (none under 50 gp, capped at 5m, tax-exempt items excluded).</span> Bonds include the 10% conversion fee to make a bought bond tradeable again.</p>
+    <p class="sub"><span id="taxNote" hidden>Main game margins are after the 2% GE tax (none under 50 gp, capped at 5m, tax-exempt items excluded).</span> Bonds include the 10% conversion fee to make a bought bond tradeable again.</p>
   </div>
   <div class="status">
     <span class="pill" id="srcPill"><span class="dot"></span><span id="srcText">Loading…</span></span>
@@ -181,6 +181,10 @@ td .chips { margin-top: 3px; }
 .scorebar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--line); vertical-align: middle; margin-left: 6px; overflow: hidden; }
 .scorebar i { display: block; height: 100%; background: var(--gold); }
 input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 240px; max-width: 100%; }
+@media (max-width: 640px) {
+  #offList th, #offList td, #picks th, #picks td { padding: 6px 5px; font-size: .76rem; }
+  #offList th:nth-child(4), #offList tr:not(.why) td:nth-child(4), #picks th:nth-child(5), #picks td:nth-child(5) { display: none; }
+}
 tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-soft); } tr.bad td { background: var(--hc-soft); }
 tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offList tbody tr:not(.why) { cursor: pointer; }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
