@@ -260,3 +260,11 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   `views-<day>.jsonl` in the Drive folder "GE screener views". The backtest reads the views shared as
   `tradesViewer` (config, "Edd") and matches each buy to the view in the 30 minutes before it: `buysWithView`,
   `buysOnShownPicks`, `buysInShownTop30` in the trades summary (shares only; views stay in Drive).
+- Dec 8, 2026: "Edd's offers" panel on the Screener (Hardcore, needs the read key): Edd's open GE offers from the
+  synced RuneLite file (`Trades.openOffersOf`: the file's current slots, unfilled offers included), each with advice
+  from `Trades.adviseOffer` against the screener's current prices. Buys: cancel (and try a free pick) when the item no
+  longer passes the checks or there's no margin at his price; raise to the screener's bid after 30 minutes without a
+  fill; cancel and switch after 60 minutes at a fair bid when a free pick makes over 1.5× as much; else keep. Listings:
+  from the first 2h check-in, lower along the ladder (buyers' price now, then 25/50/75% of the way to sellers' price,
+  then sellers' price), never raised; else keep. Free picks are the page's own picks in items he has no offer in.
+  The page now reads Edd's file every minute whenever a key is saved. `#offers-demo` shows made-up offers.

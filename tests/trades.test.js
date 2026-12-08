@@ -50,3 +50,32 @@ test("views: each buy is matched to what the page showed in the 30 minutes befor
   assert.equal(m.buysInShownTop30, 2 / 3);              // 100 and 200 were in the top 30 shown
   assert.equal(require("../tools/trades.js").viewsMatch(buys, []).buysOnShownPicks, null);
 });
+
+test("open offers: current slots, unfilled ones included, closed ones dropped", () => {
+  const T = require("../tools/trades.js");
+  const f = { trades: [{ id: 5, name: "Thing", h: { sO: [{ uuid: "x", b: true, id: 5, cQIT: 0, tQIT: 100, p: 10, t: 1000, st: "BUYING" }] } }],
+    lastOffers: { 0: { uuid: "x", b: true, id: 5, cQIT: 0, tQIT: 100, p: 10, t: 1000, st: "BUYING" }, 1: { uuid: "y", b: false, id: 6, cQIT: 3, tQIT: 3, p: 9, t: 900, st: "SOLD" },
+      2: { uuid: "z", b: false, id: 7, cQIT: 1, tQIT: 4, p: 20, t: 950, st: "SELLING" } } };
+  const o = T.openOffersOf(f);
+  assert.deepEqual(o.map((x) => [x.id, x.buy, x.qty, x.asked, x.slot, x.name]), [["5", true, 0, 100, 0, "Thing"], ["7", false, 1, 4, 2, null]]);
+});
+
+test("advice: raise a stalled bid, switch when the margin is gone, keep a filling one, cut an old listing", () => {
+  const { adviseOffer } = require("../tools/trades.js"), now = 100000;
+  const r = { ok: true, buy: 105, sell: 130, curHi: 132, curLo: 104, p4h: 20000 }, alt = { id: "9", name: "Other", p4h: 90000 };
+  const buy = (o) => Object.assign({ id: "5", buy: true, qty: 0, asked: 100, price: 100, start: now - 3000, at: now - 3000 }, o);
+  assert.equal(adviseOffer(buy(), r, now, alt).act, "raise");
+  assert.equal(adviseOffer(buy(), r, now, alt).price, 105);
+  assert.equal(adviseOffer(buy({ at: now - 300, qty: 10 }), r, now, alt).act, "keep");
+  assert.equal(adviseOffer(buy({ price: 135 }), r, now, alt).act, "switch");                       // no margin at 135
+  assert.equal(adviseOffer(buy({ price: 135 }), r, now, null).act, "cancel");
+  assert.equal(adviseOffer(buy(), Object.assign({}, r, { ok: false, why: ["Prices swinging"] }), now, alt).act, "switch");
+  assert.equal(adviseOffer(buy({ price: 105, start: now - 4000, at: now - 4000 }), r, now, alt).act, "switch");   // fair bid, 66m, much better pick
+  assert.equal(adviseOffer(buy({ price: 105, start: now - 2000, at: now - 2000 }), r, now, alt).act, "keep");
+  const sell = (o) => Object.assign({ id: "5", buy: false, qty: 0, asked: 50, price: 140, start: now - 2.5 * 3600, at: now - 2.5 * 3600 }, o);
+  const a1 = adviseOffer(sell(), r, now, null); assert.equal(a1.act, "lower"); assert.equal(a1.price, 132);       // first check-in: buyers' price
+  const a2 = adviseOffer(sell({ start: now - 4.5 * 3600, at: now - 4.5 * 3600 }), r, now, null); assert.equal(a2.price, 125);   // 25% towards sellers
+  assert.equal(adviseOffer(sell({ start: now - 3600, at: now - 3600 }), r, now, null).act, "keep");             // before the first check-in
+  assert.equal(adviseOffer(sell({ price: 120 }), r, now, null).act, "keep");                                    // never advised up
+  assert.equal(adviseOffer(sell(), null, now, null).act, "keep");
+});

@@ -210,6 +210,10 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   <div class="section-head"><h2 id="pickH">Buy now</h2><span class="note" id="pickNote">Tap a price to copy it.</span></div>
   <div class="panel list" id="picks"><div class="empty">Loading 4 hours of trades…</div></div>
 </section>
+<section id="offersBox" style="display:grid;gap:10px" aria-labelledby="offH" hidden>
+  <div class="section-head"><h2 id="offH">Edd's offers</h2><span class="note" id="offNote"></span></div>
+  <div class="panel list" id="offList"></div>
+</section>
 
 <section style="display:grid;gap:10px" aria-labelledby="lookH">
   <h2 id="lookH">Look up an item</h2>
@@ -371,7 +375,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261208a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261208b"></script>
+<script src="tools/trades.js?v=20261208c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -901,7 +905,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); sendView(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderHolds(); renderPicks(); sendView(); renderOffers(); renderLookup(); if ($("trBox").open) renderTrades(); renderTable(); renderDecant(); renderSets(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1287,13 +1291,56 @@ async function rtLoad(force) {
     if (!list.ok) { if (list.error === "bad key") { try { localStorage.removeItem("hcvalue.tradesKey"); } catch (e) {} $("rtKeyBox").hidden = false; }
       throw new Error(list.error || "no answer"); }
     let offers = [];
-    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name)); if (body && body.trades) offers = offers.concat(Trades.offersOf(body)); }
-    RT.offers = offers; RT.files = list.files; RT.at = Date.now();
-    const upd = Math.max(...list.files.map((f) => Date.parse(f.updated)));
+    let open = [];
+    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name)); if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
+    RT.offers = offers; RT.open = open; RT.files = list.files; RT.at = Date.now();
+    const upd = Math.max(...list.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every minute while this tab is open.";
-    rtRender();
+    rtRender(); renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
+}
+// ---- Edd's offers (Dec 8): his open GE offers from the synced RuneLite file, each with advice against the screener's
+// current prices (Trades.adviseOffer): raise a stalled bid, cancel and switch to a free pick, cut an old listing down the
+// 2h ladder, or keep. Free picks are this page's picks (its cash and slots) in items he has no offer in.
+function renderOffers() {
+  const box = $("offersBox"); if (!box) return;
+  if (location.hash === "#offers-demo" && E && !RT.open) {
+    const ids = (rows || []).slice(0, 6).map((r) => r), now0 = Date.now() / 1000;
+    RT.open = ids.map((r, i) => ({ uuid: "d" + i, id: String(r.id), name: r.name, slot: i, buy: i < 4, qty: i % 2 ? 40 : 0, asked: 200, price: i === 0 ? r.buy - 3 : i === 1 ? r.sell + 50 : i < 4 ? r.buy : r.sell + 5,
+      start: now0 - [2400, 1200, 4200, 600, 9300, 3000][i], at: now0 - [2400, 300, 4200, 600, 9300, 3000][i], state: i < 4 ? "BUYING" : "SELLING" }));
+    RT.upd = Date.now() - 90e3;
+  }
+  let key = ""; try { key = localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) {}
+  if ((!key && location.hash !== "#offers-demo") || !RT.open || !E || WORLD !== "hc") { box.hidden = true; return; }
+  box.hidden = false;
+  const now = Date.now() / 1000, mine = new Set(RT.open.map((o) => String(o.id)));
+  const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: p.p4h }));
+  const ageM = RT.upd ? Math.round((Date.now() - RT.upd) / 60000) : null;
+  $("offNote").textContent = RT.open.length + " of 8 GE slots in use · RuneLite sync " + (ageM == null ? "time unknown" : ageM < 1 ? "just now" : ageM + "m ago") +
+    (ageM != null && ageM > 20 ? " (old: advice may be out of date)" : "") + (location.hash === "#offers-demo" ? " · demo offers" : "");
+  const g = $("offList"); g.innerHTML = "";
+  if (!RT.open.length) { g.innerHTML = '<div class="empty">No open offers.' + (free.length ? " Free picks are in Buy now above." : "") + "</div>"; return; }
+  const cls = { keep: "ok", raise: "warn", lower: "warn", switch: "bad", cancel: "bad" }, label = { keep: "Keep", raise: "Raise", lower: "Lower", switch: "Switch", cancel: "Cancel" };
+  let fi = 0;
+  const list = RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start);
+  for (const o of list) {
+    const r = E.all[o.id] || null, adv = Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id));
+    if (adv.alt) fi++;
+    const name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || "Item " + o.id;
+    const d = document.createElement("div"); d.className = "row";
+    const meta = document.createElement("div"); meta.className = "meta";
+    const chip = document.createElement("span"); chip.className = "chip " + cls[adv.act]; chip.textContent = label[adv.act];
+    const txt = document.createElement("span"); txt.textContent = " " + adv.text;
+    meta.append(chip, txt);
+    if (adv.alt) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "See " + adv.alt.name; b.style.marginLeft = "6px";
+      b.addEventListener("click", () => openDetail(adv.alt.id)); meta.appendChild(b); }
+    const info = document.createElement("div"); info.className = "meta";
+    info.textContent = (o.buy ? "Buying " : "Selling ") + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") + " at " + full(o.price) + " · open " + hrs((now - o.start) / 3600) +
+      (o.qty ? " · last fill " + hrs((now - o.at) / 3600) + " ago" : "") + (r ? " · screener " + full(r.buy) + " / " + full(r.sell) : "");
+    d.append(nameBtn({ id: o.id, name }, "iname"), priceBtn(o.buy ? "buy" : "sell", adv.price ? "New price" : "Price", adv.price || o.price), info, meta);
+    g.appendChild(d);
+  }
 }
 function rtFrom(p, now) { if (p === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
   return p === "7d" ? now - 7 * 86400 : p === "30d" ? now - 30 * 86400 : 0; }
@@ -1309,7 +1356,7 @@ function rtRender() {
   const now = Date.now() / 1000, from = rtFrom(RT.period, now), all = Trades.flipsOf(RT.offers, (p) => p);
   const flips = all.filter((f) => f.sold >= from).sort((a, b) => a.sold - b.sold);
   const pl = flips.reduce((s, f) => s + f.profit, 0), cost = flips.reduce((s, f) => s + f.qty * f.buy, 0), wins = flips.filter((f) => f.profit > 0).length;
-  const open = RT.offers.filter((o) => !o.closed);
+  const open = RT.open ? RT.open.slice() : RT.offers.filter((o) => !o.closed);   // RT.open includes offers with nothing filled yet
   const stat = (k, v, cls) => '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '" style="font-size:1.35rem">' + v + "</div></div>";
   $("rtStats").innerHTML = stat("Profit", (pl >= 0 ? "+" : "") + gp(pl), pl >= 0 ? "rt-up" : "rt-down") + stat("Return", cost ? pct(pl / cost, 1) : "–") +
     stat("Flips", String(flips.length)) + stat("Made money", flips.length ? pct(wins / flips.length, 0) : "–") +
@@ -1364,7 +1411,8 @@ function rtDemo() {
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
 if (location.hash === "#trades") showView("trades"); else if (location.hash === "#trades-demo") rtDemo();
-setInterval(() => { if (!document.hidden && !$("viewTrades").hidden) rtLoad(true); }, 60000);   // Dec 8: every minute (was 5), to keep up with a 1-minute RuneLite sync
+setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
+if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });

@@ -23,6 +23,52 @@ function offersOf(file) {
     .filter((o) => o.qty > 0).sort((a, b) => a.start - b.start || a.at - b.at);
 }
 
+// open GE offers now, unfilled ones included (Dec 8, "Edd's offers" panel): the file's current slots (lastOffers) when it
+// has them, else every offer whose latest state is still BUYING or SELLING. A later closed event for the same offer wins.
+const OPEN = new Set(["BUYING", "SELLING"]);
+function openOffersOf(file) {
+  const conv = (o, slot) => ({ uuid: o.uuid, id: String(o.id), name: o.name || null, slot: slot == null ? null : +slot, buy: !!o.b, qty: o.cQIT || 0,
+    asked: o.tQIT || 0, price: o.p || 0, start: Math.round((o.tradeStartedAt || o.t || 0) / 1000), at: Math.round((o.t || 0) / 1000), state: o.st || "" });
+  const last = new Map();
+  for (const tr of file.trades || []) for (const o of (tr.h && tr.h.sO) || []) if (o && o.uuid) { const p = last.get(o.uuid); if (!p || (o.t || 0) >= (p.t || 0)) last.set(o.uuid, Object.assign({ name: tr.name }, o)); }
+  const slots = file.lastOffers || {}, keys = Object.keys(slots);
+  const cand = keys.length ? keys.map((k) => { const o = slots[k], h = o && o.uuid && last.get(o.uuid); return conv(h && (h.t || 0) > (o.t || 0) ? Object.assign({ name: h.name }, h) : Object.assign({ name: h && h.name }, o), k); })
+    : [...last.values()].map((o) => conv(o, null));
+  return cand.filter((o) => OPEN.has(o.state) && o.asked > o.qty);
+}
+
+// advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
+// curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
+// net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }. A listing is never
+// advised up: one priced below what buyers pay would already have sold, so the buyers' figure must be stale.
+const STALL = 1800, SWAP = 3600, CHECK = 7200, LADDER_STEPS = [0, 0.25, 0.5, 0.75];
+function adviseOffer(o, r, now, alt, net) {
+  net = net || ((p) => p);
+  const since = now - Math.max(o.at || 0, o.start || 0), age = now - (o.start || now), m = (x) => Math.round(x / 60);
+  const altTxt = alt ? alt.name + " instead (≈" + Math.round(alt.p4h / 1e3) + "k per 4h)" : null;
+  if (!r || r.buy == null || r.sell == null) return { act: "keep", text: "No recent trades in this item to judge against" };
+  if (o.buy) {
+    const left = net(r.sell, o.id) - o.price;
+    if (!r.ok || left <= 0) {
+      const why = left <= 0 ? "no margin left at your price (buyers pay ~" + Math.round(r.sell) + ")" : "it no longer passes the screener's checks" + (r.why && r.why[0] ? " (" + r.why[0] + ")" : "");
+      return { act: alt ? "switch" : "cancel", alt: alt || null, text: "Cancel" + (o.qty ? " the rest and list the " + o.qty.toLocaleString("en-GB") + " bought" : "") + ": " + why + (altTxt ? ". Try " + altTxt : "") };
+    }
+    if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: raise the bid to " + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
+    if (since >= SWAP && alt && alt.p4h > (r.p4h || 0) * 1.5) return { act: "switch", alt, text: "Not filling for " + m(since) + "m at a fair bid: cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
+    if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
+    return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
+  }
+  // selling: the price-cut ladder, one step per 2h check-in since it was listed: buyers' price now, then 25/50/75% of the
+  // way to sellers' price, then sellers' price; never raised by the ladder
+  const k = Math.floor(age / CHECK);
+  if (k >= 1 && since >= CHECK / 2) {
+    const f = k - 1 < LADDER_STEPS.length ? LADDER_STEPS[k - 1] : 1, hi = r.curHi != null ? r.curHi : r.sell, lo = r.curLo != null ? r.curLo : r.buy;
+    const to = Math.round(hi - f * (hi - lo));
+    if (to < o.price) return { act: "lower", price: to, text: "Unsold after " + (age / 3600).toFixed(1) + "h: lower the listing to " + to.toLocaleString("en-GB") + (f ? " (" + f * 100 + "% of the way to sellers' price)" : " (what buyers pay now)") };
+  }
+  return { act: "keep", text: o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago" + (k < 1 ? "; first check-in at 2h" : "") };
+}
+
 // sales matched first-in-first-out against earlier buys of the same item; net(price, id) applies the GE tax
 function flipsOf(offers, net) {
   const lots = new Map(), flips = [];
@@ -102,6 +148,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
+const API = { offersOf, openOffersOf, adviseOffer, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
