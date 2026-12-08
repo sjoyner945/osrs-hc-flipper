@@ -348,7 +348,7 @@ input[type=search].filter { font: 16px var(--body); padding: 6px 10px; min-heigh
   </div>
   <div class="rtbar">
     <div class="seg" role="group" aria-label="Period">
-      <button type="button" data-p="today" aria-pressed="true">Today</button><button type="button" data-p="7d" aria-pressed="false">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="false">All</button>
+      <button type="button" data-p="today" aria-pressed="false">Today</button><button type="button" data-p="7d" aria-pressed="false">7 days</button><button type="button" data-p="30d" aria-pressed="false">30 days</button><button type="button" data-p="all" aria-pressed="true">All</button>
     </div>
     <button type="button" id="rtRefresh">Refresh</button>
   </div>
@@ -1245,7 +1245,7 @@ $("tabTrades").addEventListener("click", () => showView("trades"));
 
 // ---- Real trades: read Edd's file straight from the receiver in Sam's Drive (read key kept in this browser) ----
 const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
-const RT = { offers: null, files: [], at: 0, period: "today", busy: false };
+const RT = { offers: null, files: [], at: 0, period: "all", busy: false };
 const rtKey = () => { try { return localStorage.getItem("hcvalue.tradesKey") || ""; } catch (e) { return ""; } };
 // Dec 8: share what the Screener showed (opt-in per browser: needs the read key and a "share as" name) so the backtest
 // can match real buys to the picks on screen; see tools/trades-receiver.gs. Skips a repeat of the same picks within 30m.
