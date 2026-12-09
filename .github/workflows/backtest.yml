@@ -70,6 +70,12 @@ jobs:
           git add -A
           git commit --amend -q -m "Backtest data (rolling; rewritten each run)" || git commit -q -m "Backtest data (rolling; rewritten each run)"
           git push -q -f origin HEAD:backtest-data
+      - name: Archive finished days (kept beyond 30 days)
+        # spec v2: each finished day goes to the backtest-archive release; a failure here never stops the chain
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/archive-days.sh data
       - name: Start the next run in 15 minutes
         if: always()
         env:

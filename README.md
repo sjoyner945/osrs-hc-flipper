@@ -27,4 +27,5 @@ browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v
 - `core.js`: the ranking logic as pure functions, shared by the page, the tests and the backtest Action. See `SPEC.md`.
 - `tests/`: `node --test tests/*.test.js` (no dependencies).
 - `tools/backtest.js` + `.github/workflows/backtest.yml`: the backtest log (runs every 15 minutes, logs every 30); data on the `backtest-data` branch,
-  shown in the page's Backtest panel.
+  shown in the page's Backtest panel. Finished days are also kept in the `backtest-archive` release (`tools/archive-days.sh`).
+- `tools/analysis/`: the offline test harness (`report.js` prints the waterfall, results by group and factor overlaps per mode).

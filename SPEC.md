@@ -177,6 +177,15 @@ prices anchored to the trades since (`lvlBuy` = post sell VWAP + 1, `lvlSell` = 
 never above the current buy and list). Records carry `lvl: { dir, age, gap, post, buy, list }`; the evaluator scores
 those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the ranking or the offers changes yet.
 
+**Long-term archive and test harness** (spec v2, Dec 9). After each save the workflow copies every finished day (up to
+two days ago, UTC) of `records/`, `results/` and `archive/` to the `backtest-archive` GitHub release
+(`tools/archive-days.sh`; assets `records-<day>-<mode>.jsonl.gz`, `results-<day>-<mode>.jsonl.gz`,
+`five-<mode>-<day>.json.gz`), so data outlives the branch's 30 days and the main game's 7. `tools/analysis/table.js`
+joins records and results into one row per logged item per run; `tools/analysis/report.js <data-dir> [--mode]
+[--since] [--asof]` prints, per mode, the waterfall at 4h and 8h, picks by price band and trading volume, and the factor
+pairs whose raw values move together (rank correlation 0.5 or more). With `--since 2026-12-07T14:00Z --asof
+2026-12-09T08:30Z` it rebuilds the 9 Dec dashboard waterfall exactly (test 0). Nothing in the ranking changes.
+
 ## Changes log
 
 - Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
@@ -327,3 +336,5 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
   collected while the buy was still filling counts. Sales with no stock wait in a running list and take a buy placed
   up to 10 minutes later (clock slop); what's left is stock from before tracking (`flips.unmatched`). Edd's profit and
   flip counts on the Real trades tab and in the backtest summary change accordingly.
+- Dec 9, 2026 (spec v2, test 0): test harness (`tools/analysis/`) and the long-term backtest archive (the
+  `backtest-archive` release). No change to the ranking, the page or the backtest's scoring.
