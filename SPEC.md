@@ -357,3 +357,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   view. "Buy price vs screener's" on Real trades is now the median of his price against that shown pick's buy price
   (it compared with the backtest's own run, which can differ from his page). The summary also gives how long before
   each buy its item was last shown (`lastShown`) and the old latest-view share (`buysOnLatestViewPicks`).
+- Dec 9, 2026 (spec v2, test 1): the simulation can check on a fixed timetable (`grid`, `checkMin`, `offsetMin`): every
+  check interval from 08:00 London, each check seeing the latest run at most 45 minutes old.
+  `tools/analysis/checks.js` plays every 15 and 30 minutes and every 1, 2, 4 and 8 hours from three start offsets,
+  per mode, with profit from matched trades only. The trades summary also says why unmatched buys weren't on a shown
+  pick (`notShownWhy`).

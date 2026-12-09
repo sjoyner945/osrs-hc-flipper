@@ -51,6 +51,7 @@ test("views: a buy is on a shown pick if any view in the 2 hours before it liste
   assert.equal(m.buysOnLatestViewPicks, 1 / 4);         // the old rule: only 100
   assert.equal(m.buysInShownTop30, 3 / 4);              // 100, 500 and 200 (top 30)
   assert.deepEqual(m.lastShown, { within5m: 1, within30m: 0, within2h: 1, notShown: 2 });
+  assert.deepEqual(m.notShownWhy, { top30Only24h: 1, neverShown24h: 1 });   // 200 was in the top 30; 300 never shown
   assert.equal(require("../tools/trades.js").viewsMatch(buys, []).buysOnShownPicks, null);
 });
 

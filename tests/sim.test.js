@@ -30,3 +30,18 @@ test("a stalled bid is raised to the screener's bid and then fills", () => {
   assert.equal(r.counts.raise, 1);
   assert.ok(r.heldAtEnd > 0);   // bought at 102 after the raise, still held (no buyers)
 });
+
+test("fixed check timetable: 4-hourly checks from 08:00 London, daytime only, each seeing the latest run", () => {
+  const { checkTimes, DEFAULTS } = require("../tools/sim.js");
+  const day = Date.UTC(2026, 11, 8) / 1000;
+  const t = checkTimes(day, day + 86400, Object.assign({}, DEFAULTS, { checkMin: 240 }));
+  assert.deepEqual(t.map((x) => (x - day) / 3600), [8, 12, 16, 20]);
+  const t2 = checkTimes(day, day + 86400, Object.assign({}, DEFAULTS, { checkMin: 480, offsetMin: 10 }));
+  assert.deepEqual(t2.map((x) => (x - day) / 60), [490, 970]);
+  // a pick placed at the 10:00 check from the 09:50 run fills and sells before the 10:30 check
+  const runs = [run(T0 - 600, [rec(T0 - 600)])];
+  const blocks = []; for (let t = T0; t < T0 + 7200; t += 300) blocks.push({ t, d: { 5: [99, 1000, 121, 1000] } });
+  const r = simulate(runs, blocks, { cash: 1e6, grid: true, checkMin: 30 });
+  assert.equal(r.counts.checks, 2);   // 10:00 and 10:30; later checks would see a run over 45 minutes old, so are skipped
+  assert.equal(r.counts.buys, 1); assert.ok(Math.abs(r.realised - 20000) < 1, "realised " + r.realised);
+});

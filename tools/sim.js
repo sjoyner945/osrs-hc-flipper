@@ -11,7 +11,7 @@
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const T = require("./trades.js");
 
-const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30 };
+const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30, grid: false, offsetMin: 0, staleMin: 45 };
 
 const hourIn = (ts, tz) => +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(ts * 1000));
 const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.dayEnd ? h >= o.dayStart && h < o.dayEnd : h >= o.dayStart || h < o.dayEnd; };
@@ -113,7 +113,19 @@ function simulate(runs, blocks, opts) {
   // walk the timeline: blocks fill offers; a check runs on the run at or after each 30-minute mark (daytime only;
   // overnight there are no checks at all)
   let bi = 0, lastCheck = -Infinity, lastRun = null;
-  for (const run of runs) {
+  if (o.grid) {
+    // spec v2 test 1 (Dec 9): checks on a fixed timetable, every checkMin minutes from dayStart (London) plus offsetMin,
+    // daytime only. Each check sees the screener as of the latest run at or before it (at most staleMin old; runs are
+    // logged about every 25 minutes, so a 15-minute check often sees the same run twice).
+    const times = checkTimes(blocks.length ? blocks[0].t : 0, blocks.length ? blocks[blocks.length - 1].t + 300 : 0, o);
+    let ri = -1;
+    for (const t of times) {
+      while (bi < blocks.length && blocks[bi].t < t) fill(blocks[bi++]);
+      while (ri + 1 < runs.length && runs[ri + 1].ts <= t) ri++;
+      if (ri < 0 || t - runs[ri].ts > o.staleMin * 60) continue;
+      lastRun = runs[ri]; check(Object.assign({}, runs[ri], { ts: t }));
+    }
+  } else for (const run of runs) {
     while (bi < blocks.length && blocks[bi].t < run.ts) fill(blocks[bi++]);
     if (bi >= blocks.length) break;
     lastRun = run;
@@ -130,11 +142,26 @@ function simulate(runs, blocks, opts) {
     if (!of.buy) for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (of.price - l.price), open: true });
   }
   const realised = st.flips.reduce((s, f) => s + f.profit, 0), cost = st.flips.reduce((s, f) => s + f.qty * f.buy, 0);
-  const won = st.flips.filter((f) => f.profit > 0).length;
+  const won = st.flips.filter((f) => f.profit > 0).length, byDay = {};
+  for (const f of st.flips) { const d = new Date(f.at * 1000).toISOString().slice(0, 10); byDay[d] = (byDay[d] || 0) + f.profit; }
   return { from: runs.length ? runs[0].ts : null, to: blocks.length ? blocks[blocks.length - 1].t + 300 : null, cash: o.cash,
     realised, roi: cost ? realised / cost : null, flips: st.flips.length, winRate: st.flips.length ? won / st.flips.length : null,
     endWorst: st.cash + lo - o.cash, endBest: st.cash + hi - o.cash, heldAtEnd: lo, inMarket: st.inMarket.length ? st.inMarket.reduce((a, b) => a + b, 0) / st.inMarket.length : 0,
-    counts: st.counts, openAtEnd: st.offers.length };
+    counts: st.counts, openAtEnd: st.offers.length, byDay };
+}
+
+// check times on a fixed timetable: from dayStart (London) + offsetMin, every checkMin minutes, within the day only
+function checkTimes(from, to, o) {
+  const out = [], step = o.checkMin * 60;
+  for (let d = Math.floor(from / 86400) * 86400 - 86400; d < to; d += 86400) {
+    // the London clock's dayStart on this UTC day (GMT in winter; BST handled by testing both offsets)
+    let start = null;
+    for (const off of [0, -3600]) { const t = d + o.dayStart * 3600 + off; if (hourIn(t, o.tz) === o.dayStart && new Date(t * 1000).getUTCMinutes() === 0) { start = t; break; } }
+    if (start == null) continue;
+    const end = start + ((o.dayEnd - o.dayStart + 24) % 24 || 24) * 3600;
+    for (let t = start + (o.offsetMin || 0) * 60; t < end; t += step) if (t >= from && t < to) out.push(t);
+  }
+  return out;
 }
 
 // the ways of playing compared in each run's summary
@@ -171,4 +198,4 @@ if (require.main === module) {
   for (const [label, o] of VARIANTS) show(label, simulate(runs, blocks, Object.assign({ cash }, o)));
 }
 
-module.exports = { simulate, load, rOf, daytime, DEFAULTS, VARIANTS };
+module.exports = { simulate, load, rOf, daytime, checkTimes, DEFAULTS, VARIANTS };

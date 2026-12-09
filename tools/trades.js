@@ -225,17 +225,27 @@ function shownGap(buys, views) {
 }
 function viewsMatch(buys, views) {
   const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at);
-  let withView = 0, onPicks = 0, inTop = 0, onLatest = 0; const buckets = { within5m: 0, within30m: 0, within2h: 0, notShown: 0 };
+  let withView = 0, onPicks = 0, inTop = 0, onLatest = 0; const buckets = { within5m: 0, within30m: 0, within2h: 0, notShown: 0 }, notShownWhy = {};
   for (const o of buys) {
     const any = vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= VIEW_LOOKBACK); if (!any) continue;
     withView++; const id = String(o.id), hit = lastShownPick(vs, o);
-    if (hit) { onPicks++; const ago = o.start - hit.v.at; buckets[ago <= 300 ? "within5m" : ago <= 1800 ? "within30m" : "within2h"]++; } else buckets.notShown++;
+    if (hit) { onPicks++; const ago = o.start - hit.v.at; buckets[ago <= 300 ? "within5m" : ago <= 1800 ? "within30m" : "within2h"]++; }
+    else {
+      buckets.notShown++;
+      // why not (Dec 9 diagnostic): an earlier buy of the same item in the 6 hours before (a raised or re-placed
+      // offer), or the item shown as a pick earlier the same day, or in the top 30 only, or never
+      const earlier = buys.some((b) => b !== o && String(b.id) === id && b.start < o.start && o.start - b.start <= 6 * 3600);
+      const shownDay = vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= 86400 && (v.picks || []).some((p) => String(p[0]) === id));
+      const topDay = vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= 86400 && (v.top || []).map(String).includes(id));
+      const k = earlier ? "rebuyWithin6h" : shownDay ? "pickEarlierIn24h" : topDay ? "top30Only24h" : "neverShown24h";
+      notShownWhy[k] = (notShownWhy[k] || 0) + 1;
+    }
     const inT = hit || vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= VIEW_LOOKBACK && (v.top || []).map(String).includes(id)); if (inT) inTop++;
     let latest = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { latest = vs[i]; break; }
     if (latest && o.start - latest.at < RUN_GAP && (latest.picks || []).some((p) => String(p[0]) === id)) onLatest++;
   }
   return { buysWithView: withView, buysOnShownPicks: withView ? onPicks / withView : null, buysInShownTop30: withView ? inTop / withView : null,
-    buysOnLatestViewPicks: withView ? onLatest / withView : null, lastShown: buckets };
+    buysOnLatestViewPicks: withView ? onLatest / withView : null, lastShown: buckets, notShownWhy };
 }
 
 // aggregate only: nothing here identifies a single trade
