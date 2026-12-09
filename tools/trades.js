@@ -57,7 +57,7 @@ function geSlotsOf(file, accounts) {
   const profs = Object.keys(byProf), pick = profs.find((p) => names[p] && want.has(names[p].toLowerCase())) || (profs.length === 1 ? profs[0] : null);
   const out = {}; if (!pick) return out;
   for (const slot in byProf[pick]) { const o = byProf[pick][slot];
-    out[slot] = { id: String(o.itemId), price: o.price || 0, total: o.totalQuantity || 0, sold: o.quantitySold || 0, state: o.state || "" }; }
+    out[slot] = { id: String(o.itemId), price: o.price || 0, total: o.totalQuantity || 0, sold: o.quantitySold || 0, spent: o.spent || 0, state: o.state || "" }; }
   return out;
 }
 // the real offer price for each open offer whose slot holds the same item: price becomes the offer's price, avg keeps
@@ -98,6 +98,47 @@ function reconcileSlots(open, slots, slotsAt) {
     added++;
   }
   return { open: out, dropped, added };
+}
+
+// Dec 9 (Sam): Edd's trades rebuilt from the saved history of RuneLite's GE slots ({ at, lines } snapshots kept by the
+// receiver, kind=slots). Flipping Utilities misses offers collected or placed on mobile; the slots show them as soon as
+// RuneLite next sees them. One offer = a slot holding the same item, side, price and size while its quantity only
+// grows. Returns offers in the shape of offersOf (fromSlots: true): price is the average actually paid or received
+// (spent ÷ quantity), start is when the slot history first saw it, at is its last fill. parse(snapshot) -> slots
+// (geSlotsOf). Trades placed and collected entirely on mobile never reach the slots, so they can't be here.
+function tradesFromSlots(snapshots, parse) {
+  const snaps = (snapshots || []).filter((x) => x && typeof x.at === "number").slice().sort((a, b) => a.at - b.at);
+  const side = (st) => /^BUY|^BOUGHT|CANCELLED_BUY/.test(st) ? "buy" : /^SELL|^SOLD|CANCELLED_SELL/.test(st) ? "sell" : "";
+  const open = {}, out = [];
+  const emit = (o) => { if (o.sold > 0) out.push({ uuid: "rl-" + o.slot + "-" + o.first + "-" + o.id, id: o.id, name: null, buy: o.side === "buy", qty: o.sold, asked: o.total,
+    price: o.spent > 0 ? Math.round(o.spent / o.sold) : o.price, offerPrice: o.price, start: o.first, at: o.lastFill || o.first, state: o.state, closed: CLOSED.has(o.state), fromSlots: true }); };
+  for (const snap of snaps) {
+    const slots = parse(snap) || {};
+    for (const k of Object.keys(open)) { const x = slots[k], o = open[k];
+      if (!x || x.id !== o.id || side(x.state) !== o.side || x.price !== o.price || x.total !== o.total || x.sold < o.sold) { emit(o); delete open[k]; } }
+    for (const k in slots) {
+      const x = slots[k], sd = side(x.state); if (!sd || !x.total) continue;
+      let o = open[k];
+      if (!o) open[k] = o = { slot: +k, id: x.id, side: sd, price: x.price, total: x.total, first: snap.at, sold: 0, spent: 0, lastFill: null, state: x.state };
+      if (x.sold > o.sold) o.lastFill = snap.at;
+      o.sold = x.sold; o.spent = x.spent || o.spent; o.state = x.state;
+    }
+  }
+  for (const k of Object.keys(open)) emit(open[k]);
+  return out.sort((a, b) => a.start - b.start || a.at - b.at);
+}
+
+// Dec 9: Flipping Utilities' offers plus the ones only the slot history has. A slot offer that overlaps a file offer
+// (same item, side and size, lifetimes within 10 minutes) is the same offer: the file's is kept, taking the slot's
+// larger quantity and later fill if the file missed them. Returns { offers, added }.
+function mergeSlotTrades(fileOffers, slotOffers) {
+  const out = fileOffers.map((o) => Object.assign({}, o)), SLOP = 600; let added = 0;
+  for (const s of slotOffers || []) {
+    const m = out.find((o) => !o.fromSlots && o.id === s.id && o.buy === s.buy && o.asked === s.asked && o.start <= s.at + SLOP && (o.at || o.start) >= s.start - SLOP);
+    if (m) { if (s.qty > m.qty) { m.qty = s.qty; m.at = Math.max(m.at || 0, s.at); if (!m.price) m.price = s.price; } continue; }
+    out.push(s); added++;
+  }
+  return { offers: out.sort((a, b) => a.start - b.start || a.at - b.at), added };
 }
 
 // advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
@@ -309,6 +350,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

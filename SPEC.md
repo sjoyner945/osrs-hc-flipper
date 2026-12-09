@@ -368,3 +368,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   a slot is removed, and an open slot the file doesn't know (placed on mobile) is added. The note under "Your offers"
   says how old the slots are and what was removed or added. The fill check only counts a buy's start when it is first
   seen unfilled.
+- Dec 9, 2026 (Sam): Edd's trades are also rebuilt from the history of RuneLite's GE slots (`Trades.tradesFromSlots`):
+  each offer's real quantity and average price (gp spent ÷ quantity), when the history first saw it and its last fill.
+  Offers Flipping Utilities missed (placed or collected on mobile, seen when RuneLite next logs in) are added to its
+  offers on Real trades and in the backtest's trades summary (`Trades.mergeSlotTrades`; `tradesFromSlots` in the
+  summary counts them). Trades placed and collected entirely on mobile never reach the slots, so they stay missing.

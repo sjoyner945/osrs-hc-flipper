@@ -213,6 +213,21 @@ async function realTrades(meta) {
     const body = await getT(url + sep + "kind=flipping&name=" + encodeURIComponent(file.name));
     if (body && body.trades) { offers = offers.concat(T.offersOf(body)); bodies.push(body); }
   }
+  // the history of RuneLite's GE slots (Dec 9): fill times for the fill check, and trades Flipping Utilities missed
+  // (offers placed or collected on mobile, seen when RuneLite next logs in), added to his offers
+  let snaps = [];
+  try {
+    const sl = await getT(url + sep + "kind=slots");
+    for (const sf of (sl && sl.ok && sl.files) || []) {
+      if (!/^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(sf.name)) continue;
+      let txt = null;
+      for (let i = 0; i < 3 && txt == null; i++) { try { const r = await fetch(url + sep + "kind=slots&name=" + encodeURIComponent(sf.name)); if (r.ok) txt = await r.text(); } catch (e) { /* retry */ } }
+      for (const line of (txt || "").split("\n")) { if (!line.trim()) continue; try { snaps.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } }
+    }
+  } catch (e) { console.warn("slots: not read"); }
+  const accounts = (list.files || []).map((f) => String(f.name).replace(/\.json$/i, "")).filter((n) => n !== "ge-slots");
+  const fileOffers = offers, merged = T.mergeSlotTrades(fileOffers, T.tradesFromSlots(snaps, (snap) => T.geSlotsOf(snap, accounts)));
+  offers = merged.offers;
   // what Edd's page showed (Dec 8): views shared as CONFIG.tradesViewer, for the days he traded and the day before;
   // matched to his buys in the summary only, never written to the data branch
   let views = null;
@@ -232,7 +247,7 @@ async function realTrades(meta) {
   for (const o of offers) (byDay[day(o.start)] = byDay[day(o.start)] || { offers: [], flips: [] }).offers.push(o);
   for (const f of flips) (byDay[day(f.sold)] = byDay[day(f.sold)] || { offers: [], flips: [] }).flips.push(f);
   for (const d in byDay) out[d] = T.summarise(byDay[d].offers, byDay[d].flips, records, views && views.filter((v) => day(v.at) === d));
-  const all = T.summarise(offers, flips, records, views);
+  const all = Object.assign(T.summarise(offers, flips, records, views), { tradesFromSlots: merged.added, fileOffers: fileOffers.length });
   fs.mkdirSync(path.join(DIR, "trades"), { recursive: true });
   // test 2 (spec v2, Dec 9): the backtest's fill rule replayed at Edd's real buys over the archived five-minute
   // blocks; totals only (trades/fillcheck-hc.json)
@@ -240,18 +255,6 @@ async function realTrades(meta) {
     const ad = path.join(DIR, "archive"), five = {};
     for (const f of fs.existsSync(ad) ? fs.readdirSync(ad).filter((f) => f.startsWith("five-" + mode + "-")) : []) Object.assign(five, readGz(path.join(ad, f), {}));
     const blocks = Object.keys(five).map(Number).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
-    // fill times come from the GE slot history (the trade file keeps one record per offer, so it has none)
-    let snaps = [];
-    try {
-      const sl = await getT(url + sep + "kind=slots");
-      for (const sf of (sl && sl.ok && sl.files) || []) {
-        if (!/^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(sf.name)) continue;
-        let txt = null;
-        for (let i = 0; i < 3 && txt == null; i++) { try { const r = await fetch(url + sep + "kind=slots&name=" + encodeURIComponent(sf.name)); if (r.ok) txt = await r.text(); } catch (e) { /* retry */ } }
-        for (const line of (txt || "").split("\n")) { if (!line.trim()) continue; try { snaps.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } }
-      }
-    } catch (e) { console.warn("slots: not read"); }
-    const accounts = (list.files || []).map((f) => String(f.name).replace(/\.json$/i, "")).filter((n) => n !== "ge-slots");
     const sp = F.slotPaths(snaps, (snap) => T.geSlotsOf(snap, accounts));
     const fc = sp.length ? F.fillCheck(sp, blocks, CONFIG.settings[mode].share / 100) : null;
     const extra = { source: sp.length ? "GE slot history" : "waiting for GE slot history", slotSnapshots: snaps.length,

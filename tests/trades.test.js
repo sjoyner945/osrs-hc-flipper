@@ -104,7 +104,7 @@ test("RuneLite slots: the real offer price for each open offer, from the right a
     'geoffer.rsprofile.BBB.3={"itemId"\\:1,"quantitySold"\\:0,"totalQuantity"\\:5,"price"\\:9,"spent"\\:0,"state"\\:"BUYING"}',
     'geoffer.rsprofile.AAA.4={"itemId"\\:566,"quantitySold"\\:160,"totalQuantity"\\:1500,"price"\\:281,"spent"\\:44640,"state"\\:"BUYING"}'] };
   const slots = T.geSlotsOf(file, ["Hal Raiser"]);
-  assert.deepEqual(slots[3], { id: "9144", price: 146, total: 1000, sold: 0, state: "BUYING" });
+  assert.deepEqual(slots[3], { id: "9144", price: 146, total: 1000, sold: 0, spent: 0, state: "BUYING" });
   const open = [{ id: "9144", slot: 3, buy: true, qty: 0, asked: 1000, price: 0 }, { id: "566", slot: 4, buy: true, qty: 160, asked: 1500, price: 279 },
     { id: "777", slot: 5, buy: true, qty: 0, asked: 10, price: 0 }];
   const a = T.applySlots(open, slots);
@@ -201,4 +201,41 @@ test("slots win over the trade file when newer: offers closed on mobile go, offe
   const m = r.open.find((o) => o.fromSlots);
   assert.equal(m.id, "600"); assert.equal(m.buy, true); assert.equal(m.asked, 1000); assert.equal(m.start, 5000);
   assert.deepEqual(T.reconcileSlots(open, null, 5000).open, open);
+});
+
+test("trades from the GE slot history: each offer's real quantity and average price, sells too", () => {
+  const T = require("../tools/trades.js");
+  const parse = (snap) => snap.slots;
+  const S = (at, slots) => ({ at, slots });
+  const o = (state, sold, spent, x) => Object.assign({ id: "100", price: 50, total: 10, sold, spent, state }, x);
+  const snaps = [
+    S(1000, { 0: o("BUYING", 0, 0) }),
+    S(1300, { 0: o("BUYING", 4, 196) }),
+    S(1600, { 0: o("BOUGHT", 10, 490) }),
+    S(1700, { 1: o("SELLING", 0, 0, { price: 60 }) }),                       // collected; listed in slot 1
+    S(2000, { 1: o("SOLD", 10, 600, { price: 60 }), 2: o("BUYING", 3, 30, { id: "200", price: 10, total: 100 }) }),
+    S(2100, { 2: o("CANCELLED_BUY", 3, 30, { id: "200", price: 10, total: 100 }) }),
+    S(2200, {}) ];
+  const t = T.tradesFromSlots(snaps, parse);
+  assert.equal(t.length, 3);
+  const b = t.find((x) => x.id === "100" && x.buy);
+  assert.equal(b.qty, 10); assert.equal(b.price, 49); assert.equal(b.offerPrice, 50); assert.equal(b.start, 1000); assert.equal(b.at, 1600); assert.equal(b.closed, true);
+  const sl = t.find((x) => x.id === "100" && !x.buy);
+  assert.equal(sl.qty, 10); assert.equal(sl.price, 60); assert.equal(sl.at, 2000);
+  const c = t.find((x) => x.id === "200");
+  assert.equal(c.qty, 3); assert.equal(c.state, "CANCELLED_BUY");
+  const flips = T.flipsOf(t, (p) => p);
+  assert.equal(flips.length, 1); assert.equal(flips[0].profit, 10 * (60 - 49));
+});
+
+test("merging slot trades: the file's offer is kept when both have it; slot-only offers are added", () => {
+  const T = require("../tools/trades.js");
+  const file = [{ uuid: "f1", id: "100", buy: true, qty: 4, asked: 10, price: 49, start: 1000, at: 1300, state: "BUYING" }];
+  const slot = [{ uuid: "rl-0", id: "100", buy: true, qty: 10, asked: 10, price: 49, start: 1000, at: 1600, state: "BOUGHT", fromSlots: true },
+    { uuid: "rl-1", id: "100", buy: false, qty: 10, asked: 10, price: 60, start: 1700, at: 2000, state: "SOLD", fromSlots: true }];
+  const m = T.mergeSlotTrades(file, slot);
+  assert.equal(m.added, 1); assert.equal(m.offers.length, 2);
+  const f1 = m.offers.find((x) => x.uuid === "f1");
+  assert.equal(f1.qty, 10); assert.equal(f1.at, 1600);   // the file missed the last fills (collected on mobile)
+  assert.equal(file[0].qty, 4);                           // the input is not changed
 });

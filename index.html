@@ -304,7 +304,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261209a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261209c"></script>
+<script src="tools/trades.js?v=20261209d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1232,13 +1232,33 @@ async function rtLoad(force) {
       if (f.name === "ge-slots.json") { slotsFile = body; continue; }   // RuneLite's saved slots: real offer prices (tools/ge-slots.sh)
       if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
     const accounts = list.files.map((f) => f.name.replace(/\.json$/, "")).filter((n) => n !== "ge-slots");
+    // Dec 9: trades rebuilt from the history of RuneLite's GE slots, for offers Flipping Utilities missed (placed or
+    // collected on mobile, seen when RuneLite next logs in). Day files are cached until they change.
+    RT.slotAdded = 0;
+    try {
+      const sq = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=slots" + extra, { cache: "no-store" });
+      const sl = await sq("").then((r) => r.json()), snaps = [];
+      RT.slotCache = RT.slotCache || {};
+      for (const f of (sl && sl.ok && sl.files) || []) {
+        if (!/^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name)) continue;
+        let c = RT.slotCache[f.name];
+        if (!c || c.updated !== f.updated) {
+          const txt = await sq("&name=" + encodeURIComponent(f.name)).then((r) => r.text()), lines = [];
+          for (const line of txt.split("\n")) { if (line.trim()) { try { lines.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } } }
+          c = RT.slotCache[f.name] = { updated: f.updated, snaps: lines };
+        }
+        for (const x of c.snaps) snaps.push(x);
+      }
+      const m = Trades.mergeSlotTrades(offers, Trades.tradesFromSlots(snaps, (x) => Trades.geSlotsOf(x, accounts)));
+      offers = m.offers; RT.slotAdded = m.added;
+    } catch (e) { /* the slot history is optional */ }
     // Dec 9: RuneLite's saved slots, when newer, win over the trade file (offers made or collected on mobile)
     RT.recon = null;
     if (slotsFile) { const rc = Trades.reconcileSlots(open, Trades.geSlotsOf(slotsFile, accounts), slotsFile.at); open = rc.open; RT.recon = rc; }
     open = Trades.withHeldSince(open, offers);
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
     const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
-    $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago. Checks again every minute while this tab is open.";
+    $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago." + (RT.slotAdded ? " " + RT.slotAdded + " offer" + (RT.slotAdded === 1 ? "" : "s") + " added from RuneLite's GE slots (missed by Flipping Utilities, e.g. on mobile)." : "") + " Checks again every minute while this tab is open.";
     rtRender(); renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
