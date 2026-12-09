@@ -64,3 +64,26 @@ test("paid vs the pick shown: the latest view before the buy that listed the ite
   const r = vsShown(offers, views);
   assert.equal(r.buysOnAShownPick, 1); assert.ok(Math.abs(r.medianPaidVsShownBuy - 0.005) < 1e-9); assert.equal(r.within1pct, 1);
 });
+
+test("slot history: each buy's real price, start and fills, unfilled offers included", () => {
+  const { slotPaths } = require("../tools/fillcheck.js");
+  const S = (at, slots) => ({ at, slots });
+  const parse = (snap) => snap.slots;
+  const off = (sold, state, o) => Object.assign({ id: "5", price: 100, total: 300, sold, state }, o);
+  const snaps = [
+    S(T0 - 600, { 0: off(50, "BUYING", { id: "9" }) }),                       // already open at the first snapshot: start unknown
+    S(T0, { 1: off(0, "BUYING") }),                                            // placed at T0
+    S(T0 + 900, { 1: off(100, "BUYING"), 2: off(0, "BUYING", { id: "6", total: 10 }) }),
+    S(T0 + 3600, { 1: off(300, "BOUGHT"), 2: off(0, "BUYING", { id: "6", total: 10 }) }),
+    S(T0 + 4000, { 2: off(0, "CANCELLED_BUY", { id: "6", total: 10 }), 3: off(5, "SELLING") }),   // a sell: ignored
+    S(T0 + 4100, {}) ];
+  const p = slotPaths(snaps, parse);
+  assert.equal(p.length, 2);
+  const a = p.find((x) => x.id === "5");
+  assert.equal(a.start, T0); assert.equal(a.doneAt, T0 + 3600); assert.equal(a.qty, 300); assert.equal(a.price, 100); assert.equal(a.closed, true);
+  const b = p.find((x) => x.id === "6");
+  assert.equal(b.start, T0 + 900); assert.equal(b.qty, 0); assert.equal(b.doneAt, null); assert.equal(b.state, "CANCELLED_BUY");
+  const r = fillCheck(p, blocks, 0.3);
+  assert.equal(r.waiting.completed, 1); assert.equal(r.noFillsUnpriced, 0);
+  assert.ok(Math.abs(r.hoursToFill.medianRatio - 25 / 60) < 1e-9);
+});

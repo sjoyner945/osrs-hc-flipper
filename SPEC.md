@@ -190,7 +190,7 @@ pairs whose raw values move together (rank correlation 0.5 or more). With `--sin
 real buy offers (`tools/fillcheck.js`): from the offer's start, at its price and size, over the archived five-minute
 blocks. It writes totals only to `trades/fillcheck-hc.json`: the median of predicted ÷ real hours to fill on completed
 buys (pass: 0.75–1.25), the share that would make them match (`implied`), units over each offer's life, and the same
-ratio by price band. Buys whose first fill came within five minutes are counted apart as instant buys (they most likely took sellers' existing offers); the rule is judged on waiting buys only. Offers with no fills carry no price in the plugin's file, so they are counted but not replayed.
+ratio by price band. Fill times come from the history of Edd's GE slots: the receiver keeps each post of RuneLite's saved slots (price, size and quantity filled per slot) as a line in `slots-<day>.jsonl`, read with `kind=slots`; the Flipping Utilities file keeps one record per offer, so it has no fill times. The file also carries a data check (`data`) and Edd's price against the pick his page showed (`vsShown`). Buys whose first fill came within five minutes are counted apart as instant buys (they most likely took sellers' existing offers); the rule is judged on waiting buys only. Offers with no fills carry no price in the plugin's file, so they are counted but not replayed.
 
 ## Changes log
 
@@ -345,3 +345,6 @@ ratio by price band. Buys whose first fill came within five minutes are counted 
 - Dec 9, 2026 (spec v2, test 0): test harness (`tools/analysis/`) and the long-term backtest archive (the
   `backtest-archive` release). No change to the ranking, the page or the backtest's scoring.
 - Dec 9, 2026 (spec v2, test 2): the fill check above. No change to the ranking, the page or the backtest's scoring.
+- Dec 9, 2026 (spec v2, test 2): the trades receiver keeps a history of Edd's GE slots (`slots-<day>.jsonl`), and the
+  fill check reads fill times from it instead of the Flipping Utilities file, which keeps one record per offer. The
+  receiver must be redeployed for the history to start.

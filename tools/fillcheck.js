@@ -104,6 +104,37 @@ function fillCheck(paths, blocks, share) {
   };
 }
 
+/* Buy offers from the history of Edd's GE slots (Dec 9): RuneLite's saved slots, posted each minute they change and
+   kept by the receiver as { at, lines } snapshots. Unlike the trade file, this gives each offer's real price, when it
+   appeared and how much had filled at each snapshot, unfilled offers included. parse(snapshot) -> { slot: { id, price,
+   total, sold, state } } (Trades.geSlotsOf). An offer is a slot holding the same item, price and size; one already in a
+   slot in the first snapshot has no known start and is left out. Same shape as buyPaths. */
+const BUY_STATES = new Set(["BUYING", "BOUGHT", "CANCELLED_BUY"]);
+function slotPaths(snapshots, parse) {
+  const snaps = (snapshots || []).filter((x) => x && typeof x.at === "number").slice().sort((a, b) => a.at - b.at);
+  const open = {}, out = [];
+  const close = (slot, t) => { const o = open[slot]; if (!o) return; o.end = o.doneAt || Math.min(o.updates[o.updates.length - 1].t, t);
+    if (o.startKnown) out.push(o); delete open[slot]; };
+  snaps.forEach((snap, i) => {
+    const slots = parse(snap) || {};
+    for (const slot of Object.keys(open)) { const x = slots[slot], o = open[slot];
+      if (!x || x.id !== o.id || x.price !== o.price || x.total !== o.asked || !BUY_STATES.has(x.state)) close(slot, snap.at); }
+    for (const slot in slots) {
+      const x = slots[slot]; if (!BUY_STATES.has(x.state) || !x.total || !x.price) continue;
+      let o = open[slot];
+      if (!o) open[slot] = o = { id: String(x.id), asked: x.total, price: x.price, start: snap.at, startKnown: i > 0, updates: [], doneAt: null, state: "" };
+      const last = o.updates[o.updates.length - 1];
+      if (!last || last.qty !== x.sold || last.st !== x.state) o.updates.push({ t: snap.at, qty: x.sold, st: x.state, p: x.price });
+      o.qty = x.sold; o.state = x.state;
+      if (o.doneAt == null && x.sold >= x.total) o.doneAt = snap.at;
+    }
+  });
+  const lastAt = snaps.length ? snaps[snaps.length - 1].at : 0;
+  for (const slot of Object.keys(open)) close(slot, lastAt);
+  for (const o of out) o.closed = o.state !== "BUYING";
+  return out.sort((a, b) => a.start - b.start);
+}
+
 /* Data check (Dec 9): how the trade file records buy offers, so instant-looking fills can be told from gaps in the
    data. Totals and field names only. */
 function fileShape(files) {
@@ -145,7 +176,7 @@ function vsShown(offers, views, gap = 1800) {
   return { buysOnAShownPick: matched, medianPaidVsShownBuy: median(diffs), within1pct: diffs.length ? diffs.filter((d) => Math.abs(d) <= 0.01).length / diffs.length : null };
 }
 
-const API = { buyPaths, replay, timeToFill, fillCheck, median, fileShape, vsShown };
+const API = { buyPaths, slotPaths, replay, timeToFill, fillCheck, median, fileShape, vsShown };
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 else (typeof self !== "undefined" ? self : this).FillCheck = API;
 })();
