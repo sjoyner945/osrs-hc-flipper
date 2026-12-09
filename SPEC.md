@@ -186,6 +186,12 @@ joins records and results into one row per logged item per run; `tools/analysis/
 pairs whose raw values move together (rank correlation 0.5 or more). With `--since 2026-12-07T14:00Z --asof
 2026-12-09T08:30Z` it rebuilds the 9 Dec dashboard waterfall exactly (test 0). Nothing in the ranking changes.
 
+**Fill check** (spec v2 test 2, Dec 9). In the trades step the backtest also replays its fill rule at each of Edd's
+real buy offers (`tools/fillcheck.js`): from the offer's start, at its price and size, over the archived five-minute
+blocks. It writes totals only to `trades/fillcheck-hc.json`: the median of predicted ÷ real hours to fill on completed
+buys (pass: 0.75–1.25), the share that would make them match (`implied`), units over each offer's life, and the same
+ratio by price band. Offers with no fills carry no price in the plugin's file, so they are counted but not replayed.
+
 ## Changes log
 
 - Dec 6, 2026 (phase 1): ranking moved to `core.js`; average ranks for ties; zero-weight warning; sell spike no longer
@@ -338,3 +344,4 @@ pairs whose raw values move together (rank correlation 0.5 or more). With `--sin
   flip counts on the Real trades tab and in the backtest summary change accordingly.
 - Dec 9, 2026 (spec v2, test 0): test harness (`tools/analysis/`) and the long-term backtest archive (the
   `backtest-archive` release). No change to the ranking, the page or the backtest's scoring.
+- Dec 9, 2026 (spec v2, test 2): the fill check above. No change to the ranking, the page or the backtest's scoring.
