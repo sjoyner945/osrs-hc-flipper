@@ -304,7 +304,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261209a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261209b"></script>
+<script src="tools/trades.js?v=20261209c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1232,7 +1232,9 @@ async function rtLoad(force) {
       if (f.name === "ge-slots.json") { slotsFile = body; continue; }   // RuneLite's saved slots: real offer prices (tools/ge-slots.sh)
       if (body && body.trades) { offers = offers.concat(Trades.offersOf(body)); open = open.concat(Trades.openOffersOf(body)); } }
     const accounts = list.files.map((f) => f.name.replace(/\.json$/, "")).filter((n) => n !== "ge-slots");
-    if (slotsFile) open = Trades.applySlots(open, Trades.geSlotsOf(slotsFile, accounts));
+    // Dec 9: RuneLite's saved slots, when newer, win over the trade file (offers made or collected on mobile)
+    RT.recon = null;
+    if (slotsFile) { const rc = Trades.reconcileSlots(open, Trades.geSlotsOf(slotsFile, accounts), slotsFile.at); open = rc.open; RT.recon = rc; }
     open = Trades.withHeldSince(open, offers);
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
     const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
@@ -1268,7 +1270,11 @@ function renderOffers() {
   const now = Date.now() / 1000, mine = new Set(RT.open.map((o) => String(o.id)));
   const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: p.p4h }));
   const ageM = RT.upd ? Math.round((Date.now() - RT.upd) / 60000) : null;
-  $("offNote").textContent = RT.open.length + "/8 slots · synced " + (ageM == null ? "?" : ageM < 1 ? "just now" : ageM + "m ago") + (ageM != null && ageM > 20 ? " (old)" : "") + (location.hash === "#offers-demo" ? " · demo" : "");
+  const slotsM = RT.slotsAt ? Math.round((Date.now() - RT.slotsAt) / 60000) : null, rc = RT.recon;
+  $("offNote").textContent = RT.open.length + "/8 slots · synced " + (ageM == null ? "?" : ageM < 1 ? "just now" : ageM + "m ago") + (ageM != null && ageM > 20 ? " (old)" : "")
+    + (slotsM != null ? " · GE slots from RuneLite " + (slotsM < 1 ? "just now" : hrs(slotsM / 60) + " ago") : "")
+    + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")
+    + " · trades made on mobile show once RuneLite is next logged in on the PC" + (location.hash === "#offers-demo" ? " · demo" : "");
   const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
   const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
   const allToList = RT.offers ? Trades.unlistedOf(RT.offers, RT.open, now, 48) : [];

@@ -362,3 +362,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   `tools/analysis/checks.js` plays every 15 and 30 minutes and every 1, 2, 4 and 8 hours from three start offsets,
   per mode, with profit from matched trades only. The trades summary also says why unmatched buys weren't on a shown
   pick (`notShownWhy`).
+- Dec 9, 2026 (Edd): trades made on the mobile app never reach Flipping Utilities (it runs only in RuneLite on his PC),
+  so offers collected or cancelled on mobile stayed in "Your offers". RuneLite's saved GE slots, rewritten when he next
+  logs in on the PC, now win when they are newer than the trade file (`Trades.reconcileSlots`): an offer no longer in
+  a slot is removed, and an open slot the file doesn't know (placed on mobile) is added. The note under "Your offers"
+  says how old the slots are and what was removed or added. The fill check only counts a buy's start when it is first
+  seen unfilled.

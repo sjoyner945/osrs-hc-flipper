@@ -67,6 +67,39 @@ function applySlots(open, slots) {
     return s && s.id === String(o.id) && s.price ? Object.assign({}, o, { avg: o.price || null, price: s.price, listed: true }) : o; });
 }
 
+// Dec 9 (Edd): trades made on the mobile app never reach Flipping Utilities, which only runs in RuneLite on his PC, so
+// offers he collected or cancelled on mobile stayed in "Your offers". RuneLite's saved slots are rewritten as soon as he
+// logs in on the PC, so when they are newer than what the file says about an offer they win: an offer whose slot no
+// longer holds it (same item, same side, still buying or selling) is dropped, and an open slot the file doesn't know
+// (an offer placed on mobile) is added, marked fromSlots (its start time is unknown: when RuneLite first saw it).
+// slotsAt: when the slots were sent (unix seconds). Returns { open, dropped, added }.
+function reconcileSlots(open, slots, slotsAt) {
+  if (!slots || !slotsAt) return { open, dropped: 0, added: 0 };
+  const side = (st) => /^BUY/.test(st) ? "buy" : /^SELL|^SOLD/.test(st) ? "sell" : "", used = new Set(), out = [];
+  let dropped = 0;
+  for (const o of applySlots(open, slots)) {
+    let k = o.slot != null && slots[o.slot] ? String(o.slot) : null;
+    const want = o.buy ? "buy" : "sell", fits = (x) => x && x.id === String(o.id) && side(x.state) === want;
+    if (!k || !fits(slots[k])) k = Object.keys(slots).find((j) => !used.has(j) && fits(slots[j]) && OPEN.has(slots[j].state)) || null;
+    const x = k ? slots[k] : null;
+    if (x && OPEN.has(x.state) && x.total > x.sold) {
+      used.add(k);
+      // the slots are newer: take their fill count and size
+      out.push(slotsAt > (o.at || 0) ? Object.assign({}, o, { slot: +k, qty: Math.max(o.qty, x.sold), asked: x.total, price: x.price || o.price, listed: true }) : o);
+    } else if (slotsAt > (o.at || 0) + 60) dropped++;   // finished, collected or cancelled outside RuneLite
+    else out.push(o);
+  }
+  let added = 0;
+  for (const k of Object.keys(slots)) {
+    const x = slots[k]; if (used.has(k) || !OPEN.has(x.state) || !(x.total > x.sold)) continue;
+    if (out.some((o) => o.slot === +k)) continue;
+    out.push({ uuid: "slot-" + k + "-" + x.id + "-" + x.price + "-" + x.total, id: String(x.id), name: null, slot: +k, buy: side(x.state) === "buy", qty: x.sold, asked: x.total,
+      price: x.price, start: slotsAt, at: slotsAt, state: x.state, listed: true, fromSlots: true });
+    added++;
+  }
+  return { open: out, dropped, added };
+}
+
 // advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
 // curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
 // net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }.
@@ -276,6 +309,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

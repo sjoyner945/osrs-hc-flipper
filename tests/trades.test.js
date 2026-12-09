@@ -183,3 +183,22 @@ test("buy price vs the screener's: paid against the pick his page showed, median
   const views = [{ at: 900, world: "hc", picks: [["100", "item", 50, 60, 10]], top: [] }];
   assert.equal(T.summarise(buys, [], [], views).buyVsScreener, 0);   // 2%, 0, 0: median 0
 });
+
+test("slots win over the trade file when newer: offers closed on mobile go, offers placed on mobile come in", () => {
+  const T = require("../tools/trades.js");
+  const open = [
+    { uuid: "a", id: "100", slot: 0, buy: true, qty: 10, asked: 50, price: 99, start: 1000, at: 1500, state: "BUYING" },   // still there, more filled
+    { uuid: "b", id: "200", slot: 1, buy: true, qty: 0, asked: 20, price: 0, start: 1000, at: 1200, state: "BUYING" },     // collected on mobile
+    { uuid: "c", id: "300", slot: 2, buy: false, qty: 0, asked: 5, price: 500, start: 1000, at: 1300, state: "SELLING" },  // sold out: SOLD in the slot
+    { uuid: "d", id: "400", slot: 3, buy: true, qty: 0, asked: 9, price: 0, start: 9000, at: 9000, state: "BUYING" } ];   // newer than the slots: kept
+  const slots = { 0: { id: "100", price: 100, total: 50, sold: 30, state: "BUYING" }, 2: { id: "300", price: 500, total: 5, sold: 5, state: "SOLD" },
+    5: { id: "600", price: 70, total: 1000, sold: 0, state: "BUYING" } };   // placed on mobile
+  const r = T.reconcileSlots(open, slots, 5000);
+  assert.equal(r.dropped, 2); assert.equal(r.added, 1);
+  const a = r.open.find((o) => o.uuid === "a");
+  assert.equal(a.qty, 30); assert.equal(a.price, 100); assert.equal(a.listed, true);
+  assert.ok(r.open.find((o) => o.uuid === "d"));
+  const m = r.open.find((o) => o.fromSlots);
+  assert.equal(m.id, "600"); assert.equal(m.buy, true); assert.equal(m.asked, 1000); assert.equal(m.start, 5000);
+  assert.deepEqual(T.reconcileSlots(open, null, 5000).open, open);
+});

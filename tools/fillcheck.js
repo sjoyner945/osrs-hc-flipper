@@ -122,7 +122,9 @@ function slotPaths(snapshots, parse) {
     for (const slot in slots) {
       const x = slots[slot]; if (!BUY_STATES.has(x.state) || !x.total || !x.price) continue;
       let o = open[slot];
-      if (!o) open[slot] = o = { id: String(x.id), asked: x.total, price: x.price, start: snap.at, startKnown: i > 0, updates: [], doneAt: null, state: "" };
+      // a start is known only if the offer appears unfilled after an earlier snapshot: one placed on mobile is first seen
+      // when RuneLite next logs in, often already part-filled (Dec 9, Edd)
+      if (!o) open[slot] = o = { id: String(x.id), asked: x.total, price: x.price, start: snap.at, startKnown: i > 0 && !(x.sold > 0), updates: [], doneAt: null, state: "" };
       const last = o.updates[o.updates.length - 1];
       if (!last || last.qty !== x.sold || last.st !== x.state) o.updates.push({ t: snap.at, qty: x.sold, st: x.state, p: x.price });
       o.qty = x.sold; o.state = x.state;
