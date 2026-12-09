@@ -255,7 +255,7 @@ async function realTrades(meta) {
     const sp = F.slotPaths(snaps, (snap) => T.geSlotsOf(snap, accounts));
     const fc = sp.length ? F.fillCheck(sp, blocks, CONFIG.settings[mode].share / 100) : null;
     const extra = { source: sp.length ? "GE slot history" : "waiting for GE slot history", slotSnapshots: snaps.length,
-      data: F.fileShape(bodies), vsShown: views ? F.vsShown(offers, views) : null };
+      data: F.fileShape(bodies), vsShown: views ? F.vsShown(offers, views, T.lastShownPick) : null };
     fs.writeFileSync(path.join(DIR, "trades", "fillcheck-" + mode + ".json"), JSON.stringify(Object.assign({ updated: Math.floor(Date.now() / 1000) }, fc || {}, extra)));
   } catch (e) { console.warn("fill check: " + e.message); }
   fs.writeFileSync(path.join(DIR, "trades", "summary-" + mode + ".json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), files: (list.files || []).length, all, byDay: out }));

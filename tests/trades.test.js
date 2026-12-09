@@ -38,16 +38,19 @@ test("summary: buys with no screener run in the 30 minutes before are left out, 
   assert.equal(s2.buysMatched, 1); assert.equal(s2.buysOnRanked, 0);
 });
 
-test("views: each buy is matched to what the page showed in the 30 minutes before it", () => {
-  const buys = [{ id: 100, start: 1000 }, { id: 200, start: 1100 }, { id: 300, start: 1200 }, { id: 400, start: 9000 }];
+test("views: a buy is on a shown pick if any view in the 2 hours before it listed the item", () => {
+  const buys = [{ id: 100, start: 1000 }, { id: 200, start: 1100 }, { id: 300, start: 1200 }, { id: 500, start: 4000 }, { id: 400, start: 20000 }];
   const views = [
-    { at: 900, world: "hc", picks: [["100", "item", 50, 60, 10]], top: ["100", "200"] },
-    { at: 950, world: "main", picks: [["300", "item", 5, 6, 1]], top: [] }   // other game mode: ignored
+    { at: 900, world: "hc", picks: [["100", "item", 50, 60, 10], ["500", "item", 5, 6, 1]], top: ["100", "200"] },
+    { at: 950, world: "main", picks: [["300", "item", 5, 6, 1]], top: [] },   // other game mode: ignored
+    { at: 3990, world: "hc", picks: [["700", "item", 5, 6, 1]], top: [] }     // re-ranked after the first buys: 500 gone
   ];
   const m = require("../tools/trades.js").viewsMatch(buys, views);
-  assert.equal(m.buysWithView, 3);                      // the 9000 s buy has no view within 30 minutes
-  assert.equal(m.buysOnShownPicks, 1 / 3);              // only item 100 was a pick
-  assert.equal(m.buysInShownTop30, 2 / 3);              // 100 and 200 were in the top 30 shown
+  assert.equal(m.buysWithView, 4);                      // the 20000 s buy has no view in the 2 hours before it
+  assert.equal(m.buysOnShownPicks, 2 / 4);              // 100, and 500 from the earlier view
+  assert.equal(m.buysOnLatestViewPicks, 1 / 4);         // the old rule: only 100
+  assert.equal(m.buysInShownTop30, 3 / 4);              // 100, 500 and 200 (top 30)
+  assert.deepEqual(m.lastShown, { within5m: 1, within30m: 0, within2h: 1, notShown: 2 });
   assert.equal(require("../tools/trades.js").viewsMatch(buys, []).buysOnShownPicks, null);
 });
 
@@ -171,4 +174,11 @@ test("flips: a sale during a still-filling buy is matched; a sale just before it
   assert.equal(f.filter((x) => x.id === "7").reduce((a, x) => a + x.profit, 0), 6000);
   assert.equal(f.filter((x) => x.id === "8").reduce((a, x) => a + x.profit, 0), 50);
   assert.equal(f.unmatched, 3);
+});
+
+test("buy price vs the screener's: paid against the pick his page showed, median", () => {
+  const T = require("../tools/trades.js");
+  const buys = [{ buy: true, id: 100, start: 1000, price: 51, qty: 1 }, { buy: true, id: 100, start: 1500, price: 50, qty: 1 }, { buy: true, id: 100, start: 1600, price: 50, qty: 1 }];
+  const views = [{ at: 900, world: "hc", picks: [["100", "item", 50, 60, 10]], top: [] }];
+  assert.equal(T.summarise(buys, [], [], views).buyVsScreener, 0);   // 2%, 0, 0: median 0
 });

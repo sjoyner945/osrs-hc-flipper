@@ -61,7 +61,7 @@ test("data check: field names and how offers are recorded, totals only", () => {
 test("paid vs the pick shown: the latest view before the buy that listed the item", () => {
   const offers = [{ buy: true, id: "5", price: 100.5, start: T0 + 60 }, { buy: true, id: "7", price: 50, start: T0 + 60 }];
   const views = [{ at: T0, world: "hc", picks: [["5", "item", 100, 120, 300]] }];
-  const r = vsShown(offers, views);
+  const r = vsShown(offers, views, require("../tools/trades.js").lastShownPick);
   assert.equal(r.buysOnAShownPick, 1); assert.ok(Math.abs(r.medianPaidVsShownBuy - 0.005) < 1e-9); assert.equal(r.within1pct, 1);
 });
 

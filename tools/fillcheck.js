@@ -161,19 +161,16 @@ function fileShape(files) {
     offersStartedOver5MinBeforeFirstUpdate: n ? startBeforeFirst / n : null, medianSecondsStartToFirstUpdate: median(gaps) };
 }
 
-/* Edd's price against the pick his page showed him (Dec 9): for each buy, the latest view of the page at or before it
-   (within 30 minutes) that listed the item as a pick; the median of paid ÷ shown buy price − 1. Totals only. */
-function vsShown(offers, views, gap = 1800) {
+/* Edd's price against the pick his page showed him (Dec 9): for each buy, the latest view from the 2 hours before it
+   that listed the item as a pick (Trades.lastShownPick); the median of paid ÷ shown buy price − 1. Totals only. */
+function vsShown(offers, views, lastShownPick) {
   const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at), diffs = [];
-  let matched = 0;
   for (const o of offers) {
     if (!o.buy || !o.price) continue;
-    let v = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { v = vs[i]; break; }
-    if (!v || o.start - v.at >= gap) continue;
-    const pk = (v.picks || []).find((p) => String(p[0]) === String(o.id)); if (!pk || !pk[2]) continue;
-    matched++; diffs.push(o.price / pk[2] - 1);
+    const hit = lastShownPick(vs, o); if (!hit || !hit.p[2]) continue;
+    diffs.push(o.price / hit.p[2] - 1);
   }
-  return { buysOnAShownPick: matched, medianPaidVsShownBuy: median(diffs), within1pct: diffs.length ? diffs.filter((d) => Math.abs(d) <= 0.01).length / diffs.length : null };
+  return { buysOnAShownPick: diffs.length, medianPaidVsShownBuy: median(diffs), within1pct: diffs.length ? diffs.filter((d) => Math.abs(d) <= 0.01).length / diffs.length : null };
 }
 
 const API = { buyPaths, slotPaths, replay, timeToFill, fillCheck, median, fileShape, vsShown };

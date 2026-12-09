@@ -207,18 +207,35 @@ function runsIndex(records) {
 }
 
 // Dec 8: what Edd's page showed. A view is { at, who, world, cash, slots, picks: [[id, kind, buy, list, qty]], top: [ids] },
-// sent by the page each time it ranks (see trades-receiver.gs). The view in force for a buy is the latest one at or
-// before it, within 30 minutes; buys with none are left out of these shares.
+// sent by the page each time its picks change (or every 30 minutes). Dec 9: a buy counts as on a shown pick if the item
+// was a pick in any view from the 2 hours before it (5 minutes after allowed for clock differences), not only the
+// latest view: once Edd places one buy the page re-ranks for the slots left, so the next buy's item is often missing
+// from the newest view. lastShown buckets how long before each buy its item was last shown as a pick.
+const VIEW_LOOKBACK = 7200, VIEW_SLOP = 300;
+function lastShownPick(vs, o) {
+  const id = String(o.id);
+  for (let i = vs.length - 1; i >= 0; i--) { const v = vs[i]; if (v.at > o.start + VIEW_SLOP) continue; if (o.start - v.at > VIEW_LOOKBACK) break;
+    const p = (v.picks || []).find((x) => String(x[0]) === id); if (p) return { v, p }; }
+  return null;
+}
+function shownGap(buys, views) {
+  const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at), d = [];
+  for (const o of buys) { if (!o.price) continue; const hit = lastShownPick(vs, o); if (hit && hit.p[2]) d.push(o.price / hit.p[2] - 1); }
+  if (!d.length) return null; d.sort((a, b) => a - b); const h = d.length >> 1; return d.length % 2 ? d[h] : (d[h - 1] + d[h]) / 2;
+}
 function viewsMatch(buys, views) {
   const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at);
-  let withView = 0, onPicks = 0, inTop = 0;
+  let withView = 0, onPicks = 0, inTop = 0, onLatest = 0; const buckets = { within5m: 0, within30m: 0, within2h: 0, notShown: 0 };
   for (const o of buys) {
-    let v = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { v = vs[i]; break; }
-    if (!v || o.start - v.at >= RUN_GAP) continue;
-    withView++; const id = String(o.id), pk = (v.picks || []).some((p) => String(p[0]) === id);
-    if (pk) onPicks++; if (pk || (v.top || []).map(String).includes(id)) inTop++;
+    const any = vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= VIEW_LOOKBACK); if (!any) continue;
+    withView++; const id = String(o.id), hit = lastShownPick(vs, o);
+    if (hit) { onPicks++; const ago = o.start - hit.v.at; buckets[ago <= 300 ? "within5m" : ago <= 1800 ? "within30m" : "within2h"]++; } else buckets.notShown++;
+    const inT = hit || vs.some((v) => v.at <= o.start + VIEW_SLOP && o.start - v.at <= VIEW_LOOKBACK && (v.top || []).map(String).includes(id)); if (inT) inTop++;
+    let latest = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { latest = vs[i]; break; }
+    if (latest && o.start - latest.at < RUN_GAP && (latest.picks || []).some((p) => String(p[0]) === id)) onLatest++;
   }
-  return { buysWithView: withView, buysOnShownPicks: withView ? onPicks / withView : null, buysInShownTop30: withView ? inTop / withView : null };
+  return { buysWithView: withView, buysOnShownPicks: withView ? onPicks / withView : null, buysInShownTop30: withView ? inTop / withView : null,
+    buysOnLatestViewPicks: withView ? onLatest / withView : null, lastShown: buckets };
 }
 
 // aggregate only: nothing here identifies a single trade
@@ -241,12 +258,14 @@ function summarise(offers, flips, records, views) {
     ...(views ? Object.assign({ views: views.length }, viewsMatch(buys, views)) : {}),
     predictedMargin: withRec.length ? sum(withRec, (x) => (x.r.margin || 0) * x.f.qty) / sum(withRec, (x) => x.f.qty) : null,
     realisedMargin: withRec.length ? sum(withRec, (x) => x.f.profit) / sum(withRec, (x) => x.f.qty) : null,
-    buyVsScreener: linked.length ? sum(linked, (x) => x.o.price / x.r.buy - 1) / linked.length : null,
+    // Dec 9: with page views, the median of paid ÷ the buy price of the pick his page last showed for the item (the
+    // backtest's own run can differ from his page, which made this +11.7% on Dec 9); without views, the old mean
+    buyVsScreener: views ? shownGap(buys, views) : linked.length ? sum(linked, (x) => x.o.price / x.r.buy - 1) / linked.length : null,
     flipsMatched: withRec.length
   };
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, CLOSED };
+const API = { offersOf, openOffersOf, geSlotsOf, applySlots, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

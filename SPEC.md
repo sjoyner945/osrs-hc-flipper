@@ -351,3 +351,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 9, 2026 (Sam): no pick costs more than 25% of cash, top-ups included (`MAX_PICK_SHARE` = 0.25; was a third
   of cash, or one slot's share if bigger). The simulation's default `maxShare` matches. Unsold stock of the same item
   doesn't count towards it yet.
+- Dec 9, 2026: Edd's buys are matched to his page views more fairly. A buy counts as on a shown pick if the item was
+  a pick in any view from the 2 hours before it (5 minutes after allowed for clock differences), not only the latest
+  view: after one buy the page re-ranks for the slots left, so the next buy's item was often missing from the newest
+  view. "Buy price vs screener's" on Real trades is now the median of his price against that shown pick's buy price
+  (it compared with the backtest's own run, which can differ from his page). The summary also gives how long before
+  each buy its item was last shown (`lastShown`) and the old latest-view share (`buysOnLatestViewPicks`).
