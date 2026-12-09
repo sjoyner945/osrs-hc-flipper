@@ -6,7 +6,9 @@
      - completed buys: hours to fill, real vs predicted (median of predicted ÷ real, on a log scale);
      - every buy with a known price: units bought over the offer's life, real vs predicted;
      - the share that would make the rule match his completed buys (implied share).
-   Each GE offer has one price, so a raised bid is a new offer and is compared on its own.
+   Each GE offer has one price, so a raised bid is a new offer and is compared on its own. Buys whose first fill came
+   within five minutes of placing them most likely took sellers' existing offers (instant buys); they are counted
+   apart and the rule is judged on the waiting buys only.
 
    Offers with no fills at all carry no price in the Flipping Utilities file, so they can't be replayed: they are counted
    but left out, which flatters real fill speed a little. Only totals are returned: no item ids or names. */
@@ -63,7 +65,13 @@ function fillCheck(paths, blocks, share) {
   const first = blocks[0].t, lastT = blocks[blocks.length - 1].t + BLOCK;
   const inRange = paths.filter((p) => p.start >= first && p.end <= lastT);
   const priced = inRange.filter((p) => p.price > 0 && p.asked > 0);
-  const done = priced.filter((p) => p.doneAt != null && p.doneAt > p.start);
+  // instant buys: the first fill came within one block of placing the offer, so it most likely took sellers' existing
+  // offers (bought at or above their price) rather than waiting at a bid. The rule describes waiting bids only.
+  const firstFill = (p) => { const u = p.updates.find((x) => x.qty > 0); return u ? u.t - p.start : null; };
+  const instant = priced.filter((p) => { const f = firstFill(p); return f != null && f <= BLOCK; });
+  const waiting = priced.filter((p) => !instant.includes(p));
+  const doneAll = priced.filter((p) => p.doneAt != null && p.doneAt >= p.start);
+  const done = waiting.filter((p) => p.doneAt != null && p.doneAt > p.start);
   // completed buys: hours to fill, real vs the rule at this share
   const pairs = (s) => done.map((p) => ({ real: (p.doneAt - p.start) / H, pred: timeToFill(p, blocks, s) }));
   const ratio = (s) => { const pr = pairs(s), logs = pr.map((x) => x.pred == null ? Math.log(MAX_H / x.real) : Math.log(Math.max(x.pred, 1 / 12) / Math.max(x.real, 1 / 12)));
@@ -75,7 +83,7 @@ function fillCheck(paths, blocks, share) {
   for (let s = 0.05; s <= 1.0001; s += 0.05) { const r = ratio(s); if (r.medianRatio == null) continue; const d = Math.abs(Math.log(r.medianRatio)); if (d < best) { best = d; implied = Math.round(s * 100) / 100; } }
   // units over each offer's life, every priced buy (cancelled and part-filled included)
   let realUnits = 0, predUnits = 0;
-  for (const p of priced) { realUnits += p.qty; predUnits += replay(p, blocks, share, p.end).got; }
+  for (const p of waiting) { realUnits += p.qty; predUnits += replay(p, blocks, share, p.end).got; }
   const band = (p) => p.price < 1000 ? "under1k" : p.price < 100000 ? "1kTo100k" : "over100k", byBand = {};
   for (const p of done) { const k = band(p); (byBand[k] = byBand[k] || []).push(p); }
   const bands = {};
@@ -83,8 +91,12 @@ function fillCheck(paths, blocks, share) {
     bands[k] = { n: L.length, medianRatio: Math.exp(median(logs)) }; }
   const r = atShare.medianRatio;
   return {
-    share, buyOffers: paths.length, inBlockRange: inRange.length, noFillsUnpriced: inRange.length - priced.length, completed: done.length,
-    hoursToFill: atShare, implied, unitsOverLife: { offers: priced.length, real: realUnits, predicted: Math.round(predUnits), ratio: realUnits ? predUnits / realUnits : null },
+    share, buyOffers: paths.length, inBlockRange: inRange.length, noFillsUnpriced: inRange.length - priced.length,
+    instant: { offers: instant.length, share: priced.length ? instant.length / priced.length : null,
+      units: instant.reduce((s_, p) => s_ + p.qty, 0), completed: instant.filter((p) => p.doneAt != null).length },
+    waiting: { offers: waiting.length, completed: done.length, units: waiting.reduce((s_, p) => s_ + p.qty, 0) },
+    medianHoursToFillAll: median(doneAll.map((p) => (p.doneAt - p.start) / H)),
+    hoursToFill: atShare, implied, unitsOverLife: { offers: waiting.length, real: realUnits, predicted: Math.round(predUnits), ratio: realUnits ? predUnits / realUnits : null },
     byPriceBand: bands,
     // pass bar: the rule's median time within ±25% of the real one (ratio 0.75–1.25)
     pass: r == null ? null : r >= 0.75 && r <= 1.25,

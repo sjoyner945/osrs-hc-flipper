@@ -33,10 +33,18 @@ test("replaying the rule: 30% of 200 a block fills 300 in 5 blocks (25 minutes)"
 
 test("fill check: the rule is faster than Edd here, and the implied share is lower", () => {
   const r = fillCheck(buyPaths(file), blocks, 0.3);
-  assert.equal(r.completed, 1); assert.equal(r.noFillsUnpriced, 1);
+  assert.equal(r.waiting.completed, 1); assert.equal(r.instant.offers, 0); assert.equal(r.noFillsUnpriced, 1);
   assert.ok(Math.abs(r.hoursToFill.medianRatio - 25 / 60) < 1e-9);   // 25 min predicted vs 60 real
   assert.equal(r.pass, false);
   assert.equal(r.implied, 0.15);  // 30 a block: 10 blocks = 50 min; 0.1 gives 75 min; 50 is nearer 60 on a log scale
   assert.equal(r.unitsOverLife.real, 300); assert.equal(r.unitsOverLife.predicted, 300);
   assert.equal(JSON.stringify(r).includes("Thing"), false);   // totals only: no names
+});
+
+test("fill check: a buy whose first fill comes within five minutes counts as instant, not against the rule", () => {
+  const f2 = { trades: [{ name: "Thing", h: { sO: [
+    upd({ uuid: "i1", cQIT: 300, st: "BOUGHT", t: (T0 + 2) * 1000 }) ] } }] };
+  const r = fillCheck(buyPaths(f2), blocks, 0.3);
+  assert.equal(r.instant.offers, 1); assert.equal(r.instant.units, 300); assert.equal(r.waiting.offers, 0);
+  assert.equal(r.hoursToFill.n, 0); assert.equal(r.pass, null);
 });

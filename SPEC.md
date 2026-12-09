@@ -190,7 +190,7 @@ pairs whose raw values move together (rank correlation 0.5 or more). With `--sin
 real buy offers (`tools/fillcheck.js`): from the offer's start, at its price and size, over the archived five-minute
 blocks. It writes totals only to `trades/fillcheck-hc.json`: the median of predicted ÷ real hours to fill on completed
 buys (pass: 0.75–1.25), the share that would make them match (`implied`), units over each offer's life, and the same
-ratio by price band. Offers with no fills carry no price in the plugin's file, so they are counted but not replayed.
+ratio by price band. Buys whose first fill came within five minutes are counted apart as instant buys (they most likely took sellers' existing offers); the rule is judged on waiting buys only. Offers with no fills carry no price in the plugin's file, so they are counted but not replayed.
 
 ## Changes log
 
