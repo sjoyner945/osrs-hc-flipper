@@ -11,7 +11,7 @@
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const T = require("./trades.js");
 
-const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 1 / 3, pool: 30 };
+const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30 };
 
 const hourIn = (ts, tz) => +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(ts * 1000));
 const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.dayEnd ? h >= o.dayStart && h < o.dayEnd : h >= o.dayStart || h < o.dayEnd; };

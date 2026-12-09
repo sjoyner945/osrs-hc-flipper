@@ -116,10 +116,10 @@ score = 100 × Σ(weight × rank) ÷ Σ weight. If every weight is 0, no score i
 ## Step 5: buy slots
 
 Pool = candidates minus sell spikes, sharp movers and locked items, plus qualifying decants and set unpacks. For each slot,
-budget = min(cap, unspent cash ÷ slots left), cap = cash × max(1 ÷ slots, 1 ÷ 3); the pool's items are limited to the
+budget = min(cap, unspent cash ÷ slots left), cap = cash × 25%; the pool's items are limited to the
 30 with the best score (`PICK_POOL`; decants and set unpacks scoring at least the 30th's score stay in); every unused
-pool item is re-run through Steps 1–2 at that budget; the highest p4h wins (Dec 7, was p4h × score); its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to the cap: no pick costs more than a third of
-cash, or one slot's share if that's bigger (Sam, Dec 6: the per-pick loss cap, `MAX_PICK_SHARE`).
+pool item is re-run through Steps 1–2 at that budget; the highest p4h wins (Dec 7, was p4h × score); its cost comes off the cash. Then each pick is topped up with the leftover cash if it still passes, up to the cap: no pick costs more than 25% of
+cash, top-ups included (Sam, Dec 9; was a third of cash or one slot's share if bigger: `MAX_PICK_SHARE`).
 
 Decant (Bob Barter) and set unpack (GE clerk) combinations qualify when every leg traded within 2h, isn't a spike or
 sharp mover, has swing and collapse ≤ 25%, meets the minimum gp and units, and the combination has profit > 0, fits the
@@ -348,3 +348,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 9, 2026 (spec v2, test 2): the trades receiver keeps a history of Edd's GE slots (`slots-<day>.jsonl`), and the
   fill check reads fill times from it instead of the Flipping Utilities file, which keeps one record per offer. The
   receiver must be redeployed for the history to start.
+- Dec 9, 2026 (Sam): no pick costs more than 25% of cash, top-ups included (`MAX_PICK_SHARE` = 0.25; was a third
+  of cash, or one slot's share if bigger). The simulation's default `maxShare` matches. Unsold stock of the same item
+  doesn't count towards it yet.

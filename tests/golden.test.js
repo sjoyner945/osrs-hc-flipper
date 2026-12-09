@@ -28,7 +28,7 @@ for (const mode of ["hc", "main"]) {
   test("golden output: " + mode, () => assert.deepEqual(run(mode), JSON.parse(fs.readFileSync(gold, "utf8"))));
 }
 
-// Sam, Dec 6: no pick costs more than a third of cash, or one slot's share if that's bigger
+// Sam, Dec 9: no pick costs more than 25% of cash, top-ups included
 for (const mode of ["hc", "main"]) test("no pick takes more than the per-pick cap: " + mode, () => {
   const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(FIX, "snapshot-" + mode + ".json.gz"))).toString());
   const toMap = (o) => new Map(Object.keys(o).map(Number).sort((a, b) => b - a).map((ts) => [ts, unpack(o[ts])]));
@@ -37,6 +37,6 @@ for (const mode of ["hc", "main"]) test("no pick takes more than the per-pick ca
     const E = Core.engine({ world: mode, map: s.map, latest: s.latest, five: toMap(s.five), hour: toMap(s.hour), main24: s.main24, series: {},
       sets: s.sets, exempt: new Set(s.exempt), locks: [] }, st);
     E.analyse();
-    for (const p of E.makePlan().picks) assert.ok(p.Q * p.buy <= cash * Math.max(1 / st.slots, Core.MAX_PICK_SHARE) + 1e-6, mode + " " + (p.id || p.kind) + " costs " + p.Q * p.buy);
+    for (const p of E.makePlan().picks) assert.ok(p.Q * p.buy <= cash * Core.MAX_PICK_SHARE + 1e-6, mode + " " + (p.id || p.kind) + " costs " + p.Q * p.buy);
   }
 });

@@ -75,7 +75,7 @@ const theilSen = (p) => { const s = []; for (let i = 0; i < p.length; i++) for (
 // sellers' price at each later check-in, then sold to buyers (tune from the backtest)
 const CHECKIN_H = 2, LADDER = [0, 0.25, 0.5, 0.75];
 const SHORT_H = 6, SHORT_MIN = 5;
-const MAX_PICK_SHARE = 1 / 3;
+const MAX_PICK_SHARE = 0.25;   // Sam, Dec 9: no item takes more than 25% of cash (was a third, or a slot's share if bigger)
 const DUMP_FRESH_W = 0.5;
 // price break (logged only): looked for in the 4h window; each side of the break needs 30 minutes and trades on both
 // sides in 3 five-minute blocks (1 for buyers after it); the move is at least 2% and 3 gp
@@ -476,9 +476,9 @@ function engine(S, O) {
       .sort((a, b) => b.score - a.score).slice(0, PICK_POOL);
     const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
-    const cap = C.cash * Math.max(1 / C.slots, MAX_PICK_SHARE);
+    const cap = C.cash * MAX_PICK_SHARE;
     while (picks.length < C.slots && left >= 1) {
-      // the per-pick loss cap (Sam, Dec 6): no pick costs more than a third of cash, or one slot's share if that's bigger
+      // the per-pick cap (Sam, Dec 9): no pick costs more than 25% of cash, top-ups included
       const budget = Math.min(cap, left / (C.slots - picks.length)); let best = null;
       for (const c of pool) { if (used.has(c.id)) continue;
         const r = ev(c, budget); if (!r || !r.ok) continue;
