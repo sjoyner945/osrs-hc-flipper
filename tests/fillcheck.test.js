@@ -1,6 +1,6 @@
 // Test 2 (spec v2): the backtest's fill rule replayed at Edd's real buys (tools/fillcheck.js), on hand-made data
 const test = require("node:test"), assert = require("node:assert");
-const { buyPaths, timeToFill, fillCheck } = require("../tools/fillcheck.js");
+const { buyPaths, timeToFill, fillCheck, fileShape, vsShown } = require("../tools/fillcheck.js");
 
 const T0 = Date.UTC(2026, 11, 8, 10, 0) / 1000;
 // a Flipping Utilities file: one buy of 300 at 100, filled 100 at +10 min, 300 at +60 min
@@ -47,4 +47,20 @@ test("fill check: a buy whose first fill comes within five minutes counts as ins
   const r = fillCheck(buyPaths(f2), blocks, 0.3);
   assert.equal(r.instant.offers, 1); assert.equal(r.instant.units, 300); assert.equal(r.waiting.offers, 0);
   assert.equal(r.hoursToFill.n, 0); assert.equal(r.pass, null);
+});
+
+test("data check: field names and how offers are recorded, totals only", () => {
+  const d = fileShape([file]);
+  assert.equal(d.buyOffers, 2); assert.equal(d.buyUpdates, 4);
+  assert.ok(d.fields.includes("tradeStartedAt") && d.fields.includes("cQIT"));
+  assert.equal(d.updatesWithStartTime, 1);
+  assert.equal(d.offersWithOneUpdate, 0.5); assert.equal(d.offersFirstSeenAlreadyFilling, 0);
+  assert.equal(JSON.stringify(d).includes("Thing"), false);
+});
+
+test("paid vs the pick shown: the latest view before the buy that listed the item", () => {
+  const offers = [{ buy: true, id: "5", price: 100.5, start: T0 + 60 }, { buy: true, id: "7", price: 50, start: T0 + 60 }];
+  const views = [{ at: T0, world: "hc", picks: [["5", "item", 100, 120, 300]] }];
+  const r = vsShown(offers, views);
+  assert.equal(r.buysOnAShownPick, 1); assert.ok(Math.abs(r.medianPaidVsShownBuy - 0.005) < 1e-9); assert.equal(r.within1pct, 1);
 });

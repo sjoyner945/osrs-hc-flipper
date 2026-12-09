@@ -207,11 +207,11 @@ async function realTrades(meta) {
     for (const r of readLines(path.join(DIR, "records", f))) records.push({ ts: r.ts, kind: r.kind, ids: r.ids, sample: r.sample, picked: r.picked, margin: r.margin, buy: r.buy, score: r.score });
   records.sort((a, b) => a.ts - b.ts);
   const net = (p) => p;           // Hardcore worlds: no GE tax
-  let offers = [], paths = [];
+  let offers = [], paths = [], bodies = [];
   const F = require("./fillcheck.js");
   for (const file of list.files || []) {
     const body = await getT(url + sep + "kind=flipping&name=" + encodeURIComponent(file.name));
-    if (body && body.trades) { offers = offers.concat(T.offersOf(body)); paths = paths.concat(F.buyPaths(body)); }
+    if (body && body.trades) { offers = offers.concat(T.offersOf(body)); paths = paths.concat(F.buyPaths(body)); bodies.push(body); }
   }
   // what Edd's page showed (Dec 8): views shared as CONFIG.tradesViewer, for the days he traded and the day before;
   // matched to his buys in the summary only, never written to the data branch
@@ -241,7 +241,8 @@ async function realTrades(meta) {
     for (const f of fs.existsSync(ad) ? fs.readdirSync(ad).filter((f) => f.startsWith("five-" + mode + "-")) : []) Object.assign(five, readGz(path.join(ad, f), {}));
     const blocks = Object.keys(five).map(Number).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
     const fc = F.fillCheck(paths, blocks, CONFIG.settings[mode].share / 100);
-    if (fc) fs.writeFileSync(path.join(DIR, "trades", "fillcheck-" + mode + ".json"), JSON.stringify(Object.assign({ updated: Math.floor(Date.now() / 1000) }, fc)));
+    const extra = { data: F.fileShape(bodies), vsShown: views ? F.vsShown(offers, views) : null };
+    fs.writeFileSync(path.join(DIR, "trades", "fillcheck-" + mode + ".json"), JSON.stringify(Object.assign({ updated: Math.floor(Date.now() / 1000) }, fc || {}, extra)));
   } catch (e) { console.warn("fill check: " + e.message); }
   fs.writeFileSync(path.join(DIR, "trades", "summary-" + mode + ".json"), JSON.stringify({ updated: Math.floor(Date.now() / 1000), files: (list.files || []).length, all, byDay: out }));
   return { files: (list.files || []).length, offers: offers.length, flips: flips.length };

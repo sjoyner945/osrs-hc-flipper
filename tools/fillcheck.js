@@ -104,7 +104,48 @@ function fillCheck(paths, blocks, share) {
   };
 }
 
-const API = { buyPaths, replay, timeToFill, fillCheck, median };
+/* Data check (Dec 9): how the trade file records buy offers, so instant-looking fills can be told from gaps in the
+   data. Totals and field names only. */
+function fileShape(files) {
+  const keys = new Set(), per = new Map(); let updates = 0, withStart = 0, zeroQty = 0;
+  for (const file of files) for (const tr of (file && file.trades) || []) for (const o of (tr.h && tr.h.sO) || []) {
+    if (!o || !o.uuid || !o.b) continue;
+    updates++; Object.keys(o).forEach((k) => keys.add(k));
+    if (o.tradeStartedAt) withStart++;
+    if (!(o.cQIT > 0)) zeroQty++;
+    (per.get(o.uuid) || per.set(o.uuid, []).get(o.uuid)).push(o);
+  }
+  let single = 0, firstHasFill = 0, startBeforeFirst = 0; const gaps = [];
+  for (const L of per.values()) {
+    L.sort((a, b) => (a.t || 0) - (b.t || 0));
+    if (L.length === 1) single++;
+    if (L[0].cQIT > 0) firstHasFill++;
+    const st = Math.min(...L.map((o) => o.tradeStartedAt || Infinity));
+    if (isFinite(st)) { const g = ((L[0].t || 0) - st) / 1000; gaps.push(g); if (g > 300) startBeforeFirst++; }
+  }
+  const n = per.size;
+  return { buyOffers: n, buyUpdates: updates, fields: [...keys].sort(),
+    updatesWithStartTime: updates ? withStart / updates : null, updatesWithNothingFilled: updates ? zeroQty / updates : null,
+    offersWithOneUpdate: n ? single / n : null, offersFirstSeenAlreadyFilling: n ? firstHasFill / n : null,
+    offersStartedOver5MinBeforeFirstUpdate: n ? startBeforeFirst / n : null, medianSecondsStartToFirstUpdate: median(gaps) };
+}
+
+/* Edd's price against the pick his page showed him (Dec 9): for each buy, the latest view of the page at or before it
+   (within 30 minutes) that listed the item as a pick; the median of paid ÷ shown buy price − 1. Totals only. */
+function vsShown(offers, views, gap = 1800) {
+  const vs = (views || []).filter((v) => v && v.world === "hc").slice().sort((a, b) => a.at - b.at), diffs = [];
+  let matched = 0;
+  for (const o of offers) {
+    if (!o.buy || !o.price) continue;
+    let v = null; for (let i = vs.length - 1; i >= 0; i--) if (vs[i].at <= o.start) { v = vs[i]; break; }
+    if (!v || o.start - v.at >= gap) continue;
+    const pk = (v.picks || []).find((p) => String(p[0]) === String(o.id)); if (!pk || !pk[2]) continue;
+    matched++; diffs.push(o.price / pk[2] - 1);
+  }
+  return { buysOnAShownPick: matched, medianPaidVsShownBuy: median(diffs), within1pct: diffs.length ? diffs.filter((d) => Math.abs(d) <= 0.01).length / diffs.length : null };
+}
+
+const API = { buyPaths, replay, timeToFill, fillCheck, median, fileShape, vsShown };
 if (typeof module !== "undefined" && module.exports) module.exports = API;
 else (typeof self !== "undefined" ? self : this).FillCheck = API;
 })();
