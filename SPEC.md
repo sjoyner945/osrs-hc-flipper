@@ -389,3 +389,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   prices (hourly blocks, latest prices and main-game 24h prices rebuilt from them; `validate` compares a replay with
   the backtest's exact latest run: 25 of the top 30 shared in Hardcore, 24 in the main game). `plan-study.js` replays
   every check interval (15 min to 8 h) the old way and planned to the next check, and plays Edd's day on each.
+- Dec 10, 2026 (Sam): `tools/analysis/horizon-study.js` replays each gap between checks (30 min, 1, 2, 4, 8 h) around
+  the clock: Edd's play with checks every gap, and for every ranked item at every half-hour a buy over one gap then a
+  sale over the next, with each factor's top fifth against its bottom fifth. `--share` sets our part of the trading
+  at our price (1 = all of it, since Edd's bid is 1 gp above the best bid; 0.3 = the old assumption). The simulation
+  takes `share` and day hours 0–24 for checks around the clock.
