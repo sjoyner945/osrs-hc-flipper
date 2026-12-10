@@ -43,10 +43,12 @@ function simulate(runs, blocks, opts) {
         if (x[0] == null || !x[1] || x[0] > of.price) continue;
         const n = Math.min(of.asked - of.qty, o.share * x[1]); if (n <= 1e-9) continue;
         of.qty += n; st.cash -= n * of.price; of.at = b.t;
+        if (o.fillLog) o.fillLog.push({ t: b.t, id: of.id, buy: true, n, price: of.price });
       } else {
         if (x[2] == null || !x[3] || x[2] < of.price) continue;
         let n = Math.min(of.asked - of.qty, o.share * x[3]); if (n <= 1e-9) continue;
         of.qty += n; st.cash += n * of.price; of.at = b.t;
+        if (o.fillLog) o.fillLog.push({ t: b.t, id: of.id, buy: false, n, price: of.price });   // Dec 10: every fill, for the walkthrough's charts
         for (const l of of.lots) { const k = Math.min(n, l.qty - l.sold); l.sold += k; n -= k; if (n <= 1e-9) break; }
       }
     }
@@ -160,7 +162,7 @@ function simulate(runs, blocks, opts) {
   return { from: runs.length ? runs[0].ts : null, to: blocks.length ? blocks[blocks.length - 1].t + 300 : null, cash: o.cash,
     realised, roi: cost ? realised / cost : null, flips: st.flips.length, winRate: st.flips.length ? won / st.flips.length : null,
     endWorst: st.cash + lo - o.cash, endBest: st.cash + hi - o.cash, heldAtEnd: lo, inMarket: st.inMarket.length ? st.inMarket.reduce((a, b) => a + b, 0) / st.inMarket.length : 0,
-    counts: st.counts, openAtEnd: st.offers.length, byDay };
+    counts: st.counts, openAtEnd: st.offers.length, byDay, ...(o.fillLog ? { flipList: st.flips } : {}) };
 }
 
 // check times on a fixed timetable: from dayStart (London) + offsetMin, every checkMin minutes, within the day only
