@@ -127,6 +127,9 @@ function engine(S, O) {
 
   function ctx() {
     const cash = (+O.cash || 0), slots = +O.slots || 4;
+    // Dec 10 (Sam): the 25% limit is of everything Edd has: cash free plus what his open GE offers hold (capBase, from
+    // the page). Without it, of cash (the backtest and tests).
+    const capBase = Math.max(cash, +O.capBase || 0);
     const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100));
     const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, +O.minVol || 0), minGp = (+O.minGp || 0);
     const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
@@ -145,7 +148,7 @@ function engine(S, O) {
     const ahead = (aH, bH, side) => { const r0 = rate(lastH + 3600 - 86400 + aH * 3600, lastH + 3600 - 86400 + bH * 3600, side), r1 = rate(lastH - 3 * 3600, lastH + 3600, side);
       return r0 != null && r1 ? Math.min(NF.TOD_MAX, Math.max(NF.TOD_MIN, r0 / r1)) : null; };
     const rhoL = ahead(0, checkH, 1), rhoH = ahead(checkH, 2 * checkH, 2);
-    return { cash, slots, share, minQty, minVol, minGp, maxFill, checkH, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE, rhoL, rhoH };
+    return { cash, capBase, slots, share, minQty, minVol, minGp, maxFill, checkH, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE, rhoL, rhoH };
   }
   // everything about one item, sized for a given cash budget
   function evalItem(id, budget, C, forceQ) {
@@ -480,7 +483,7 @@ function engine(S, O) {
       .sort((a, b) => b.score - a.score).slice(0, PICK_POOL);
     const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
-    const cap = C.cash * MAX_PICK_SHARE;
+    const cap = (C.capBase || C.cash) * MAX_PICK_SHARE;
     while (picks.length < C.slots && left >= 1) {
       // the per-pick cap (Sam, Dec 9): no pick costs more than 25% of cash, top-ups included
       const budget = Math.min(cap, left / (C.slots - picks.length)); let best = null;

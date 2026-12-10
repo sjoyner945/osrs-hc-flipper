@@ -141,6 +141,10 @@ function mergeSlotTrades(fileOffers, slotOffers) {
   return { offers: out.sort((a, b) => a.start - b.start || a.at - b.at), added };
 }
 
+// Dec 10 (Sam): what Edd's open GE offers hold, in gp, for the 25% limit: each offer's size × its price (a buy's coins,
+// spent or not; a sale's items at the list price). Offers with no known price count nothing.
+function geValue(open) { return (open || []).reduce((s, o) => s + (o.asked > 0 && o.price > 0 ? o.asked * o.price : 0), 0); }
+
 // advice for one open offer (Dec 8). r: the screener's current evaluation of the item (core.js engine row: ok, buy, sell,
 // curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
 // net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }.
@@ -350,6 +354,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
+const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

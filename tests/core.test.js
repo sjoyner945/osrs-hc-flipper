@@ -188,3 +188,17 @@ test("the bid never reaches what sellers are asking right now", () => {
   const E = Core.engine(S, SETTINGS); E.analyse();
   assert.ok(E.all[1].buy <= 1002);
 });
+
+test("25% limit of cash plus what is in the GE (capBase), never less than of cash", () => {
+  const Core = require("../core.js"), fs = require("fs"), path = require("path"), zlib = require("zlib");
+  const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "snapshot-hc.json.gz"))).toString());
+  const unpack = (o) => { const d = {}; for (const id in o) { const x = o[id]; d[id] = { avgLowPrice: x[0], lowPriceVolume: x[1], avgHighPrice: x[2], highPriceVolume: x[3] }; } return d; };
+  const toMap = (o) => new Map(Object.keys(o).map(Number).sort((a, b) => b - a).map((ts) => [ts, unpack(o[ts])]));
+  const run = (o) => { const E = Core.engine({ world: "hc", map: s.map, latest: s.latest, five: toMap(s.five), hour: toMap(s.hour), main24: s.main24, series: {},
+    sets: s.sets, exempt: new Set(s.exempt), locks: [] }, Object.assign({}, s.settings, { cash: 1e6, slots: 2 }, o)); E.analyse(); return E.makePlan().picks; };
+  const maxCost = (picks) => Math.max(...picks.map((p) => p.Q * p.buy));
+  const base = run({}), wide = run({ capBase: 4e6 });
+  assert.ok(base.length && maxCost(base) <= 0.25e6 + 1e-6, "cash only: " + maxCost(base));
+  assert.ok(maxCost(wide) <= 1e6 + 1e-6 && maxCost(wide) >= maxCost(base), "cash + GE: " + maxCost(wide));
+  assert.ok(maxCost(run({ capBase: 1 })) <= 0.25e6 + 1e-6);   // a smaller base never lowers the limit below 25% of cash
+});

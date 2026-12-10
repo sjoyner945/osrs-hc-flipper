@@ -239,3 +239,9 @@ test("merging slot trades: the file's offer is kept when both have it; slot-only
   assert.equal(f1.qty, 10); assert.equal(f1.at, 1600);   // the file missed the last fills (collected on mobile)
   assert.equal(file[0].qty, 4);                           // the input is not changed
 });
+
+test("GE value for the 25% limit: each open offer's size × price", () => {
+  const T = require("../tools/trades.js");
+  assert.equal(T.geValue([{ asked: 100, price: 50 }, { asked: 10, price: 0 }, { asked: 3, price: 1000, buy: false }]), 8000);
+  assert.equal(T.geValue(null), 0);
+});
