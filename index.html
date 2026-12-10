@@ -566,7 +566,7 @@ function renderPicks() {
   $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH()) + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
   const t = document.createElement("table"), tb = document.createElement("tbody");
-  t.innerHTML = "<thead><tr><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / 4h</th><th>ROI</th></tr></thead>";
+  t.innerHTML = "<thead><tr><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / " + fillHours() + "h</th><th>ROI</th></tr></thead>";
   for (const r of plan) {
     const tr = document.createElement("tr"), td0 = document.createElement("td"), value = r.Q * r.buy;
     td0.appendChild(nameBtn({ id: r.kind ? r.legId : r.id, name: r.name }, "tname"));
