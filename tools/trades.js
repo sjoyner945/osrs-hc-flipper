@@ -149,8 +149,8 @@ function geValue(open) { return (open || []).reduce((s, o) => s + (o.asked > 0 &
 // curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
 // net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }.
 const STALL = 1800, SWAP = 3600, CHECK = 7200, LADDER_STEPS = [0, 0.25, 0.5, 0.75];
-function adviseOffer(o, r, now, alt, net) {
-  net = net || ((p) => p);
+function adviseOffer(o, r, now, alt, net, rule) {
+  net = net || ((p) => p); rule = rule || {};
   const since = now - Math.max(o.at || 0, o.start || 0), age = now - (o.start || now), m = (x) => Math.round(x / 60);
   const altTxt = alt ? alt.name + " instead (≈" + Math.round(alt.p4h / 1e3) + "k per 4h)" : null;
   if (!r || r.buy == null || r.sell == null) return { act: "keep", text: "No recent trades in this item to judge against" };
@@ -170,7 +170,19 @@ function adviseOffer(o, r, now, alt, net) {
     // without RuneLite's slot price, a part-filled offer's price is only the average paid so far, which can sit below
     // the bid: hedge the advice
     const exact = o.listed === true || !o.qty;
-    if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: " + (exact ? "raise the bid to " : "if your bid is below " + r.buy.toLocaleString("en-GB") + ", raise it to ") + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
+    // Dec 10 test (Sam: Gold ore bid raised 223 → 235 at the top of a one-hour jump): two optional limits on a raise.
+    // rule.worth: only raise if the item is still worth at least half the profit planned when the bid was placed (r.p4h
+    // vs o.p4h); otherwise move to the free pick if there is one. rule.cap: never raise above where sellers have mostly
+    // been over the past 4 hours (r.lo4, the median sellers' price) plus 1% (at least 2 gp).
+    if (since >= STALL && r.buy > o.price && (rule.worth || rule.cap)) {
+      if (rule.worth && o.p4h > 0 && !((r.p4h || 0) >= (rule.worthMin || 0.5) * o.p4h)) {
+        if (alt) return { act: "switch", alt, text: "Not filling for " + m(since) + "m, and no longer worth a higher bid (≈" + Math.round((r.p4h || 0) / 1e3) + "k per 4h, planned ≈" + Math.round(o.p4h / 1e3) + "k): cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
+        return { act: "keep", text: "Not filling, but not worth a higher bid now (≈" + Math.round((r.p4h || 0) / 1e3) + "k per 4h, planned ≈" + Math.round(o.p4h / 1e3) + "k)" };
+      }
+      const cap = rule.cap && r.lo4 > 0 ? Math.round(Math.max(r.lo4 * 1.01, r.lo4 + 2)) : Infinity, to = Math.min(r.buy, cap);
+      if (to > o.price) return { act: "raise", price: to, text: "Not filling for " + m(since) + "m: raise the bid to " + to.toLocaleString("en-GB") + (to < r.buy ? " (not the screener's " + r.buy.toLocaleString("en-GB") + ": sellers have mostly been at ~" + Math.round(r.lo4).toLocaleString("en-GB") + " over 4h)" : "") + " (still ~" + Math.round(net(r.sell, o.id) - to) + " margin each)" };
+      // capped at or below the current bid: fall through to the switch and keep rules
+    } else if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: " + (exact ? "raise the bid to " : "if your bid is below " + r.buy.toLocaleString("en-GB") + ", raise it to ") + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
     if (since >= SWAP && alt && alt.p4h > (r.p4h || 0) * 1.5) return { act: "switch", alt, text: "Not filling for " + m(since) + "m at a fair bid: cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };

@@ -53,6 +53,9 @@ function simulate(runs, blocks, opts) {
       }
     }
   };
+  // Dec 10 test: the median sellers' price over the 4 hours before t (5-minute blocks that traded), for o.raiseRule.cap
+  const lo4 = (id, t) => { const xs = []; for (let i = blocks.length - 1; i >= 0; i--) { const b = blocks[i]; if (b.t >= t) continue; if (b.t < t - 4 * 3600) break;
+    const x = b.d[id]; if (x && x[0] != null && x[1]) xs.push(x[0]); } if (!xs.length) return null; xs.sort((a, b) => a - b); return xs[xs.length >> 1]; };
   // Dec 10 (Sam): an optional step-by-step record of every check, for the visual walkthrough (o.trace = [])
   const tr = o.trace, acts = [];
   const act = (x) => { if (tr) acts.push(x); };
@@ -78,7 +81,8 @@ function simulate(runs, blocks, opts) {
       let fi = 0;
       for (const of of st.offers.slice()) {
         if (of.buy && o.advice !== "full" && o.advice !== "noswitch") continue;   // advice: full | noswitch (raises and cuts) | ladder (cuts only) | none
-        const a = T.adviseOffer(of, rOf(rec(of.id)), now, free[fi] || null);
+        const ro = rOf(rec(of.id)); if (ro && o.raiseRule) ro.lo4 = lo4(of.id, now);
+        const a = T.adviseOffer(of, ro, now, free[fi] || null, null, o.raiseRule);
         if (a.alt) fi++;
         if (of.buy && a.act === "raise" && a.price && a.price > of.price) {
           // a changed offer is a new one: what was bought is collected, the rest re-placed at the new price
@@ -116,7 +120,7 @@ function simulate(runs, blocks, opts) {
         const freeCash = st.cash - committed(), slotsLeft = o.geSlots - st.offers.length;
         const budget = Math.min(freeCash / slotsLeft, o.cash * o.maxShare), qty = Math.min(r.Q, Math.floor(budget / r.buy));
         if (qty < 1) continue;
-        st.offers.push({ uuid: "b" + st.n++, id, buy: true, price: r.buy, asked: qty, qty: 0, start: now, at: now });
+        st.offers.push({ uuid: "b" + st.n++, id, buy: true, price: r.buy, asked: qty, qty: 0, start: now, at: now, p4h: r.p4h || 0 });
         act({ do: "buy", id, qty, price: r.buy, list: r.list, p4h: r.p4h });
         busy2.add(id); st.counts.buys++;
       }

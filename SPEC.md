@@ -396,3 +396,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   takes `share` and day hours 0–24 for checks around the clock.
 - Dec 10, 2026 (Edd): Buy now no longer suggests an item he already has an open offer in, buying or selling (the ids
   in "Your offers" go to core.js as `locks`, which the plan skips). The page re-ranks when those items change.
+- Dec 10, 2026 (test only, nothing live changes): two optional limits on the "raise the bid" advice, after the 30-minute
+  walkthrough raised Gold ore 223 → 235 at the top of a one-hour jump. `worth`: raise only if the item is still worth at
+  least half the profit planned when the bid went in, else move to the free pick. `cap`: no higher than the past 4 hours'
+  median sellers' price + 1%. tools/analysis/raise-study.js, 8 Dec 18:05 to 10 Dec 10:10, gaps 30m to 4h, share 1 and 0.3,
+  summed incl. unsold: Hardcore now 14.1m, worth 15.5m (+10%), cap 14.6m (+3%), both 15.3m; main now 18.7m, worth 17.2m
+  (−8%), cap 18.2m (−2%), both 17.0m. Sam to decide.
