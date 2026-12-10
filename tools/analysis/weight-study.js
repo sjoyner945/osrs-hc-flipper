@@ -8,14 +8,14 @@
    change only if it helps) runs on the training days; the last day is held back and only scored at the end, so a set
    that merely fits the training days shows up there. "Incl. unsold" values stock held at the end at the sellers' price.
 
-   Usage: node tools/analysis/weight-study.js <data-dir> [--mode hc] [--split 2026-12-10T00:00Z] [--json out.json] */
+   Usage: node tools/analysis/weight-study.js <data-dir> [--mode hc] [--split 2026-12-10T00:00Z] [--gaps 30,60] [--start old] [--json out.json] */
 "use strict";
 const R = require("./replay.js"), S = require("../sim.js"), Core = require("../../core.js");
 
-const GAPS = [30, 60], SHARES = [0.3, 1], GRID = [0, 5, 10, 20, 30, 40];
+let GAPS = [30, 60]; const SHARES = [0.3, 1], GRID = [0, 5, 10, 20, 30, 40];
 // OLD_W: the weight table (Hardcore before 10 Dec, the main game now); the search starts from the mode's live weights
 const KEYS = Core.FACTORS.map(([k]) => k), OLD_W = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w]));
-let NOW_W = OLD_W;
+let NOW_W = OLD_W, START_W = null;   // START_W: where the search starts (default: the live weights)
 
 function setup(dir, mode, split) {
   const ctx = R.load(dir, mode), cash = mode === "hc" ? 10e6 : 900e6;
@@ -23,10 +23,15 @@ function setup(dir, mode, split) {
   const from = blocks[0].t + 24 * 3600, to = blocks[blocks.length - 1].t + 300;
   const sets = [];
   for (const checkMin of GAPS) {
-    const o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: 0, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: mode === "hc" ? { rel: true } : null });
-    const gapH = checkMin / 60, runs = S.checkTimes(from, to, o0).map((t) => R.runAt(ctx, t, { cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, true)).filter(Boolean);
-    for (const r of runs) { delete r.rows; }   // byId keeps what's needed
-    sets.push({ checkMin, o0, runs });
+    // Dec 10: long gaps have few checks in two days, so each gap is also played from up to 4 start times (offsets) spread
+    // across the gap; every offset's runs are planned to the same gap and shared where times coincide
+    const nOff = Math.max(1, Math.min(4, Math.floor(checkMin / 30))), step = Math.floor(checkMin / nOff / 30) * 30, cache = new Map();
+    const gapH = checkMin / 60;
+    for (let k = 0; k < nOff; k++) {
+      const o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: k * step, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: mode === "hc" ? { rel: true } : null });
+      const runs = S.checkTimes(from, to, o0).map((t) => { if (!cache.has(t)) { const r = R.runAt(ctx, t, { cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, true); if (r) delete r.rows; cache.set(t, r); } return cache.get(t); }).filter(Boolean);
+      sets.push({ checkMin, offsetMin: k * step, o0, runs });
+    }
   }
   return { ctx, cash, blocks, from, to, split, sets };
 }
@@ -52,8 +57,8 @@ function evalW(S0, W, lo, hi, detail) {
 
 function search(S0, log) {
   const lo = S0.from, mid = S0.split, hi = S0.to + 1;
-  let W = Object.assign({}, NOW_W), best = evalW(S0, W, lo, mid).sum;
-  log(`start (today's weights): train ${Math.round(best / 1e3)}k`);
+  let W = Object.assign({}, START_W || NOW_W), best = evalW(S0, W, lo, mid).sum;
+  log(`start (${START_W ? "table" : "today's"} weights): train ${Math.round(best / 1e3)}k`);
   for (let pass = 1; pass <= 2; pass++) {
     let changed = false;
     for (const k of KEYS) {
@@ -74,10 +79,16 @@ function search(S0, log) {
 
 if (require.main === module) {
   const args = process.argv.slice(2), dir = args[0] || "data", opt = (n) => { const i = args.indexOf("--" + n); return i >= 0 ? args[i + 1] : undefined; };
-  const mode = opt("mode") || "hc"; NOW_W = Core.defaultWeights(mode); const split = Date.parse(opt("split") || "2026-12-10T00:00Z") / 1000;
+  if (opt("gaps")) GAPS = opt("gaps").split(",").map(Number);
+  // the live weights for this gap (Hardcore's follow the next check; with several gaps, the first gap's set)
+  const mode = opt("mode") || "hc"; NOW_W = Core.defaultWeights(mode, GAPS[0] / 60);
+  if (opt("start") === "old") START_W = OLD_W; const split = Date.parse(opt("split") || "2026-12-10T00:00Z") / 1000;
   const S0 = setup(dir, mode, split);
   console.error(`runs ready: ${S0.sets.map((s) => s.checkMin + "m " + s.runs.length).join(", ")}; train to ${new Date(split * 1000).toISOString()}, test to ${new Date(S0.to * 1000).toISOString()}`);
-  const out = search(S0, (s) => console.error(s));
+  // --start both: search from the live weights and from the table, keep whichever ends better on the searched days
+  let out = search(S0, (s) => console.error(s));
+  if (opt("start") === "both") { START_W = OLD_W; const o2 = search(S0, (s) => console.error("[from table] " + s)); out.fromLive = out.best; out.fromTable = o2.best;
+    if (o2.train.best.sum > out.train.best.sum) { o2.fromLive = out.best; o2.fromTable = o2.best; out = o2; } START_W = null; }
   const k = (x) => Math.round(x / 1e3).toLocaleString("en-GB") + "k";
   console.log("changed weights:", KEYS.filter((x) => out.best[x] !== out.now[x]).map((x) => `${x} ${out.now[x]}→${out.best[x]}`).join(", ") || "none");
   for (const w of ["train", "test", "all"]) console.log(`${w}: table weights ${k(out.old[w])} · today ${k(out[w].now.sum)} · new ${k(out[w].best.sum)} · ` +

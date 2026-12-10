@@ -228,3 +228,12 @@ test("items with an open offer (locks) are not suggested again", () => {
   assert.ok(first.length);
   assert.ok(!run([first[0]]).includes(first[0]));
 });
+
+test("Hardcore weights follow the next check (Dec 10)", () => {
+  const C = require("../core.js");
+  assert.equal(C.weightGap("hc", 0.5), 30); assert.equal(C.weightGap("hc", 1), 60); assert.equal(C.weightGap("hc", 2), 120);
+  assert.equal(C.weightGap("hc", 4), 240); assert.equal(C.weightGap("hc", 8), 480); assert.equal(C.weightGap("hc", 10), 480);
+  assert.equal(C.weightGap("main", 1), null);
+  assert.equal(C.defaultWeights("hc", 0.5).profit, 30); assert.equal(C.defaultWeights("hc", 1).sellTight, 30);
+  assert.equal(C.defaultWeights("hc", 8).profit, 0); assert.equal(C.defaultWeights("main", 1).profit, 0);
+});

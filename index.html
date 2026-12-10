@@ -239,7 +239,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
       <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
       <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
     </div>
-    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
+    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. Hardcore's weights change with "Next check in" unless you move a slider; Reset weights goes back to that. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
     <div class="wgrid" id="wgrid"></div>
   </div>
 </details>
@@ -303,7 +303,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261210e"></script>
+<script src="core.js?v=20261210f"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="tools/trades.js?v=20261210c"></script>
 <script>
@@ -342,9 +342,10 @@ function makeEngine() {
       minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: {} });
   return E;
 }
-// Dec 10: weights per game mode (Hardcore has its own defaults, Core.defaultWeights); W is the current mode's set
-const WB = { hc: Core.defaultWeights("hc"), main: Core.defaultWeights("main") };
-let W = WB[WORLD];
+// Dec 10 (Sam): each mode's weights are its defaults for the time to the next check (Core.defaultWeights: Hardcore has a
+// set per check gap), unless changed by hand on the sliders (WC, kept per mode until Reset weights). W is what's in use.
+const WC = { hc: null, main: null }, W = {};
+function syncW() { const w = WC[WORLD] || Core.defaultWeights(WORLD, nextH()); for (const k of Object.keys(W)) delete W[k]; Object.assign(W, w); }
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
 let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
 
@@ -363,12 +364,15 @@ try {
   if ((s.v || 0) < 5 && s.w) { s.w.profit = 0; s.w.liq = 0; }   // Dec 7: profit and volume weights to 0, other custom weights kept
   if ((s.v || 0) < 6) delete s.w;   // Dec 7 afternoon: full reweight from the backtest, so saved weights go back to the defaults
   else if ((s.v || 0) < 7 && s.w) s.w.steady = 5;   // Dec 8: volume steadiness weighted 5; other saved weights kept
-  // Dec 10: weights saved per mode; Hardcore's go to its new defaults, the main game keeps any saved weights
+  // Dec 10: weights saved per mode, and only when changed by hand (v9: Hardcore's follow the next check, so its saved
+  // weights go; the main game's are kept if they differ from its defaults)
   if ((s.v || 0) < 8) { s.wb = { main: s.w || null }; delete s.w; }
+  if ((s.v || 0) < 9) { const m = s.wb && s.wb.main, d = Core.defaultWeights("main"); s.wc = { hc: null, main: m && Object.keys(d).some((k) => m[k] != null && +m[k] !== d[k]) ? m : null }; delete s.wb; }
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
-  for (const m of ["hc", "main"]) { const sw = s.wb && s.wb[m]; if (sw) Object.keys(WB[m]).forEach((k) => { if (sw[k] != null) WB[m][k] = +sw[k]; }); }
+  for (const m of ["hc", "main"]) { const sw = s.wc && s.wc[m]; if (sw) { WC[m] = Core.defaultWeights(m); Object.keys(WC[m]).forEach((k) => { if (sw[k] != null) WC[m][k] = +sw[k]; }); } }
 } catch (e) {}
-function save() { try { const o = { v: 8, wb: WB }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+syncW();
+function save() { try { const o = { v: 9, wc: WC }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1400); }
@@ -856,7 +860,7 @@ function buildWeights() {
     const t = document.createElement("span"); t.textContent = label; const o = document.createElement("output"); o.textContent = W[k];
     const i = document.createElement("input"); i.type = "range"; i.min = 0; i.max = 50; i.step = 1; i.value = W[k]; i.id = "w_" + k;
     const s = document.createElement("small"); s.textContent = hint;
-    i.addEventListener("input", () => { W[k] = +i.value; o.textContent = i.value; save(); renderAll(); });
+    i.addEventListener("input", () => { WC[WORLD] = Object.assign({}, W, { [k]: +i.value }); syncW(); o.textContent = i.value; save(); renderAll(); });
     w.append(t, o, i, s); g.appendChild(w);
   });
 }
@@ -865,7 +869,7 @@ let pendingSwitch = false;
 function setWorld(w) {
   if (w === WORLD) return;
   WORLD = w; try { localStorage.setItem("hcvalue.world", w); } catch (e) {}
-  W = WB[WORLD]; buildWeights();
+  syncW(); buildWeights();
   showWorld();
   D.latest = {}; D.five = new Map(); D.hour = new Map(); D.series = {}; D.seriesAt = 0; D.asOf = 0;
   rows = []; all = {}; plan = []; decRows = []; setRows = [];
@@ -1033,8 +1037,8 @@ buildWeights();
 showWorld();
 $("wHc").addEventListener("click", () => setWorld("hc"));
 $("wMain").addEventListener("click", () => setWorld("main"));
-$("wReset").addEventListener("click", () => { Object.assign(W, Core.defaultWeights(WORLD)); save(); buildWeights(); renderAll(); });
-INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
+$("wReset").addEventListener("click", () => { WC[WORLD] = null; syncW(); save(); buildWeights(); renderAll(); });
+INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); if (k === "nextCheck" && !WC[WORLD]) { syncW(); buildWeights(); } renderAll(); }));
 $("search").addEventListener("input", renderTable);
 $("lookup").addEventListener("input", renderLookup);
 

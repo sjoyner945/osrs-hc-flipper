@@ -428,3 +428,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   saves weights per mode (settings v8: Hardcore's saved weights reset to the new defaults, the main game's kept), and the
   backtest scores Hardcore with them. Tracked as test 11 in spec v2: weight-study.js reports the table's weights against
   the live ones on each new day.
+- Dec 10, 2026 (Sam: "weights related to the right time period"): Hardcore's weights now follow "Next check in"
+  (core.js WORLD_W.hc by gap; Core.defaultWeights(world, checkH), nearest gap by ratio). Per gap, weight-study.js
+  searched from both the first Hardcore set and the table on 8 Dec 18:05 to 10 Dec 00:00, each gap played from up to 4
+  start times; candidates scored on 10 Dec 00:00–15:30 (held back), incl. unsold, 30% + all trading:
+  30 min first set 3.02m (table 2.81m, search 3.03m: kept the simpler set) · 1 hour search set 4.64m (first 4.38m, table
+  4.36m) · 2 hours search set 6.35m (table 6.25m, first 6.05m) · 4 hours first set 4.53m (search 4.34m, table 3.76m) ·
+  8 hours and overnight the table 2.89m (search 2.40m, first 2.36m). Chosen on one held-back day, so tracked daily
+  (test 11, weight-study.js --gaps <gap>). The page keeps hand-moved sliders per mode until Reset weights (settings v9:
+  Hardcore's saved weights cleared). The backtest, which plans to 2 hours, scores Hardcore with the 2-hour set.

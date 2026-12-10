@@ -14,11 +14,11 @@
 })(typeof self !== "undefined" ? self : this, function () {
 "use strict";
 const FACTORS = [
-  ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (Hardcore 30 since Dec 10, from the weight search for 30-minute checks; main game 0 since Dec 7)"],
+  ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (main game 0 since Dec 7; Hardcore weights depend on the next check, since Dec 10)"],
   ["roi", "Limit ROI", 20, "Limit margin ÷ limit buy price"],
   ["nowroi", "Current ROI", 15, "Latest instant-buy vs instant-sell spread"],
   ["msig", "Margin ÷ std dev", 20, "Margin that survives normal price noise"],
-  ["cons", "24h margin holds", 0, "24h margin ÷ 4h margin (Hardcore 20 since Dec 10, from the weight search; main game 0 since Dec 7)"],
+  ["cons", "24h margin holds", 0, "24h margin ÷ 4h margin (main game 0 since Dec 7; Hardcore weights depend on the next check, since Dec 10)"],
   ["liq", "Traded volume", 0, "gp traded on the quieter side over 4h, busier is better (0 since Dec 7: backwards in the backtest)"],
   ["entry", "Now below buy price", 0, "Current instant-sell vs your limit buy (0 since Dec 7: no clear effect)"],
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
@@ -28,9 +28,9 @@ const FACTORS = [
   ["alch", "Near alch value", 0, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
   // new-factors spec (Dec 6): measured and logged with weight 0 until the backtest shows they predict realised ROI
   ["steady", "Volume steadiness", 5, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2; weight 5 since Dec 8)"],
-  ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3; Hardcore 5 since Dec 10)"],
+  ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
   ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
-  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5; Hardcore 30 since Dec 10)"],
+  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"],
   // Dec 7 measures, logged with weight 0 for the fill × sell × margin model: what the eye reads off the charts
   ["buyAct", "Buyers active", 0, "5-minute blocks with buyers in the last 4h (0–48); busier buyers sell your listing"],
   ["buyAct1", "Buyers active this hour", 0, "5-minute blocks with buyers in the last hour (0–12)"],
@@ -40,11 +40,35 @@ const FACTORS = [
   ["gpMargin", "Margin in gp", 0, "Margin per item in gp; tiny gp margins get undercut"],
   ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"]
 ];
-// Dec 10 (Sam): Hardcore's own weights, from the weight search for Edd's 30-minute checks (tools/analysis/weight-study.js:
-// on 10 Dec 00:00–14:45, held back from the search, 4.37m → 4.84m incl. unsold, better at all 4 settings). Other factors
-// keep the table's weight; the main game keeps the table.
-const WORLD_W = { hc: { profit: 30, cons: 20, persist: 5, crash: 30 } };
-function defaultWeights(world) { const w = {}; FACTORS.forEach(([k, , d]) => w[k] = d); return Object.assign(w, WORLD_W[world] || {}); }
+// Dec 10 (Sam): Hardcore's weights follow the time to Edd's next check, keyed by the gap in minutes; each set changes only
+// the factors it names, the rest keep the table's weight. The main game keeps the table. From the weight search
+// (tools/analysis/weight-study.js, --start both, every gap played from up to 4 start times; searched on 8 Dec 18:05 to
+// 10 Dec 00:00, then each candidate scored on 10 Dec 00:00–15:30, held back), incl. unsold, summed over 30% and all trading:
+//   30 min: the first Hardcore set (profit 30, 24h margin holds 20, persistence 5, crash 30). 10 Dec: 3.02m vs table 2.81m;
+//           the 30-minute search's own set made 3.03m with far bigger changes, so the simpler set stays.
+//   1 hour: the 1-hour search's set. 10 Dec: 4.64m vs first set 4.38m vs table 4.36m.
+//   2 hours: the 2-hour search's set. 10 Dec: 6.35m vs table 6.25m vs first set 6.05m.
+//   4 hours: the first set. 10 Dec: 4.53m vs the 4-hour search's set 4.34m vs table 3.76m.
+//   8 hours and overnight: the table. 10 Dec: 2.89m vs the 8-hour search's set 2.40m vs first set 2.36m.
+// Chosen on one held-back day, so tracked daily (spec v2 test 11).
+const HC_FIRST = { profit: 30, cons: 20, persist: 5, crash: 30 };
+const WORLD_W = { hc: {
+  30: HC_FIRST,
+  60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 },
+  120: { profit: 40, roi: 30, msig: 40, cheap: 40, speed: 10, steady: 0, crash: 30, buyFresh: 30 },
+  240: HC_FIRST,
+  480: {}
+} };
+// the set for the gap nearest the time to the next check (in hours; default CHECKIN_H), nearest by ratio
+function weightGap(world, checkH) {
+  const by = WORLD_W[world]; if (!by) return null;
+  const m = (+checkH > 0 ? +checkH : CHECKIN_H) * 60;
+  return Object.keys(by).map(Number).reduce((a, g) => (a == null || Math.abs(Math.log(g / m)) < Math.abs(Math.log(a / m)) ? g : a), null);
+}
+function defaultWeights(world, checkH) {
+  const w = {}; FACTORS.forEach(([k, , d]) => w[k] = d);
+  const g = weightGap(world, checkH); return g == null ? w : Object.assign(w, WORLD_W[world][g]);
+}
 // constants for the new-factors spec
 const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };
 // market index (spec F2): each hour, the gp-weighted mean change in log mid of the 300 items with the most gp traded
@@ -118,7 +142,7 @@ function fractionalRanks(values) {
 function engine(S, O) {
   S = S || {}; O = O || {};
   const isMain = () => S.world === "main";
-  const DEFAULT_W = defaultWeights(S.world || "hc");
+  const DEFAULT_W = defaultWeights(S.world || "hc", O.checkH);
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
   let all = {}, rows = [], combos = [], noWeights = false;
@@ -622,5 +646,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, WORLD_W, defaultWeights, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, WORLD_W, defaultWeights, weightGap, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });
