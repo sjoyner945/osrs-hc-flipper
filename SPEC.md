@@ -437,3 +437,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   8 hours and overnight the table 2.89m (search 2.40m, first 2.36m). Chosen on one held-back day, so tracked daily
   (test 11, weight-study.js --gaps <gap>). The page keeps hand-moved sliders per mode until Reset weights (settings v9:
   Hardcore's saved weights cleared). The backtest, which plans to 2 hours, scores Hardcore with the 2-hour set.
+- Dec 10, 2026 (test only, nothing live changes): weight-candidates.js scored, per check gap, the live set, the table,
+  a "smooth" set read off the factor-by-gap results, and the live set with its side-by-side clashes fixed. 8–9 Dec /
+  10 Dec to 17:30, incl. unsold: 30m live 4.60/3.30, smooth 3.99/3.45, table 3.87/3.15 · 1h live 7.66/5.04, fixed
+  6.75/5.28, smooth 6.46/4.83 · 2h live 10.21/6.98, fixed 9.54/6.76, smooth 9.57/6.40 · 4h live 6.39/5.33, smooth
+  6.14/5.22, fixed 6.33/5.01 · 8h live (table) 3.54/3.35, smooth 3.94/2.82. No candidate beats the live sets on both
+  periods; kept until more days are in.

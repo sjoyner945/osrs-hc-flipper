@@ -95,4 +95,4 @@ if (require.main === module) {
     out[w].now.parts.map((p, i) => `${p.checkMin}m/${p.share}: ${k(p.endWorst)}→${k(out[w].best.parts[i].endWorst)}`).join(", "));
   if (opt("json")) require("fs").writeFileSync(opt("json"), JSON.stringify(out));
 }
-module.exports = { setup, evalW, search };
+module.exports = { setup, evalW, search, setGaps: (g) => { GAPS = g; } };
