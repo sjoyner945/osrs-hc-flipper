@@ -204,9 +204,11 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
   <div class="seg" role="group" aria-label="Game mode">
     <button type="button" id="wHc" aria-pressed="true">Hardcore</button><button type="button" id="wMain" aria-pressed="false">Main game</button>
   </div>
-  <label for="cash">Your cash</label>
+  <label for="cash">Cash free</label>
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
-  <label for="buySlots">Slots</label><select id="buySlots"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+  <label for="buySlots">Free slots</label><select id="buySlots"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+  <label for="nextCheck">Next check in</label><select id="nextCheck"><option value="0.5">30 min</option><option value="1">1 hour</option><option value="2" selected>2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="10">Overnight (10h)</option></select>
+  <span class="hint" id="slotHint"></span>
 </div>
 
 <section id="offersBox" style="display:grid;gap:10px" aria-labelledby="offH" hidden>
@@ -232,7 +234,6 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
   <div class="inner">
     <div class="controls">
       <div class="field"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
-      <div class="field"><label for="maxFill">Max hours to fill</label><input id="maxFill" type="number" min="1" max="48" step="1" value="4"><span class="hint">Buy limits reset every 4h</span></div>
       <div class="field"><label for="minQty">Min quantity per buy</label><input id="minQty" type="number" min="1" max="1000" step="1" value="1"><span class="hint">Raise to skip one-off big-ticket buys</span></div>
       <div class="field"><label for="minVol">Min traded each side (4h)</label><input id="minVol" type="number" min="0" max="100000" step="1" value="5"><span class="hint">Units bought and sold</span></div>
       <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
@@ -302,7 +303,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261209a"></script>
+<script src="core.js?v=20261210a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="tools/trades.js?v=20261209d"></script>
 <script>
@@ -317,7 +318,10 @@ const itemUrl = (id) => "https://prices.runescape.wiki/" + (isMain() ? "osrs" : 
 // items on the wiki's "Items exempt from Grand Exchange tax" list. Hardcore worlds have no tax.
 const $ = (id) => document.getElementById(id) || ($.stub[id] = $.stub[id] || document.createElement("div"));   // removed sections (Dec 8 cleanup) get a detached stand-in
 $.stub = {};
-const INPUTS = ["cash", "buySlots", "share", "maxFill", "minQty", "minVol", "minGp", "members"];
+const INPUTS = ["cash", "buySlots", "nextCheck", "share", "minQty", "minVol", "minGp", "members"];
+// Dec 10 (Sam): plan to Edd's next check. Offers may take up to 4 hours to fill (buy limits reset every 4h), longer when
+// the next check is further off (overnight); listings are judged on selling before the next check.
+const nextH = () => +$("nextCheck").value || 2, fillHours = () => Math.max(4, nextH());
 // ranking logic lives in core.js (shared with the tests and the backtest Action); the page fetches data, builds a
 // snapshot, and renders what the engine returns
 const { FACTORS, BOND, gp, full, pct, sgn, hrs, mean, sd, median } = Core;
@@ -329,7 +333,7 @@ function makeEngine() {
   const h7 = D.hist7 && D.hist7.world === WORLD ? D.hist7 : null;
   E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked,
     hist7: h7 || undefined, index: h7 ? h7.index : undefined },
-    { cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, minQty: +$("minQty").value || 1,
+    { cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: fillHours(), checkH: nextH(), minQty: +$("minQty").value || 1,
       minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: {} });
   return E;
 }
@@ -559,7 +563,7 @@ function renderPicks() {
   if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
   const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
-  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " / 4h · " + gp(used) + " of " + gp(cash) + " in use" + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
+  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH()) + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
   if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
   const t = document.createElement("table"), tb = document.createElement("tbody");
   t.innerHTML = "<thead><tr><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / 4h</th><th>ROI</th></tr></thead>";
@@ -1195,7 +1199,7 @@ function sendView() {
   const sig = WORLD + JSON.stringify(picks.map((p) => p[0])) + top.join(","), now = Math.floor(Date.now() / 1000);
   if (sig === lastView.sig && now - lastView.at < 1800) return;
   lastView = { sig, at: now };
-  const v = { v: 1, at: now, who, world: WORLD, cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: +$("maxFill").value || 4, picks, top };
+  const v = { v: 1, at: now, who, world: WORLD, cash: cashVal(), slots: +$("buySlots").value || 4, share: +$("share").value || 30, maxFill: fillHours(), nextCheck: nextH(), picks, top };
   fetch("https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec" + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(v) }).catch(() => {});
 }
 var shareEdit = false;
@@ -1291,6 +1295,7 @@ function renderOffers() {
   const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: p.p4h }));
   const ageM = RT.upd ? Math.round((Date.now() - RT.upd) / 60000) : null;
   const slotsM = RT.slotsAt ? Math.round((Date.now() - RT.slotsAt) / 60000) : null, rc = RT.recon;
+  $("slotHint").textContent = RT.open.length + " offers open, so " + Math.max(0, 8 - RT.open.length) + " free";
   $("offNote").textContent = RT.open.length + "/8 slots · synced " + (ageM == null ? "?" : ageM < 1 ? "just now" : ageM + "m ago") + (ageM != null && ageM > 20 ? " (old)" : "")
     + (slotsM != null ? " · GE slots from RuneLite " + (slotsM < 1 ? "just now" : hrs(slotsM / 60) + " ago") : "")
     + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")

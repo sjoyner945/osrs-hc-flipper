@@ -130,6 +130,9 @@ function engine(S, O) {
     const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100));
     const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, +O.minVol || 0), minGp = (+O.minGp || 0);
     const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
+    // Dec 10 (Sam): hours until Edd's next check (the page's "Next check in"); listings are judged on selling before
+    // it. Without it, the old 2-hour check-in (the backtest and the tests).
+    const checkH = Math.max(0.5, +O.checkH || CHECKIN_H);
     const per = cash / slots, now = O.now || Date.now() / 1000;
     const fiveE = [...S.five.entries()], lastFive = Math.max(...S.five.keys()), fives = fiveE.map((x) => x[1]);
     const recent = fiveE.filter((x) => x[0] > lastFive - 3600).map((x) => x[1]), hoursE = [...S.hour.entries()].sort((a, b) => a[0] - b[0]), hours = hoursE.map((x) => x[1]);
@@ -141,12 +144,12 @@ function engine(S, O) {
     const rate = (a, b, side) => { const xs = hv.filter((x) => x[0] >= a && x[0] < b); return xs.length ? xs.reduce((s_, x) => s_ + x[side], 0) / xs.length : null; };
     const ahead = (aH, bH, side) => { const r0 = rate(lastH + 3600 - 86400 + aH * 3600, lastH + 3600 - 86400 + bH * 3600, side), r1 = rate(lastH - 3 * 3600, lastH + 3600, side);
       return r0 != null && r1 ? Math.min(NF.TOD_MAX, Math.max(NF.TOD_MIN, r0 / r1)) : null; };
-    const rhoL = ahead(0, CHECKIN_H, 1), rhoH = ahead(CHECKIN_H, 2 * CHECKIN_H, 2);
-    return { cash, slots, share, minQty, minVol, minGp, maxFill, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE, rhoL, rhoH };
+    const rhoL = ahead(0, checkH, 1), rhoH = ahead(checkH, 2 * checkH, 2);
+    return { cash, slots, share, minQty, minVol, minGp, maxFill, checkH, f2p, per, now, fives, fiveE, lastFive, recent, recent2, hours, hoursE, rhoL, rhoH };
   }
   // everything about one item, sized for a given cash budget
   function evalItem(id, budget, C, forceQ) {
-      const { share, minQty, minVol, minGp, maxFill, f2p, now, fives, recent, recent2, hours, hoursE } = C;
+      const { share, minQty, minVol, minGp, maxFill, checkH, f2p, now, fives, recent, recent2, hours, hoursE } = C;
       const it = S.map[id], L = S.latest[id]; if (!it || !L || !L.high || !L.low) return null;
       // one-off dumps (Dec 6): when one 5-minute block holds over half of a side's 4h volume, that block counts at
       // half its volume when fresh, falling to nothing at 4h old, in every volume, VWAP and price walk below. A single
@@ -257,7 +260,8 @@ function engine(S, O) {
       const { wb, ws, ibuy, isell, buy, sell } = P;
       const anchored = wb < nowLo || ws > nowHi;
       const conv = fee(id, ref), margin = net(sell, id) - conv - buy, roi = (net(isell, id) - conv - ibuy) / ibuy;
-      const fillQ = Math.floor(Math.min(Q, share * VL, share * VH));
+      // what fills within the horizon (max fill hours: 4 unless the next check is further off)
+      const fillQ = Math.floor(Math.min(Q, share * VL * maxFill / 4, share * VH * maxFill / 4));
       const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
       const margin24 = sv && lv ? sh / sv - lh / lv : null;
       // a falling price eats the margin while you hold: project the 24h drift over the expected hold (your buy fills,
@@ -272,7 +276,7 @@ function engine(S, O) {
       // your share of the last 4h's buyer volume at or above that price (the rule the backtest uses):
       // 1 − e^(−2h ÷ time to sell Q). Tax is taken at each price, so this matters most on the main game.
       const volAt = (p) => hi.reduce((s_, x) => s_ + (x[0] >= p ? x[1] : 0), 0);
-      const chance = (p) => { const v = volAt(p); return Q > 0 && v > 0 ? 1 - Math.exp(-CHECKIN_H * share * v / 4 / Q) : 0; };
+      const chance = (p) => { const v = volAt(p); return Q > 0 && v > 0 ? 1 - Math.exp(-checkH * share * v / 4 / Q) : 0; };
       const VHat = volAt(sell), sellH = Q > 0 && VHat > 0 ? Q / (share * VHat / 4) : Infinity, pSell = chance(sell);
       let left = 1, got = 0, px = sell;
       for (const f of LADDER) { px = Math.min(px, Math.round(curHi - f * (curHi - curLo))); const q = chance(px); got += left * q * net(px, id); left *= 1 - q; }
@@ -317,7 +321,7 @@ function engine(S, O) {
       if (swing > 0.25) fail(12, "Hourly prices swung " + Math.round(swing * 100) + "% over the last 4 hours");
       // logged only: the tag shows where the 6h fall would have failed check 13
       if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour over the last " + slopeWin + ": over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
-      if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + CHECKIN_H + "h, and cutting the price to get out then costs ~" + gp(unwind) + " each");
+      if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + hrs(checkH) + ", and cutting the price to get out then costs ~" + gp(unwind) + " each");
       r.ok = !why.length;
       return r;
   }

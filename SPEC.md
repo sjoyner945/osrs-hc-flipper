@@ -373,3 +373,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Offers Flipping Utilities missed (placed or collected on mobile, seen when RuneLite next logs in) are added to its
   offers on Real trades and in the backtest's trades summary (`Trades.mergeSlotTrades`; `tradesFromSlots` in the
   summary counts them). Trades placed and collected entirely on mobile never reach the slots, so they stay missing.
+- Dec 10, 2026 (Sam): plan to Edd's next check. The top bar reads "Cash free", "Free slots" and a new "Next check in"
+  (30 min, 1, 2, 4, 8 hours, overnight = 10 hours; default 2 hours, which gives exactly the old ranking). Offers may take
+  up to max(4, next check) hours to fill: overnight allows bigger, slower offers, and ≈ profit counts what fills in that
+  time. Listings are judged on selling before the next check (`checkH` in core.js, was the fixed 2-hour check-in;
+  the backtest and tests keep 2). The Settings field "Max hours to fill" is replaced by it. "Free slots" shows how many
+  offers Edd has open.
