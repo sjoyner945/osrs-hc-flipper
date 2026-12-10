@@ -448,3 +448,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   fixed sets, totals added to results/weights-daily-hc.json on backtest-data. 10 Dec is marked chosen (used to pick the
   live sets); 11 Dec is the first fresh day. Rule: switch a gap's set once another leads on 3–4 fresh days running
   (Sam decides). Tracked as test 11.
+- Dec 10, 2026 (fix): the simulation (tools/sim.js) now takes the GE tax off main-game sales, in profit, cash and the
+  value of unsold stock (replay runs carry the core's tax rule as run.net; Hardcore has none). Every main-game
+  simulation before this counted sales before tax, so its profits were too high: the check-interval, plan, raise,
+  pool (top 30/100/all) and horizon studies' main-game numbers need re-running. Hardcore numbers are unchanged.

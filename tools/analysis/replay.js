@@ -98,15 +98,15 @@ function runAt(ctx, t, overrides, withRows) {
     mkt: r.curLo, mktHi: r.curHi, p4h: r.p4h, score: r.score, failedChecks: r.failed || [] });
   for (const r of rows) recs.set(String(r.id), rec(r, picked.has(String(r.id)) ? "pick" : "top"));
   for (const id in E.all) { const r = E.all[id]; if (!recs.has(String(id)) && r && r.buy > 0) recs.set(String(id), rec(r, "excluded")); }
-  const out = { ts: t, recs, picks: [...picked] };
+  // the core's tax rule without keeping the engine (and its snapshot) alive: main game only, exempt items free (Dec 10:
+  // on every run, so the simulation takes the GE tax off main-game sales)
+  const isMain = ctx.mode === "main", exempt = new Set(ctx.meta.exempt.map(String));
+  const out = { ts: t, recs, picks: [...picked], net: (p, id) => !isMain || exempt.has(String(id)) ? p : p - Math.min(Math.floor(p * 0.02), 5e6) };
   if (withRows) {
     // compact rows for studies: id, prices, size, score, pick, each factor's rank in this run, and the net sale price
     out.rows = rows.map((r) => { const f = {}; for (const [k] of Core.FACTORS) { const v = r["f_" + k]; f[k] = v == null || !isFinite(v) ? null : v; }
       return { id: String(r.id), buy: r.buy, sell: r.sell, Q: r.Q, score: r.score, picked: picked.has(String(r.id)), f }; });
     out.byId = new Map(out.rows.map((r) => [r.id, r]));
-    // the core's tax rule without keeping the engine (and its snapshot) alive: main game only, exempt items free
-    const isMain = ctx.mode === "main", exempt = new Set(ctx.meta.exempt.map(String));
-    out.net = (p, id) => !isMain || exempt.has(String(id)) ? p : p - Math.min(Math.floor(p * 0.02), 5e6);
   }
   return out;
 }

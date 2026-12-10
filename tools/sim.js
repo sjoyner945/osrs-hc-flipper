@@ -27,11 +27,14 @@ function rOf(rec) {
 // score(rec): the ranking score (default: the score logged with the record)
 function simulate(runs, blocks, opts) {
   const o = Object.assign({}, DEFAULTS, opts || {}), score = o.score || ((r) => r.score);
+  // Dec 10: the GE tax on sales (main game; replay runs carry it as run.net, Hardcore's is none). Before this, main-game
+  // simulations counted sales before tax, so their profits were too high
+  const net = o.net || ((runs.find((r) => r && r.net) || {}).net) || ((p) => p);
   const st = { cash: o.cash, offers: [], holds: new Map(), flips: [], n: 0, counts: { checks: 0, buys: 0, lists: 0, raise: 0, switch: 0, cancel: 0, lower: 0 }, inMarket: [] };
   const hold = (id, lot) => { if (lot.qty > 1e-9) (st.holds.get(id) || st.holds.set(id, []).get(id)).push(lot); };
   // a listing's sales so far become flips (matched first-in-first-out to its lots) when it ends or is re-listed
   const closeSell = (of, keepRest) => {
-    for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (of.price - l.price) });
+    for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (net(of.price, of.id) - l.price) });
     const rest = of.lots.map((l) => ({ qty: l.qty - l.sold, price: l.price, at: l.at, sold: 0 })).filter((l) => l.qty > 1e-9);
     if (!keepRest) for (const l of rest) hold(of.id, { qty: l.qty, price: l.price, at: l.at });
     return rest;
@@ -47,7 +50,7 @@ function simulate(runs, blocks, opts) {
       } else {
         if (x[2] == null || !x[3] || x[2] < of.price) continue;
         let n = Math.min(of.asked - of.qty, o.share * x[3]); if (n <= 1e-9) continue;
-        of.qty += n; st.cash += n * of.price; of.at = b.t;
+        of.qty += n; st.cash += n * net(of.price, of.id); of.at = b.t;
         if (o.fillLog) o.fillLog.push({ t: b.t, id: of.id, buy: false, n, price: of.price });   // Dec 10: every fill, for the walkthrough's charts
         for (const l of of.lots) { const k = Math.min(n, l.qty - l.sold); l.sold += k; n -= k; if (n <= 1e-9) break; }
       }
@@ -82,7 +85,7 @@ function simulate(runs, blocks, opts) {
       for (const of of st.offers.slice()) {
         if (of.buy && o.advice !== "full" && o.advice !== "noswitch") continue;   // advice: full | noswitch (raises and cuts) | ladder (cuts only) | none
         const ro = rOf(rec(of.id)); if (ro && o.raiseRule) ro.lo4 = lo4(of.id, now);
-        const a = T.adviseOffer(of, ro, now, free[fi] || null, null, o.raiseRule);
+        const a = T.adviseOffer(of, ro, now, free[fi] || null, net, o.raiseRule);
         if (a.alt) fi++;
         if (of.buy && a.act === "raise" && a.price && a.price > of.price) {
           // a changed offer is a new one: what was bought is collected, the rest re-placed at the new price
@@ -105,7 +108,7 @@ function simulate(runs, blocks, opts) {
     for (const [id, lots] of [...st.holds]) {
       if (st.offers.length >= o.geSlots) break;
       const qty = lots.reduce((s, l) => s + l.qty, 0); if (qty <= 1e-9) { st.holds.delete(id); continue; }
-      const cost = lots.reduce((s, l) => s + l.qty * l.price, 0) / qty, a = T.adviseListing({ id, qty, cost }, rOf(rec(id)), now);
+      const cost = lots.reduce((s, l) => s + l.qty * l.price, 0) / qty, a = T.adviseListing({ id, qty, cost }, rOf(rec(id)), now, net);
       act({ do: "list", id, qty, price: a.price || Math.ceil(cost), cost });
       st.offers.push({ uuid: "s" + st.n++, id, buy: false, price: a.price || Math.ceil(cost), asked: qty, qty: 0, start: now, at: now,
         heldSince: Math.max(...lots.map((l) => l.at)), lots: lots.map((l) => Object.assign({ sold: 0 }, l)) });
@@ -152,13 +155,13 @@ function simulate(runs, blocks, opts) {
   }
   while (bi < blocks.length) fill(blocks[bi++]);
   // the end: value stock still held, listed or bought in open offers at sellers' price (the worst case) and at buyers' price
-  const val = (id, q, cost, side) => { const r = lastRun && lastRun.recs.get(String(id)); const p = r ? (side === "lo" ? r.mkt : r.mktHi) : cost; return q * (p || cost); };
+  const val = (id, q, cost, side) => { const r = lastRun && lastRun.recs.get(String(id)); const p = r ? (side === "lo" ? r.mkt : r.mktHi) : null; return q * (p ? net(p, id) : cost); };
   let lo = 0, hi = 0;
   for (const [id, lots] of st.holds) for (const l of lots) { lo += val(id, l.qty, l.price, "lo"); hi += val(id, l.qty, l.price, "hi"); }
   for (const of of st.offers) {
     if (of.buy) { lo += val(of.id, of.qty, of.price, "lo"); hi += val(of.id, of.qty, of.price, "hi"); }
     else for (const l of of.lots) { const q = l.qty - l.sold; lo += val(of.id, q, l.price, "lo"); hi += val(of.id, q, l.price, "hi"); }
-    if (!of.buy) for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (of.price - l.price), open: true });
+    if (!of.buy) for (const l of of.lots) if (l.sold > 1e-9) st.flips.push({ id: of.id, qty: l.sold, buy: l.price, sell: of.price, at: of.at, profit: l.sold * (net(of.price, of.id) - l.price), open: true });
   }
   const realised = st.flips.reduce((s, f) => s + f.profit, 0), cost = st.flips.reduce((s, f) => s + f.qty * f.buy, 0);
   const won = st.flips.filter((f) => f.profit > 0).length, byDay = {};
