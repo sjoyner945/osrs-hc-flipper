@@ -174,7 +174,11 @@ function adviseOffer(o, r, now, alt, net, rule) {
     // rule.worth: only raise if the item is still worth at least half the profit planned when the bid was placed (r.p4h
     // vs o.p4h); otherwise move to the free pick if there is one. rule.cap: never raise above where sellers have mostly
     // been over the past 4 hours (r.lo4, the median sellers' price) plus 1% (at least 2 gp).
-    if (since >= STALL && r.buy > o.price && (rule.worth || rule.cap)) {
+    if (since >= STALL && r.buy > o.price && (rule.worth || rule.cap || rule.rel)) {
+      // rule.rel (Sam, Dec 10): judge the raise against the market, not the item's past: if the best free pick is worth
+      // more than this item at its new bid, switch to it instead of raising
+      if (rule.rel && alt && alt.p4h > (r.p4h || 0) * (rule.relBy || 1))
+        return { act: "switch", alt, text: "Not filling for " + m(since) + "m, and " + alt.name + " is worth more than this at a higher bid (≈" + Math.round(alt.p4h / 1e3) + "k vs ≈" + Math.round((r.p4h || 0) / 1e3) + "k per 4h): cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
       if (rule.worth && o.p4h > 0 && !((r.p4h || 0) >= (rule.worthMin || 0.5) * o.p4h)) {
         if (alt) return { act: "switch", alt, text: "Not filling for " + m(since) + "m, and no longer worth a higher bid (≈" + Math.round((r.p4h || 0) / 1e3) + "k per 4h, planned ≈" + Math.round(o.p4h / 1e3) + "k): cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
         return { act: "keep", text: "Not filling, but not worth a higher bid now (≈" + Math.round((r.p4h || 0) / 1e3) + "k per 4h, planned ≈" + Math.round(o.p4h / 1e3) + "k)" };

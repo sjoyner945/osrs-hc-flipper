@@ -14,7 +14,7 @@
 const R = require("./replay.js"), S = require("../sim.js");
 
 const GAPS = [30, 60, 120, 240], CASH = { hc: 10e6, main: 900e6 }, SHARES = [1, 0.3];
-const ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }]];
+const ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }], ["rel", { rel: true }], ["rel1.5", { rel: true, relBy: 1.5 }]];
 
 function study(dir, mode, log) {
   const ctx = R.load(dir, mode), cash = CASH[mode];
@@ -43,7 +43,7 @@ const k = (x) => (x >= 0 ? "+" : "−") + Math.round(Math.abs(x) / 1e3).toLocale
 const label = (m) => m < 60 ? m + " min" : (m / 60) + " h";
 function print(o) {
   const L = [`${o.mode === "hc" ? "Hardcore" : "Main game"}, ${new Date(o.from * 1000).toISOString().slice(0, 16)} to ${new Date(o.to * 1000).toISOString().slice(0, 16)} UTC`,
-    "Gap | share | incl. unsold: now / worth / cap / both / worth25 | matched: same order | raises"];
+    "Gap | share | incl. unsold: now / worth / cap / both / worth25 / rel / rel1.5 | matched: same order | raises"];
   for (const r of o.rows) L.push(`${label(r.checkMin)} | ${r.share} | ${ARMS.map(([a]) => k(r[a].endWorst)).join(" / ")} | ${ARMS.map(([a]) => k(r[a].realised)).join(" / ")} | ${ARMS.map(([a]) => r[a].raises).join("/")}`);
   return L.join("\n");
 }

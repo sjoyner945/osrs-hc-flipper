@@ -256,3 +256,12 @@ test("raise limit (Dec 10, Hardcore): a stalled bid is raised only while still w
   assert.equal(adviseOffer(o, Object.assign({}, r, { p4h: 20000 }), now, alt, null, { worth: true }).price, 235);
   assert.equal(adviseOffer(Object.assign({}, o, { p4h: undefined }), r, now, alt, null, { worth: true }).act, "raise");   // nothing planned on record
 });
+
+test("raise limit (Dec 10, Sam, live in Hardcore): raise a stalled bid only if it still beats the best free pick", () => {
+  const { adviseOffer } = require("../tools/trades.js"), now = 100000;
+  const o = { id: "444", buy: true, price: 223, asked: 5605, qty: 0, start: now - 1800, at: now - 1800, listed: true };
+  const r = { ok: true, buy: 235, sell: 237, p4h: 3700 }, alt = { id: "1", name: "Oak plank", p4h: 30000 };
+  assert.equal(adviseOffer(o, r, now, alt, null, { rel: true }).act, "switch");
+  assert.equal(adviseOffer(o, Object.assign({}, r, { p4h: 40000 }), now, alt, null, { rel: true }).price, 235);
+  assert.equal(adviseOffer(o, r, now, null, null, { rel: true }).price, 235);   // nothing better free: raise
+});

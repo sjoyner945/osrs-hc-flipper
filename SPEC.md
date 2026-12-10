@@ -405,3 +405,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 10, 2026 (Sam): the `worth` raise limit is live in Hardcore's offers panel (the main game keeps today's rule). The
   page keeps each pick's expected profit when shown (`hcvalue.planned`, 6 hours, this device) and passes it as the
   offer's planned profit; a bid with no record keeps today's rule. Tracked as test 10 in spec v2, re-run with the others.
+- Dec 10, 2026 (Sam): replaced by `rel` in Hardcore: a stalled bid is raised only if the item at the screener's new bid
+  is still worth more per 4h than the best free pick; otherwise switch to that pick. Free picks are valued by the engine
+  row's expected profit, the same measure as the item. Same test, incl. unsold, summed over gaps and shares: Hardcore
+  now 14.1m, worth 15.5m, rel 16.4m (+16%, better at 7 of 8 settings); main now 18.7m, rel 17.3m (main stays on today's
+  rule). The device-side `hcvalue.planned` store is removed. Tracked as test 10 in spec v2.
