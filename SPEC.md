@@ -416,3 +416,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (top 30 best at 5 of 8 settings); main top 30 19.5m, top 100 29.5m, all 245.1m, driven by a few very expensive items
   flipped once or twice each (Blade of Saeldor +4.4m, Rondache +3.1m, Eye of Ayak +3.0m), which the 5-minute fill model
   may flatter. Kept at 30 pending a check of those big-item fills.
+- Dec 10, 2026 (test only, nothing live changes): Hardcore weight search for Edd's 30-minute checks,
+  tools/analysis/weight-study.js. Every check replayed once with factor ranks; weight sets re-score them; Edd's play
+  simulated with the live raise rule at 30m and 1h gaps, shares 0.3 and 1, incl. unsold. Searched on 8 Dec 18:05 to
+  10 Dec 00:00, scored on 10 Dec 00:00–14:45 held back. Found: Profit per 4h cycle 0→30, 24h margin holds 0→20, Margin
+  persistence 0→5, Crash risk 15→30. Training 6.66m → 8.44m (+27%); held-back day 4.37m → 4.84m (+11%, better at all 4
+  settings). Profit and 24h margin holds were set to 0 on Dec 7 because the backtest's per-pick scoring found them
+  backwards; the simulation of Edd's play disagrees. Sam to decide.
