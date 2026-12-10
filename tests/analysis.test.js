@@ -61,3 +61,10 @@ test("table: joins records and results, and 'asof' drops results not yet written
   assert.equal(load(dir, { mode: "main" }).length, 0);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("replay: hourly blocks from five-minute ones are volume-weighted", () => {
+  const { hourly } = require("../tools/analysis/replay.js");
+  const five = { 3600: { 5: [100, 10, 120, 0] }, 3900: { 5: [110, 30, 130, 5] } };
+  const h = hourly(five, [3600, 3900]);
+  assert.deepEqual(h[3600][5], [107.5, 40, 130, 5]);
+});

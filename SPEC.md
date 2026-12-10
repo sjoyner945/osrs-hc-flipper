@@ -385,3 +385,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 10, 2026 (Sam): over a longer horizon an item may be sized past its buy limit, since an offer above the limit
   keeps filling each time the limit resets: the limit once per 4 hours started (8 hours: 2×, overnight 10 hours: 3×).
   Up to 4 hours (and in the backtest) nothing changes. Decants and sets keep one limit.
+- Dec 10, 2026 (spec v2): `tools/analysis/replay.js` re-runs core.js at any past moment from the archived five-minute
+  prices (hourly blocks, latest prices and main-game 24h prices rebuilt from them; `validate` compares a replay with
+  the backtest's exact latest run: 25 of the top 30 shared in Hardcore, 24 in the main game). `plan-study.js` replays
+  every check interval (15 min to 8 h) the old way and planned to the next check, and plays Edd's day on each.
