@@ -40,6 +40,11 @@ const FACTORS = [
   ["gpMargin", "Margin in gp", 0, "Margin per item in gp; tiny gp margins get undercut"],
   ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"]
 ];
+// Dec 10 (Sam): Hardcore's own weights, from the weight search for Edd's 30-minute checks (tools/analysis/weight-study.js:
+// on 10 Dec 00:00–14:45, held back from the search, 4.37m → 4.84m incl. unsold, better at all 4 settings). Other factors
+// keep the table's weight; the main game keeps the table.
+const WORLD_W = { hc: { profit: 30, cons: 20, persist: 5, crash: 30 } };
+function defaultWeights(world) { const w = {}; FACTORS.forEach(([k, , d]) => w[k] = d); return Object.assign(w, WORLD_W[world] || {}); }
 // constants for the new-factors spec
 const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };
 // market index (spec F2): each hour, the gp-weighted mean change in log mid of the 300 items with the most gp traded
@@ -113,7 +118,7 @@ function fractionalRanks(values) {
 function engine(S, O) {
   S = S || {}; O = O || {};
   const isMain = () => S.world === "main";
-  const DEFAULT_W = {}; FACTORS.forEach(([k, , d]) => DEFAULT_W[k] = d);
+  const DEFAULT_W = defaultWeights(S.world || "hc");
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
   let all = {}, rows = [], combos = [], noWeights = false;
@@ -617,5 +622,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, WORLD_W, defaultWeights, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

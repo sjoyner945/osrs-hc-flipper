@@ -423,3 +423,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   persistence 0→5, Crash risk 15→30. Training 6.66m → 8.44m (+27%); held-back day 4.37m → 4.84m (+11%, better at all 4
   settings). Profit and 24h margin holds were set to 0 on Dec 7 because the backtest's per-pick scoring found them
   backwards; the simulation of Edd's play disagrees. Sam to decide.
+- Dec 10, 2026 (Sam): Hardcore's weights are live (core.js WORLD_W, Core.defaultWeights): Profit per 4h cycle 30, 24h
+  margin holds 20, Margin persistence 5, Crash risk 30, the rest as the table. The main game keeps the table. The page
+  saves weights per mode (settings v8: Hardcore's saved weights reset to the new defaults, the main game's kept), and the
+  backtest scores Hardcore with them. Tracked as test 11 in spec v2: weight-study.js reports the table's weights against
+  the live ones on each new day.

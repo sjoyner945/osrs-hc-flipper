@@ -13,7 +13,9 @@
 const R = require("./replay.js"), S = require("../sim.js"), Core = require("../../core.js");
 
 const GAPS = [30, 60], SHARES = [0.3, 1], GRID = [0, 5, 10, 20, 30, 40];
-const KEYS = Core.FACTORS.map(([k]) => k), NOW_W = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w]));
+// OLD_W: the weight table (Hardcore before 10 Dec, the main game now); the search starts from the mode's live weights
+const KEYS = Core.FACTORS.map(([k]) => k), OLD_W = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w]));
+let NOW_W = OLD_W;
 
 function setup(dir, mode, split) {
   const ctx = R.load(dir, mode), cash = mode === "hc" ? 10e6 : 900e6;
@@ -61,7 +63,9 @@ function search(S0, log) {
     }
     if (!changed) break;
   }
-  const out = { now: NOW_W, best: W,
+  // tracking (spec v2 test 11): the live weights against the table's, on the held-back hours
+  const old = { train: evalW(S0, OLD_W, lo, mid).sum, test: evalW(S0, OLD_W, mid, hi).sum, all: evalW(S0, OLD_W, lo, hi).sum };
+  const out = { old, now: NOW_W, best: W,
     train: { now: evalW(S0, NOW_W, lo, mid, true), best: evalW(S0, W, lo, mid, true) },
     test: { now: evalW(S0, NOW_W, mid, hi, true), best: evalW(S0, W, mid, hi, true) },
     all: { now: evalW(S0, NOW_W, lo, hi, true), best: evalW(S0, W, lo, hi, true) } };
@@ -70,13 +74,13 @@ function search(S0, log) {
 
 if (require.main === module) {
   const args = process.argv.slice(2), dir = args[0] || "data", opt = (n) => { const i = args.indexOf("--" + n); return i >= 0 ? args[i + 1] : undefined; };
-  const mode = opt("mode") || "hc", split = Date.parse(opt("split") || "2026-12-10T00:00Z") / 1000;
+  const mode = opt("mode") || "hc"; NOW_W = Core.defaultWeights(mode); const split = Date.parse(opt("split") || "2026-12-10T00:00Z") / 1000;
   const S0 = setup(dir, mode, split);
   console.error(`runs ready: ${S0.sets.map((s) => s.checkMin + "m " + s.runs.length).join(", ")}; train to ${new Date(split * 1000).toISOString()}, test to ${new Date(S0.to * 1000).toISOString()}`);
   const out = search(S0, (s) => console.error(s));
   const k = (x) => Math.round(x / 1e3).toLocaleString("en-GB") + "k";
   console.log("changed weights:", KEYS.filter((x) => out.best[x] !== out.now[x]).map((x) => `${x} ${out.now[x]}→${out.best[x]}`).join(", ") || "none");
-  for (const w of ["train", "test", "all"]) console.log(`${w}: today ${k(out[w].now.sum)} · new ${k(out[w].best.sum)} · ` +
+  for (const w of ["train", "test", "all"]) console.log(`${w}: table weights ${k(out.old[w])} · today ${k(out[w].now.sum)} · new ${k(out[w].best.sum)} · ` +
     out[w].now.parts.map((p, i) => `${p.checkMin}m/${p.share}: ${k(p.endWorst)}→${k(out[w].best.parts[i].endWorst)}`).join(", "));
   if (opt("json")) require("fs").writeFileSync(opt("json"), JSON.stringify(out));
 }
