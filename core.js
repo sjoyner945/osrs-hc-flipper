@@ -14,11 +14,11 @@
 })(typeof self !== "undefined" ? self : this, function () {
 "use strict";
 const FACTORS = [
-  ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (0 since Dec 7: backwards in the backtest; the picker still uses profit)"],
+  ["profit", "Profit per 4h cycle", 0, "Fill quantity × margin (Hardcore 30 since Dec 10, from the weight search for 30-minute checks; main game 0 since Dec 7)"],
   ["roi", "Limit ROI", 20, "Limit margin ÷ limit buy price"],
   ["nowroi", "Current ROI", 15, "Latest instant-buy vs instant-sell spread"],
   ["msig", "Margin ÷ std dev", 20, "Margin that survives normal price noise"],
-  ["cons", "24h margin holds", 0, "24h margin ÷ 4h margin (0 since Dec 7: backwards in the backtest)"],
+  ["cons", "24h margin holds", 0, "24h margin ÷ 4h margin (Hardcore 20 since Dec 10, from the weight search; main game 0 since Dec 7)"],
   ["liq", "Traded volume", 0, "gp traded on the quieter side over 4h, busier is better (0 since Dec 7: backwards in the backtest)"],
   ["entry", "Now below buy price", 0, "Current instant-sell vs your limit buy (0 since Dec 7: no clear effect)"],
   ["cheap", "Cheap vs history", 5, "Below its 7-day average"],
@@ -28,9 +28,9 @@ const FACTORS = [
   ["alch", "Near alch value", 0, "How close the buy price is to the high alch value after a nature rune; a floor under the price"],
   // new-factors spec (Dec 6): measured and logged with weight 0 until the backtest shows they predict realised ROI
   ["steady", "Volume steadiness", 5, "How evenly the last 4h traded: 1 = every 5 minutes alike, near 0 = one or two dumps (spec measure 2; weight 5 since Dec 8)"],
-  ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3)"],
+  ["persist", "Margin persistence", 0, "Share of two-sided hours over 7 days whose spread cleared this margin (spec measure 3; Hardcore 5 since Dec 10)"],
   ["flow", "Flow imbalance", 0, "Buyers' share of the last hour's trades vs the item's usual 24h mix; higher = buyers busier (spec measure 4)"],
-  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5)"],
+  ["crash", "Crash risk", 15, "Bad-case (5th percentile) move over the hold in 7 days, × buy ÷ margin; lower is better (spec measure 5; Hardcore 30 since Dec 10)"],
   // Dec 7 measures, logged with weight 0 for the fill × sell × margin model: what the eye reads off the charts
   ["buyAct", "Buyers active", 0, "5-minute blocks with buyers in the last 4h (0–48); busier buyers sell your listing"],
   ["buyAct1", "Buyers active this hour", 0, "5-minute blocks with buyers in the last hour (0–12)"],
