@@ -443,3 +443,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   6.75/5.28, smooth 6.46/4.83 · 2h live 10.21/6.98, fixed 9.54/6.76, smooth 9.57/6.40 · 4h live 6.39/5.33, smooth
   6.14/5.22, fixed 6.33/5.01 · 8h live (table) 3.54/3.35, smooth 3.94/2.82. No candidate beats the live sets on both
   periods; kept until more days are in.
+- Dec 10, 2026 (Sam): nightly weight comparison. After each finished UTC day the backtest workflow runs
+  tools/analysis/weight-nightly.js: Edd's game replayed for that day at every check gap with the live, table, smooth and
+  fixed sets, totals added to results/weights-daily-hc.json on backtest-data. 10 Dec is marked chosen (used to pick the
+  live sets); 11 Dec is the first fresh day. Rule: switch a gap's set once another leads on 3–4 fresh days running
+  (Sam decides). Tracked as test 11.

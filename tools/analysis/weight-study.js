@@ -17,10 +17,12 @@ let GAPS = [30, 60]; const SHARES = [0.3, 1], GRID = [0, 5, 10, 20, 30, 40];
 const KEYS = Core.FACTORS.map(([k]) => k), OLD_W = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w]));
 let NOW_W = OLD_W, START_W = null;   // START_W: where the search starts (default: the live weights)
 
-function setup(dir, mode, split) {
-  const ctx = R.load(dir, mode), cash = mode === "hc" ? 10e6 : 900e6;
+// range (optional, Dec 10 nightly comparison): { from, to } to replay only that stretch, and ctx to reuse a loaded archive
+function setup(dir, mode, split, range) {
+  range = range || {};
+  const ctx = range.ctx || R.load(dir, mode), cash = mode === "hc" ? 10e6 : 900e6;
   const blocks = ctx.own.ts.map((t) => ({ t, d: ctx.own.five[t] }));
-  const from = blocks[0].t + 24 * 3600, to = blocks[blocks.length - 1].t + 300;
+  const from = Math.max(blocks[0].t + 24 * 3600, range.from || 0), to = Math.min(blocks[blocks.length - 1].t + 300, range.to || Infinity);
   const sets = [];
   for (const checkMin of GAPS) {
     // Dec 10: long gaps have few checks in two days, so each gap is also played from up to 4 start times (offsets) spread
@@ -95,4 +97,4 @@ if (require.main === module) {
     out[w].now.parts.map((p, i) => `${p.checkMin}m/${p.share}: ${k(p.endWorst)}→${k(out[w].best.parts[i].endWorst)}`).join(", "));
   if (opt("json")) require("fs").writeFileSync(opt("json"), JSON.stringify(out));
 }
-module.exports = { setup, evalW, search, setGaps: (g) => { GAPS = g; } };
+module.exports = { setup, evalW, search, setGaps: (g) => { GAPS = g; }, OLD_W };

@@ -62,6 +62,12 @@ jobs:
         env:
           TRADES_URL: ${{ secrets.TRADES_URL }}   # Edd's trades receiver (…/exec?key=READ_KEY); empty = skip
         run: node tools/backtest.js data
+      - name: Nightly weight comparison (Hardcore)
+        # Dec 10 (Sam): once a UTC day has finished, score every candidate weight set on it for each check gap
+        # (tools/analysis/weight-nightly.js, about a minute, once a day); a failure here never stops the chain
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node --max-old-space-size=5000 tools/analysis/weight-nightly.js data
       - name: Save data (single rolling commit)
         working-directory: data
         run: |
