@@ -843,7 +843,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + $("share").value + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); notePlanned(); renderOffers(); renderLookup(); renderTable(); renderAlch(); }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1195,6 +1195,22 @@ const rtKey = () => { try { return localStorage.getItem("hcvalue.tradesKey") || 
 // function declarations and var: renderPicks can call these before this part of the script has run
 function shareAs() { try { return localStorage.getItem("hcvalue.shareAs") || ""; } catch (e) { return ""; } }
 function sharingAs() { try { return localStorage.getItem("hcvalue.tradesKey") ? shareAs() : ""; } catch (e) { return ""; } }
+// Dec 10 (Sam, raise study): the expected profit each pick had when it was shown, kept on this device for 6 hours, so a
+// stalled bid is only raised while the item is still worth at least half of what it was planned at (Hardcore only)
+function notePlanned() {
+  if (WORLD !== "hc" || !E || !plan) return;
+  let m = {}; try { m = JSON.parse(localStorage.getItem("hcvalue.planned") || "{}") || {}; } catch (e) {}
+  const now = Math.floor(Date.now() / 1000);
+  for (const r of plan) { if (r.kind) continue; const row = E.all[r.id]; if (!row || !(row.p4h > 0)) continue;
+    const a = m[r.id] || (m[r.id] = []), last = a[a.length - 1]; if (last && now - last[0] < 300) last[1] = Math.round(row.p4h); else a.push([now, Math.round(row.p4h)]); }
+  for (const id of Object.keys(m)) { m[id] = m[id].filter((x) => now - x[0] < 6 * 3600); if (!m[id].length) delete m[id]; }
+  try { localStorage.setItem("hcvalue.planned", JSON.stringify(m)); } catch (e) {}
+}
+function plannedAt(id, start) {
+  let m = {}; try { m = JSON.parse(localStorage.getItem("hcvalue.planned") || "{}") || {}; } catch (e) {}
+  let best = null; for (const [t, v] of m[id] || []) if (t <= start + 300 && start - t <= 7200 && (!best || t > best[0])) best = [t, v];
+  return best ? best[1] : undefined;
+}
 var lastView;
 function sendView() {
   lastView = lastView || { sig: "", at: 0 };
@@ -1321,7 +1337,7 @@ function renderOffers() {
   const rowsOut = [];
   let fi = 0;
   for (const o of openShown.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
-    const r = E.all[o.id] || null, adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id));
+    const r = E.all[o.id] || null, adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o.buy && o.p4h == null ? Object.assign({}, o, { p4h: plannedAt(String(o.id), o.start) }) : o, r, now, free[fi] || null, (p, id) => net(p, id), { worth: true });
     if (adv.alt) fi++;
     const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
     const label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")

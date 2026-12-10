@@ -402,3 +402,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   median sellers' price + 1%. tools/analysis/raise-study.js, 8 Dec 18:05 to 10 Dec 10:10, gaps 30m to 4h, share 1 and 0.3,
   summed incl. unsold: Hardcore now 14.1m, worth 15.5m (+10%), cap 14.6m (+3%), both 15.3m; main now 18.7m, worth 17.2m
   (−8%), cap 18.2m (−2%), both 17.0m. Sam to decide.
+- Dec 10, 2026 (Sam): the `worth` raise limit is live in Hardcore's offers panel (the main game keeps today's rule). The
+  page keeps each pick's expected profit when shown (`hcvalue.planned`, 6 hours, this device) and passes it as the
+  offer's planned profit; a bid with no record keeps today's rule. Tracked as test 10 in spec v2, re-run with the others.
