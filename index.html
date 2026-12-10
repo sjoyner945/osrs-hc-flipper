@@ -1438,12 +1438,19 @@ function rtChart(flips, t0, t1) {
   const xs = steps.find((x) => dur / x <= 6) || steps[steps.length - 1], days = xs >= 86400;
   const lond = (t) => new Date(t * 1000).toLocaleString("en-GB", days ? { day: "numeric", month: "short", timeZone: "Europe/London" } : { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
   const off = (() => { const dt = new Date(t0 * 1000), h = +dt.toLocaleString("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" }); return (dt.getUTCHours() - h) * 3600; })();   // London vs UTC
+  // Dec 10 (Sam): with hourly ticks over several days, each midnight is labelled with its date (it used to show only
+  // the first day's date, so later days were unmarked)
+  const dateOf = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+  const hourOf = (t) => +new Date(t * 1000).toLocaleString("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/London" });
+  let dated = false;
   for (let t = Math.ceil((t0 - off) / xs) * xs + off; t <= t1; t += xs) {
     if (X(t) < L + 8 || X(t) > W - R - 8) continue;
-    grid.push('<line x1="' + X(t).toFixed(1) + '" x2="' + X(t).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-opacity=".5"/>');
-    grid.push(txt(X(t), H - B + 15, "middle", lond(t)));
+    const midnight = !days && hourOf(t) === 0; if (midnight) dated = true;
+    grid.push('<line x1="' + X(t).toFixed(1) + '" x2="' + X(t).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-opacity="' + (midnight ? ".9" : ".5") + '"/>');
+    grid.push(txt(X(t), H - B + 15, "middle", midnight ? "<tspan font-weight=\"600\">" + dateOf(t) + "</tspan>" : lond(t)));
   }
-  if (!days && dur > 86400) grid.push(txt(L, H - 4, "start", new Date(t0 * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" })));
+  // no midnight on the chart (under a day, or ticks that skip it): the start date, bottom left
+  if (!days && !dated) grid.push(txt(L, H - 4, "start", dateOf(t0)));
   const dots = flips.map((f, i) => '<circle cx="' + X(f.sold).toFixed(1) + '" cy="' + Y(pts[i + 1][1]).toFixed(1) + '" r="3.5" fill="' + (f.profit >= 0 ? "#4caf7a" : "#e06c6c") + '"><title>' +
     rtName(f.id, RT.offers) + ": " + (f.profit >= 0 ? "+" : "") + gp(f.profit) + " (" + f.qty + " items) · " + new Date(f.sold * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</title></circle>").join("");
   $("rtChart").innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumulative profit over the period, ' + gp(cum) + ' at the end">' + grid.join("") +
