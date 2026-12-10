@@ -413,6 +413,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 10, 2026 (test only, nothing live changes): the picks' shortlist (PICK_POOL, top 30 by score) against the top 100
   and every usable item (Hardcore has about 97, the main game about 335). tools/analysis/pool-study.js, 8 Dec 18:05 to
   10 Dec 13:00, gaps 30m to 4h, share 1 and 0.3, summed incl. unsold: Hardcore top 30 17.5m, top 100 16.5m, all 16.1m
-  (top 30 best at 5 of 8 settings); main top 30 18.7m, top 100 29.6m, all 240.1m, driven by a few very expensive items
+  (top 30 best at 5 of 8 settings); main top 30 19.5m, top 100 29.5m, all 245.1m, driven by a few very expensive items
   flipped once or twice each (Blade of Saeldor +4.4m, Rondache +3.1m, Eye of Ayak +3.0m), which the 5-minute fill model
   may flatter. Kept at 30 pending a check of those big-item fills.
