@@ -324,6 +324,7 @@ const INPUTS = ["cash", "buySlots", "nextCheck", "share", "minQty", "minVol", "m
 const nextH = () => +$("nextCheck").value || 2, fillHours = () => Math.max(4, nextH());
 // Dec 10 (Sam): the 25% limit is of cash free plus what Edd's open offers hold ("Your offers", when his trades load)
 const inGe = () => { try { return RT.open ? Trades.geValue(RT.open) : 0; } catch (e) { return 0; } };   // RT is declared further down
+const offerIds = () => { try { return RT.open ? [...new Set(RT.open.map((o) => String(o.id)))] : []; } catch (e) { return []; } };
 // ranking logic lives in core.js (shared with the tests and the backtest Action); the page fetches data, builds a
 // snapshot, and renders what the engine returns
 const { FACTORS, BOND, gp, full, pct, sgn, hrs, mean, sd, median } = Core;
@@ -331,7 +332,9 @@ let E = null, combos = [];
 const tax = (p, id) => E ? E.tax(p, id) : 0, net = (p, id) => p - tax(p, id), fee = (id, ref) => E ? E.fee(id, ref) : 0;
 const ctx = () => E.ctx(), evalItem = (id, budget, C, forceQ) => E.evalItem(id, budget, C, forceQ), makePlan = () => E.makePlan();
 function makeEngine() {
-  const locked = [];   // Dec 8 cleanup: Lock and Not filling are gone (Your offers covers them), so saved locks and bumps are ignored
+  // Dec 10 (Edd): items he already has an offer in (buying or selling, from "Your offers") are not suggested again
+  // (Dec 8 cleanup: the old Lock and Not filling buttons are gone, so saved locks and bumps are ignored)
+  const locked = offerIds();
   const h7 = D.hist7 && D.hist7.world === WORLD ? D.hist7 : null;
   E = Core.engine({ world: WORLD, map: D.map, latest: D.latest, five: D.five, hour: D.hour, main24: D.main24, series: D.series, sets: D.sets, exempt: D.exempt, locks: locked,
     hist7: h7 || undefined, index: h7 ? h7.index : undefined },
@@ -1267,7 +1270,8 @@ async function rtLoad(force) {
     const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago." + (RT.slotAdded ? " " + RT.slotAdded + " offer" + (RT.slotAdded === 1 ? "" : "s") + " added from RuneLite's GE slots (missed by Flipping Utilities, e.g. on mobile)." : "") + " Checks again every minute while this tab is open.";
     rtRender();
-    const g = Trades.geValue(open); if (g !== RT.geValue) { RT.geValue = g; renderAll(); } else renderOffers();
+    // re-rank when what his offers hold or which items they're in changes (the 25% limit and the items not suggested)
+    const g = Trades.geValue(open) + "|" + offerIds().sort().join(","); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
 }

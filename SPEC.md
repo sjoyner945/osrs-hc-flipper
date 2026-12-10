@@ -394,3 +394,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   sale over the next, with each factor's top fifth against its bottom fifth. `--share` sets our part of the trading
   at our price (1 = all of it, since Edd's bid is 1 gp above the best bid; 0.3 = the old assumption). The simulation
   takes `share` and day hours 0–24 for checks around the clock.
+- Dec 10, 2026 (Edd): Buy now no longer suggests an item he already has an open offer in, buying or selling (the ids
+  in "Your offers" go to core.js as `locks`, which the plan skips). The page re-ranks when those items change.
