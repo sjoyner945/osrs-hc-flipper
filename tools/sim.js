@@ -51,13 +51,19 @@ function simulate(runs, blocks, opts) {
       }
     }
   };
+  // Dec 10 (Sam): an optional step-by-step record of every check, for the visual walkthrough (o.trace = [])
+  const tr = o.trace, acts = [];
+  const act = (x) => { if (tr) acts.push(x); };
+  const offersNow = () => st.offers.map((x) => ({ id: x.id, buy: x.buy, price: x.price, asked: x.asked, qty: x.qty, start: x.start }));
   const check = (run) => {
     const now = run.ts, rec = (id) => run.recs.get(String(id)), day = daytime(now, o);
     st.counts.checks++;
+    const before = tr ? offersNow() : null, flipsBefore = st.flips.length; acts.length = 0;
     // 1. finished offers: bought stock is collected, finished listings become flips
     st.offers = st.offers.filter((of) => {
       if (of.qty < of.asked - 1e-6) return true;
-      if (of.buy) hold(of.id, { qty: of.qty, price: of.price, at: of.at }); else closeSell(of, false);
+      if (of.buy) { hold(of.id, { qty: of.qty, price: of.price, at: of.at }); act({ do: "collect", id: of.id, qty: of.qty, price: of.price }); }
+      else { const n0 = st.flips.length; closeSell(of, false); act({ do: "sold", id: of.id, qty: of.qty, price: of.price, profit: st.flips.slice(n0).reduce((s_, f) => s_ + f.profit, 0) }); }
       return false;
     });
     // free picks for switches: the picker's choices in items with no offer or stock (computed before slots are used)
@@ -75,12 +81,15 @@ function simulate(runs, blocks, opts) {
         if (of.buy && a.act === "raise" && a.price && a.price > of.price) {
           // a changed offer is a new one: what was bought is collected, the rest re-placed at the new price
           hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts.raise++;
+          act({ do: "raise", id: of.id, from: of.price, to: a.price, bought: of.qty, left: of.asked - of.qty, why: a.text || "" });
           Object.assign(of, { asked: of.asked - of.qty, qty: 0, price: a.price, start: now, at: now });
         } else if (of.buy && (a.act === "switch" || a.act === "cancel") && o.advice === "full") {
           hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts[a.act]++;
+          act({ do: a.act, id: of.id, bought: of.qty, price: of.price, why: a.text || "" });
           st.offers.splice(st.offers.indexOf(of), 1);
         } else if (!of.buy && (a.act === "lower" || a.act === "raise") && a.price !== of.price) {
-          const rest = closeSell(of, true); st.counts[a.act === "lower" ? "lower" : "relistUp"] = (st.counts[a.act === "lower" ? "lower" : "relistUp"] || 0) + 1;
+          const n0 = st.flips.length, rest = closeSell(of, true); st.counts[a.act === "lower" ? "lower" : "relistUp"] = (st.counts[a.act === "lower" ? "lower" : "relistUp"] || 0) + 1;
+          act({ do: "relist", id: of.id, from: of.price, to: a.price, soldSoFar: of.qty, profit: st.flips.slice(n0).reduce((s_, f) => s_ + f.profit, 0), why: a.text || "" });
           Object.assign(of, { lots: rest, asked: rest.reduce((s, l) => s + l.qty, 0), qty: 0, price: a.price, start: now, at: now });
         }
       }
@@ -91,6 +100,7 @@ function simulate(runs, blocks, opts) {
       if (st.offers.length >= o.geSlots) break;
       const qty = lots.reduce((s, l) => s + l.qty, 0); if (qty <= 1e-9) { st.holds.delete(id); continue; }
       const cost = lots.reduce((s, l) => s + l.qty * l.price, 0) / qty, a = T.adviseListing({ id, qty, cost }, rOf(rec(id)), now);
+      act({ do: "list", id, qty, price: a.price || Math.ceil(cost), cost });
       st.offers.push({ uuid: "s" + st.n++, id, buy: false, price: a.price || Math.ceil(cost), asked: qty, qty: 0, start: now, at: now,
         heldSince: Math.max(...lots.map((l) => l.at)), lots: lots.map((l) => Object.assign({ sold: 0 }, l)) });
       st.holds.delete(id); st.counts.lists++;
@@ -105,10 +115,13 @@ function simulate(runs, blocks, opts) {
         const budget = Math.min(freeCash / slotsLeft, o.cash * o.maxShare), qty = Math.min(r.Q, Math.floor(budget / r.buy));
         if (qty < 1) continue;
         st.offers.push({ uuid: "b" + st.n++, id, buy: true, price: r.buy, asked: qty, qty: 0, start: now, at: now });
+        act({ do: "buy", id, qty, price: r.buy, list: r.list, p4h: r.p4h });
         busy2.add(id); st.counts.buys++;
       }
     }
     st.inMarket.push(1 - Math.max(0, st.cash - st.offers.reduce((s, x) => s + (x.buy ? (x.asked - x.qty) * x.price : 0), 0)) / o.cash);
+    if (tr) tr.push({ t: now, before, acts: acts.slice(), after: offersNow(), holds: [...st.holds].map(([id, ls]) => ({ id, qty: ls.reduce((a, l) => a + l.qty, 0) })),
+      cash: st.cash, realised: st.flips.reduce((a, f) => a + f.profit, 0), newProfit: st.flips.slice(flipsBefore).reduce((a, f) => a + f.profit, 0) });
   };
   // walk the timeline: blocks fill offers; a check runs on the run at or after each 30-minute mark (daytime only;
   // overnight there are no checks at all)
