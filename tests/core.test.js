@@ -202,3 +202,17 @@ test("25% limit of cash plus what is in the GE (capBase), never less than of cas
   assert.ok(maxCost(wide) <= 1e6 + 1e-6 && maxCost(wide) >= maxCost(base), "cash + GE: " + maxCost(wide));
   assert.ok(maxCost(run({ capBase: 1 })) <= 0.25e6 + 1e-6);   // a smaller base never lowers the limit below 25% of cash
 });
+
+test("over 4 hours an item can be sized beyond its buy limit, once per 4 hours started", () => {
+  const Core = require("../core.js"), fs = require("fs"), path = require("path"), zlib = require("zlib");
+  const s = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "snapshot-hc.json.gz"))).toString());
+  const unpack = (o) => { const d = {}; for (const id in o) { const x = o[id]; d[id] = { avgLowPrice: x[0], lowPriceVolume: x[1], avgHighPrice: x[2], highPriceVolume: x[3] }; } return d; };
+  const toMap = (o) => new Map(Object.keys(o).map(Number).sort((a, b) => b - a).map((ts) => [ts, unpack(o[ts])]));
+  const rows = (maxFill) => { const E = Core.engine({ world: "hc", map: s.map, latest: s.latest, five: toMap(s.five), hour: toMap(s.hour), main24: s.main24, series: {},
+    sets: s.sets, exempt: new Set(s.exempt), locks: [] }, Object.assign({}, s.settings, { cash: 1e9, slots: 1, maxFill })); return E.analyse(); };
+  const at4 = rows(4), at8 = rows(8), at10 = rows(10);
+  assert.ok(at4.every((r) => !r.limit || r.Q <= r.limit), "4h: within the limit");
+  assert.ok(at8.every((r) => !r.limit || r.Q <= 2 * r.limit), "8h: up to 2x");
+  assert.ok(at10.every((r) => !r.limit || r.Q <= 3 * r.limit), "10h: up to 3x");
+  assert.ok(at8.some((r) => r.limit && r.Q > r.limit), "8h: some item sized past its limit");
+});

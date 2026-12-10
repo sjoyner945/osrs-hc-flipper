@@ -252,7 +252,10 @@ function engine(S, O) {
       };
       // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
       const fillCap = share * Math.min(VL, VH) * maxFill / 4;
-      const sizeQ = (price) => Math.floor(Math.min(it.l || Infinity, budget / price, fillCap));
+      // Dec 10 (Sam): an offer above the buy limit keeps filling each time the limit resets (every 4h), so a longer
+      // horizon allows the limit once per 4 hours started (8h: 2×, overnight 10h: 3×)
+      const limitH = (it.l || Infinity) * Math.max(1, Math.ceil(maxFill / 4 - 1e-9));
+      const sizeQ = (price) => Math.floor(Math.min(limitH, budget / price, fillCap));
       let Q, P;
       if (forceQ) { Q = forceQ; P = prices(Q); }   // a quantity you already hold: price for exactly that many
       else {

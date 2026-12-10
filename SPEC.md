@@ -382,3 +382,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 10, 2026 (Sam): the 25% limit is of cash free plus what Edd's open GE offers hold (each open offer's size ×
   price, from "Your offers", `Trades.geValue`), passed to core.js as `capBase`; never below 25% of cash. The Buy now
   note shows the limit. The backtest and tests have no open offers, so theirs stays 25% of cash.
+- Dec 10, 2026 (Sam): over a longer horizon an item may be sized past its buy limit, since an offer above the limit
+  keeps filling each time the limit resets: the limit once per 4 hours started (8 hours: 2×, overnight 10 hours: 3×).
+  Up to 4 hours (and in the backtest) nothing changes. Decants and sets keep one limit.
