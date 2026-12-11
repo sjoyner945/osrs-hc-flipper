@@ -82,15 +82,38 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #rtChart svg { width: 100%; height: auto; display: block; }
 #rtStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
 .rt-up { color: var(--green, #4caf7a); } .rt-down { color: #e06c6c; }
-.tape { display: grid; }
-.trow { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.trow:last-child { border-bottom: 0; }
-.trow .tside { font: 600 .78rem var(--body); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); white-space: nowrap; }
-.trow .tside.b { color: var(--good); } .trow .tside.s { color: var(--gold); } .trow .tside.x { color: var(--muted); }
-.trow .titem { font-weight: 600; overflow-wrap: anywhere; } .trow .ttot { font: 500 1rem var(--mono); text-align: right; white-space: nowrap; }
-.trow .tsub { grid-column: 2 / 4; font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-.trow .tsub .flag { color: var(--gold); }
-.trow.hid { opacity: .5; } .trow.hid .titem { text-decoration: line-through; }
+.tape { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
+.tday { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: .78rem; font-weight: 600; color: var(--muted); }
+.tday { border-top: 1px solid var(--line); } .thead + .tday { border-top: 0; }
+.thead, .trow { display: grid; grid-template-columns: 46px 58px minmax(0,1fr) 96px 96px 84px; gap: 0 12px; align-items: center; padding: 0 12px; }
+.thead { font-size: .75rem; color: var(--muted); padding-top: 7px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+.thead span:nth-child(n+4), .trow .tq, .trow .tp, .trow .ttot { text-align: right; }
+.trow { min-height: 42px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.trow:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.trow:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.tday + .trow, .thead + .trow { border-top: 0; }
+.tape > .trow:last-child, .tape > .tmore:last-child { border-bottom: 0; }
+.trow .ttime { color: var(--muted); font: .82rem var(--mono); }
+.trow .tside { font-size: .82rem; font-weight: 600; }
+.tside.b { color: var(--good); } .tside.s { color: var(--gold); } .tside.x { color: var(--muted); }
+.trow .titem { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 9px 0; }
+.trow .titem small { display: none; color: var(--muted); font-size: .78rem; }
+.trow .tq, .trow .tp { font: .85rem var(--mono); color: var(--muted); }
+.trow .ttot { font: 500 .9rem var(--mono); }
+.ttag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: .7rem; font-weight: 600; line-height: 1.6; vertical-align: 1px; background: var(--warn-soft); color: var(--warn); }
+.ttag.quiet { background: var(--bg); color: var(--muted); }
+.trow.hid .titem, .trow.hid .ttot, .trow.hid .tq, .trow.hid .tp { text-decoration: line-through; color: var(--muted); }
+.tmore { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px 10px 128px; font-size: .82rem; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); }
+.tmore button { font-size: .82rem; padding: 4px 10px; }
+#tapeMore { margin-top: 8px; width: 100%; }
+@media (max-width: 640px) {
+  .thead { display: none; }
+  .thead, .trow { grid-template-columns: 42px 50px minmax(0,1fr) auto; gap: 0 10px; padding: 0 10px; }
+  .trow .tq, .trow .tp { display: none; }
+  .trow .titem { white-space: normal; padding: 8px 0; }
+  .trow .titem small { display: block; }
+  .tmore { padding-left: 10px; }
+}
 .tapeform[hidden], #tapeBox[hidden] { display: none !important; }
 .tapeform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; }
 .tapeform label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
@@ -283,9 +306,9 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
     <div><h3 style="margin:0 0 6px">Best performers</h3><div class="tbl" id="rtBest"></div></div>
     <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
   </div>
-  <div class="panel" style="padding:12px 14px" id="tapeBox" hidden>
-    <div class="section-head" style="margin:0 0 6px"><h3 style="margin:0">Trade history</h3><button type="button" id="tapeAddBtn">Add a missing trade</button></div>
-    <p class="note" style="margin:0 0 8px">Every buy and sale tracked, newest first, like the GE's history. Check it against the game: hide one that's wrong, or add one that's missing. Changes count in the profit and the "To list" list for everyone.</p>
+  <div id="tapeBox" hidden>
+    <div class="section-head" style="margin:0 0 4px"><h3 style="margin:0">Trade history</h3><button type="button" id="tapeAddBtn">Add a missing trade</button></div>
+    <p class="note" style="margin:0 0 8px">Check these against your GE history. Tap a trade to hide it if it's wrong.</p>
     <form id="tapeForm" class="tapeform" hidden novalidate>
       <label>Trade <select id="tfSide"><option value="buy">Bought</option><option value="sell" selected>Sold</option></select></label>
       <label>Item <input id="tfItem" list="tfItems" autocomplete="off" spellcheck="false" placeholder="e.g. Ruby bolts (e)"></label>
@@ -1468,33 +1491,44 @@ function rtEdit(op, fields) {
 function rtTape() {
   $("tapeBox").hidden = !RT.offers; if (!RT.offers) return;
   const now = Date.now() / 1000, from = rtFrom(RT.period, now) || 0, el = $("tape");
-  const when = (t) => { const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
-    return (today ? "Today " : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+  const hm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const dayOf = (t) => { const d = new Date(t * 1000), k = d.toDateString(), y = new Date(Date.now() - 864e5).toDateString();
+    return k === new Date().toDateString() ? "Today" : k === y ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
   const rowsT = [];
   const addO = (o, hid) => { if (!(o.qty > 0)) return;
-    const side = o.buy ? (o.closed ? "Bought" : "Buying") : (o.closed ? "Sold" : "Selling");
-    const src = o.manual ? "added" + (o.who ? " by " + o.who : "") : o.assumed ? (o.confirmed ? "you confirmed it sold" : "not recorded; buyers paid this meanwhile, so counted as sold") : o.fromSlots ? "from RuneLite's slots" : "from Flipping Utilities";
-    const act = hid ? ["Undo", () => rtEdit("unhide", { uuid: o.uuid })] : o.manual ? ["Remove", () => rtEdit("remove", { mid: o.uuid.slice(4) })]
-      : o.assumed ? ["Didn't sell", () => rtEdit("hide", { uuid: o.uuid })] : ["Hide", () => rtEdit("hide", { uuid: o.uuid })];
-    rowsT.push({ t: o.at || o.start, cls: o.buy ? "b" : "s", side, id: o.id, qty: o.qty, asked: o.asked, price: o.price, src, flag: o.assumed || o.manual, hid, act }); };
+    const done = o.closed, part = o.asked > o.qty;
+    const tag = hid ? ["hidden", true] : o.manual ? ["added", true] : o.assumed ? [o.confirmed ? "confirmed" : "assumed", false] : !done ? [o.buy ? "buying" : "selling", true] : part ? ["part filled", true] : null;
+    const from = o.manual ? "Added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? "Not recorded; you said it sold." : "Not recorded, but buyers paid this price meanwhile, so it's counted as sold.")
+      : (o.fromSlots ? "From RuneLite's GE slots." : "From Flipping Utilities.") + (part ? " " + o.qty.toLocaleString("en-GB") + " of " + o.asked.toLocaleString("en-GB") + " filled." : "");
+    const act = hid ? ["Undo hide", () => rtEdit("unhide", { uuid: o.uuid })] : o.manual ? ["Remove", () => rtEdit("remove", { mid: o.uuid.slice(4) })]
+      : o.assumed ? ["It didn't sell", () => rtEdit("hide", { uuid: o.uuid })] : ["Hide this trade", () => rtEdit("hide", { uuid: o.uuid })];
+    rowsT.push({ k: o.uuid, t: o.at || o.start, cls: o.buy ? "b" : "s", side: o.buy ? "Bought" : "Sold", id: o.id, qty: o.qty, price: o.price, tag, from, hid, act }); };
   for (const o of RT.offers) addO(o, false);
   for (const o of RT.hiddenOffers || []) addO(o, true);
-  for (const v of RT.ended || []) rowsT.push({ t: v.gone, cls: "x", side: "Listing gone", id: v.id, qty: v.left, asked: v.left, price: v.price, flag: true, hid: false,
-    src: v.denied ? "you said it didn't sell" : "not recorded: sold, or taken back?", act: v.denied ? ["Undo", () => rtEdit("unhide", { uuid: v.key })] : ["It sold", () => rtEdit("sold", { uuid: v.key })] });
+  for (const v of RT.ended || []) rowsT.push({ k: v.key, t: v.gone, cls: "x", side: "Gone", id: v.id, qty: v.left, price: v.price, hid: false,
+    tag: [v.denied ? "didn't sell" : "check", !v.denied],
+    from: v.denied ? "Listing went while nothing was recording; you said it didn't sell." : "Listing went while nothing was recording, and buyers didn't clearly pay this much. Did it sell?",
+    act: v.denied ? ["Undo", () => rtEdit("unhide", { uuid: v.key })] : ["It sold", () => rtEdit("sold", { uuid: v.key })] });
   const list = rowsT.filter((r) => r.t >= from).sort((a, b) => b.t - a.t);
   el.innerHTML = "";
-  if (!list.length) { el.innerHTML = '<p class="note" style="margin:6px 0">No trades in this period.</p>'; $("tapeMore").hidden = true; return; }
-  for (const r of list.slice(0, RT.tapeN)) {
-    const row = document.createElement("div"); row.className = "trow" + (r.hid ? " hid" : "");
-    const sd = document.createElement("span"); sd.className = "tside " + r.cls; sd.textContent = r.hid ? "Hidden" : r.side;
-    const it = document.createElement("span"); it.className = "titem"; it.textContent = rtName(r.id, RT.base || RT.offers);
-    const tot = document.createElement("span"); tot.className = "ttot"; tot.textContent = gp(r.qty * r.price);
-    const sub = document.createElement("div"); sub.className = "tsub";
-    const a = document.createElement("span"); a.textContent = r.qty.toLocaleString("en-GB") + (r.asked > r.qty ? " of " + r.asked.toLocaleString("en-GB") : "") + " × " + full(r.price);
-    const b = document.createElement("span"); b.textContent = when(r.t);
-    const c = document.createElement("span"); c.textContent = r.src; if (r.flag) c.className = "flag";
-    const btn = document.createElement("button"); btn.type = "button"; btn.className = "linkbtn"; btn.textContent = r.act[0]; btn.addEventListener("click", r.act[1]);
-    sub.append(a, b, c, btn); row.append(sd, it, tot, sub); el.appendChild(row);
+  if (!list.length) { el.innerHTML = '<p class="note" style="margin:0;padding:12px">No trades in this period.</p>'; $("tapeMore").hidden = true; return; }
+  const mk = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const head = mk("div", "thead"); ["Time", "", "Item", "Quantity", "Price each", "Total"].forEach((h) => head.appendChild(mk("span", "", h)));
+  const shown = list.slice(0, RT.tapeN), count = {}; for (const r of list) { const d = dayOf(r.t); count[d] = (count[d] || 0) + 1; }
+  let day = null; el.appendChild(head);
+  for (const r of shown) {
+    const d = dayOf(r.t);
+    if (d !== day) { day = d; const h = mk("div", "tday"); h.append(mk("span", "", d), mk("span", "", count[d] + " trade" + (count[d] === 1 ? "" : "s"))); el.appendChild(h); }
+    const row = mk("div", "trow" + (r.hid ? " hid" : "")); row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-expanded", RT.tapeOpen === r.k ? "true" : "false");
+    const it = mk("span", "titem", rtName(r.id, RT.base || RT.offers));
+    if (r.tag) it.appendChild(mk("span", "ttag" + (r.tag[1] ? " quiet" : ""), r.tag[0]));
+    it.appendChild(mk("small", "", r.qty.toLocaleString("en-GB") + " × " + full(r.price) + " each"));
+    row.append(mk("span", "ttime", hm(r.t)), mk("span", "tside " + r.cls, r.side), it, mk("span", "tq", r.qty.toLocaleString("en-GB")), mk("span", "tp", full(r.price)), mk("span", "ttot", gp(r.qty * r.price)));
+    const toggle = () => { RT.tapeOpen = RT.tapeOpen === r.k ? null : r.k; rtTape(); };
+    row.addEventListener("click", toggle); row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    el.appendChild(row);
+    if (RT.tapeOpen === r.k) { const m = mk("div", "tmore"); m.appendChild(mk("span", "", r.from));
+      const btn = mk("button", "", r.act[0]); btn.type = "button"; btn.addEventListener("click", (e) => { e.stopPropagation(); RT.tapeOpen = null; r.act[1](); }); m.appendChild(btn); el.appendChild(m); }
   }
   $("tapeMore").hidden = list.length <= RT.tapeN;
 }
