@@ -47,4 +47,14 @@ if (require.main === module) {
   for (const [name, r] of Object.entries(out.results)) console.log(name.padEnd(7), Object.entries(r).map(([c, v]) => c + " " + k(v)).join(" · "));
   if (opt("json")) require("fs").writeFileSync(opt("json"), JSON.stringify(out));
 }
-module.exports = { SMOOTH, FIXES };
+// main game (Dec 11): each gap's own weight search (weight-study.js --mode main --start both, searched 8 Dec 18:05 to
+// 10 Dec), as changes to the table, and gp-profit variants that put more of the cash to work (main-cash-study.js)
+const MAIN_SEARCH = {
+  30: { profit: 40, roi: 5, nowroi: 10, msig: 0, cheap: 10, steady: 20, flow: 10 },
+  60: { profit: 40, nowroi: 5, speed: 10, flow: 30, crash: 5 },
+  120: { profit: 30, roi: 30, nowroi: 10, trend: 10, flow: 10, crash: 0, buyAct1: 5, buyFresh: 10, sizeFit: 10 },
+  240: { roi: 5, steady: 40, crash: 10, buyAct: 30 },
+  480: { profit: 20, msig: 10, speed: 20, alch: 20, steady: 40 }
+};
+const MAIN_VARIANTS = { profit10: { profit: 10 }, safer20: { profit: 20, crash: 30, msig: 30 } };
+module.exports = { SMOOTH, FIXES, MAIN_SEARCH, MAIN_VARIANTS };

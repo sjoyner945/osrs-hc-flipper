@@ -452,3 +452,15 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   value of unsold stock (replay runs carry the core's tax rule as run.net; Hardcore has none). Every main-game
   simulation before this counted sales before tax, so its profits were too high: the check-interval, plan, raise,
   pool (top 30/100/all) and horizon studies' main-game numbers need re-running. Hardcore numbers are unchanged.
+- Dec 11, 2026 (Sam: the three main-game points; tests only, nothing live changes). With the GE tax now taken off:
+  1) Re-runs, 8 Dec 18:05 to 10 Dec 23:50, incl. unsold, summed over 30m–4h gaps and 30%/all trading: shortlist top 30
+     17.5m, top 100 15.0m, every item −53m (the earlier +245m was the missing tax); raise rules: today's 17.5m, "beats the
+     best free pick" 18.1m, the same with a 1.5× margin 18.6m, half-of-planned 17.3m, 4-hour cap 17.5m. Main play by
+     gap (all trading): 30m 4.12m, 1h 3.83m, 2h 2.61m, 4h 1.69m, 8h 0.65m, with about 0–1% of the 900m in offers.
+  2) Cash use (main-cash-study.js): picks are capped by the GE buy limit, so only dearer items use more cash. Weighting
+     gp profit 10/20/40 (and a safer 20 with crash risk and margin ÷ std dev 30) put 1–4% of the cash in offers but
+     made less on 10 Dec (held back) at 30m, 1h, 2h and 8h; only 4h gained (table 4.90m, safer20 5.39m, profit20 5.25m).
+  3) Weights per gap (weight-study.js --mode main --start both): every gap's search beat the table on the searched days
+     by 40–460% and lost on 10 Dec at 30m (2.20m vs 2.58m), 1h (−2.63m vs 4.28m), 2h (5.68m vs 6.65m) and 8h (−11.73m vs
+     4.02m); 4h gained (5.29m vs 4.90m). The main game keeps the table. Its candidates (search per gap, profit 10, safer
+     profit 20) join the nightly comparison (results/weights-daily-main.json; 10 Dec counts as chosen).

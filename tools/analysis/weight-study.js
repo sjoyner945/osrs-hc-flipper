@@ -51,7 +51,7 @@ function evalW(S0, W, lo, hi, detail) {
       v = row ? KEYS.reduce((s, k) => s + (W[k] || 0) * (row.f[k] == null ? 0.5 : row.f[k]), 0) / tot : -1; cache.set(key, v); return v; };
     for (const share of SHARES) {
       const r = S.simulate(rs, bl, Object.assign({}, o0, { share, score }));
-      sum += r.endWorst; if (detail) parts.push({ checkMin, share, endWorst: r.endWorst, realised: r.realised, flips: r.flips });
+      sum += r.endWorst; if (detail) parts.push({ checkMin, share, endWorst: r.endWorst, realised: r.realised, flips: r.flips, inMarket: r.inMarket });
     }
   }
   return { sum, parts };
@@ -89,7 +89,9 @@ if (require.main === module) {
   console.error(`runs ready: ${S0.sets.map((s) => s.checkMin + "m " + s.runs.length).join(", ")}; train to ${new Date(split * 1000).toISOString()}, test to ${new Date(S0.to * 1000).toISOString()}`);
   // --start both: search from the live weights and from the table, keep whichever ends better on the searched days
   let out = search(S0, (s) => console.error(s));
-  if (opt("start") === "both") { START_W = OLD_W; const o2 = search(S0, (s) => console.error("[from table] " + s)); out.fromLive = out.best; out.fromTable = o2.best;
+  // the second start: the table, or for the main game (whose live weights are the table) the table with profit 40,
+  // since spare cash there makes gp profit per slot matter more than return on coins (Dec 11)
+  if (opt("start") === "both") { START_W = mode === "main" ? Object.assign({}, OLD_W, { profit: 40 }) : OLD_W; const o2 = search(S0, (s) => console.error("[from table] " + s)); out.fromLive = out.best; out.fromTable = o2.best;
     if (o2.train.best.sum > out.train.best.sum) { o2.fromLive = out.best; o2.fromTable = o2.best; out = o2; } START_W = null; }
   const k = (x) => Math.round(x / 1e3).toLocaleString("en-GB") + "k";
   console.log("changed weights:", KEYS.filter((x) => out.best[x] !== out.now[x]).map((x) => `${x} ${out.now[x]}→${out.best[x]}`).join(", ") || "none");
