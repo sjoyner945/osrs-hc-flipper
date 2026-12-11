@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Raise study (Dec 10, Sam): the "raise the bid" advice chased Gold ore to 235 at the top of a one-hour jump (it had
+/* (Dec 11: also run as the sell study with --sell, comparing listing rules; see SELL_ARMS.)
+   Raise study (Dec 10, Sam): the "raise the bid" advice chased Gold ore to 235 at the top of a one-hour jump (it had
    traded at 218–222 for hours) and was left holding 4,204 at 18:00. Two limits on a raise are tested:
      worth: only raise if the item is still worth at least half the profit planned when the bid was placed; otherwise
             move to the free pick (or keep the bid)
@@ -14,7 +15,10 @@
 const R = require("./replay.js"), S = require("../sim.js");
 
 const GAPS = [30, 60, 120, 240], CASH = { hc: 10e6, main: 900e6 }, SHARES = [1, 0.3];
-const ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }], ["rel", { rel: true }], ["rel1.5", { rel: true, relBy: 1.5 }], ["rel1.1", { rel: true, relBy: 1.1 }], ["rel1.25", { rel: true, relBy: 1.25 }]];
+const RR = require("../trades.js").RAISE_RULE;
+const SELL_ARMS = [["today", RR], ["patience1h", Object.assign({}, RR, { sellPatience: 3600 })], ["floor1pct", Object.assign({}, RR, { sellFloor: 0.01 })],
+  ["up2pct", Object.assign({}, RR, { sellUp: 0.02 })], ["allThree", Object.assign({}, RR, { sellPatience: 3600, sellFloor: 0.01, sellUp: 0.02 })]];
+let ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }], ["rel", { rel: true }], ["rel1.5", { rel: true, relBy: 1.5 }], ["rel1.1", { rel: true, relBy: 1.1 }], ["rel1.25", { rel: true, relBy: 1.25 }]];
 
 function study(dir, mode, log) {
   const ctx = R.load(dir, mode), cash = CASH[mode];
@@ -49,6 +53,7 @@ function print(o) {
 }
 
 if (require.main === module) {
+  if (process.argv.includes("--sell")) ARMS = SELL_ARMS;
   const args = process.argv.slice(2), dir = args[0] || "data", opt = (n) => { const i = args.indexOf("--" + n); return i >= 0 ? args[i + 1] : undefined; };
   const modes = opt("mode") ? [opt("mode")] : ["hc", "main"], res = [];
   for (const m of modes) { const o = study(dir, m, (s) => console.error(s)); res.push(o); console.log(print(o) + "\n"); }

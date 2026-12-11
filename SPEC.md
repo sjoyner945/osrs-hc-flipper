@@ -470,3 +470,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   30m–4h and 30%/all trading: main today's rule 19.4m, any gain 20.2m, 1.1x 21.1m, 1.25x 21.1m, 1.5x 21.3m; Hardcore
   any gain 27.3m, 1.1x 27.5m, 1.25x 27.4m, 1.5x 27.4m. The page's offers panel (Hardcore) and the simulations (weight,
   pool and nightly studies, both modes) use it.
+- Dec 11, 2026 (test only, nothing live changes): listing rules after the walkthrough's Mithril bar (cut 1,161 → 1,099
+  after one quiet half-hour, then sold there while buyers paid ~1,150). Options in adviseOffer's rule: sellPatience,
+  sellFloor, sellUp. raise-study.js --sell, 8 Dec 18:05 to 11 Dec 09:55, incl. unsold, 30m–4h × 30%/all trading:
+  Hardcore today 28.9m, wait 1h before cutting 28.0m, floor at cost +1% 27.3m, relist up when buyers pay 2%+ more 29.3m
+  (+1%, better at 6 of 8 settings), all three 26.8m. Main today 22.2m, wait 1h 22.7m, floor 22.6m, up 2% 22.3m, all
+  three 23.1m (+4%, better at 5 of 8). Sam to decide.

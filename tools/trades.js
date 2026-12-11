@@ -205,14 +205,27 @@ function adviseOffer(o, r, now, alt, net, rule) {
   const lo = r.curLo != null ? r.curLo : r.buy;
   if (falling && since >= SWAP && lo != null && Math.round(lo) < o.price)
     return { act: "lower", exit: true, price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
+  // Dec 11 test (Sam: Mithril bar listed at 1,161, cut to 1,099 after one quiet half-hour, then sold there while buyers
+  // paid ~1,150), three optional limits: rule.sellPatience (seconds without a sale before a cut), rule.sellFloor (never
+  // cut below cost plus that share of it, after tax, unless the item is falling; needs the cost, o.cost or o.lots), and
+  // rule.sellUp (while selling, relist the rest at what buyers pay now when that is this share or more above the listing)
+  const cost = o.cost != null ? o.cost : o.lots && o.lots.length ? (() => { let q = 0, c = 0; for (const l of o.lots) { const left = l.qty - (l.sold || 0); q += left; c += left * l.price; } return q > 0 ? c / q : null; })() : null;
+  const floorOf = () => { if (!rule.sellFloor || cost == null) return null; const want = cost * (1 + rule.sellFloor); let p = Math.ceil(want); while (net(p, o.id) < want) p += Math.max(1, Math.ceil(p * 0.002)); return p; };
   if (!recentSale) {
     // worth a relist: 1 gp under 100 gp, else 2 gp or 0.5%, whichever is more
-    const to = r.sell, gap = Math.abs(to - o.price), min = o.price < 100 ? 1 : Math.max(2, 0.005 * o.price);
+    let to = r.sell; const min = o.price < 100 ? 1 : Math.max(2, 0.005 * o.price);
+    if (to < o.price) {
+      if (rule.sellPatience && since < rule.sellPatience) to = o.price;
+      const fl = floorOf(); if (fl != null && to < fl) to = Math.min(o.price, fl);
+    }
+    const gap = Math.abs(to - o.price);
     if (gap >= min) return to < o.price
       ? { act: "lower", price: to, text: "The market has moved: relist at " + to.toLocaleString("en-GB") + " (the screener's list price now)" + (held >= CHECK ? "; held " + (held / 3600).toFixed(1) + "h" : "") }
       : { act: "raise", price: to, text: "Buyers are paying more now: relist at " + to.toLocaleString("en-GB") + " (the screener's list price now)" };
   }
   const hiNow = r.curHi != null ? r.curHi : r.sell, over = o.price / hiNow - 1;
+  if (rule.sellUp && recentSale && hiNow >= o.price * (1 + rule.sellUp))
+    return { act: "raise", price: Math.round(hiNow), text: "Selling, but buyers are paying ~" + Math.round(hiNow).toLocaleString("en-GB") + " now: relist the rest there" };
   const note = over > 0.1 ? "; listed " + Math.round(over * 100) + "% above what buyers pay now (" + Math.round(hiNow).toLocaleString("en-GB") + "), but it's selling at that price" : "";
   return { act: "keep", text: (o.qty ? "Selling: last sale " + m(since) + "m ago" : "Listed " + m(age) + "m ago") + note };
 }
