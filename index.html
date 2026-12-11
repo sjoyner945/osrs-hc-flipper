@@ -233,7 +233,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
   <summary id="setSum">Settings</summary>
   <div class="inner">
     <div class="controls">
-      <div class="field" id="shareField"><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
+      <div class="field" id="shareField" hidden><label for="share">Your share of volume (%)</label><input id="share" type="number" min="1" max="100" step="1" value="30"><span class="hint">Of trades in the last 4h</span></div>
       <div class="field"><label for="minQty">Min quantity per buy</label><input id="minQty" type="number" min="1" max="1000" step="1" value="1"><span class="hint">Raise to skip one-off big-ticket buys</span></div>
       <div class="field"><label for="minVol">Min traded each side (4h)</label><input id="minVol" type="number" min="0" max="100000" step="1" value="5"><span class="hint">Units bought and sold</span></div>
       <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
@@ -355,9 +355,9 @@ function amount(v) {
   const t = String(v).trim().toLowerCase().replace(/[,\s]/g, ""), m = t.match(/^(\d*\.?\d+)([kmb]?)$/);
   if (!m) return 0; return Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]] || 1));
 }
-// Dec 11 (Sam): Hardcore assumes all of the trading at our price (Edd bids 1 gp above the rest, so he's first in line);
-// the share box is hidden there and only the main game uses it
-function shareVal() { return WORLD === "hc" ? 100 : (+$("share").value || 30); }
+// Dec 11 (Sam): both modes assume all of the trading at our price (the bid is 1 gp above the rest, so first in line);
+// the share box is hidden
+function shareVal() { return 100; }
 // ---- saved settings ----
 try {
   const s = JSON.parse(localStorage.getItem("hcvalue.settings") || "{}");
@@ -880,7 +880,6 @@ function setWorld(w) {
   if (busy) pendingSwitch = true; else load(true);
 }
 function showWorld() {
-  $("shareField").hidden = !isMain();
   $("wHc").setAttribute("aria-pressed", String(!isMain())); $("wMain").setAttribute("aria-pressed", String(isMain()));
   $("wTitle").textContent = isMain() ? "Main game" : "Hardcore";
   $("taxNote").hidden = !isMain();

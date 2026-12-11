@@ -1,5 +1,5 @@
 {
-  "note": "Settings the backtest Action ranks with, per game mode. checkInH: hours between check-ins, when bought stock gets listed. Weights are the page defaults. share: % of the trading at our price (Hardcore 100 from Dec 11, as on the page). tradesViewer: the 'share as' name whose page views are matched to Edd's buys.",
+  "note": "Settings the backtest Action ranks with, per game mode. checkInH: hours between check-ins, when bought stock gets listed. Weights are the page defaults. share: % of the trading at our price (100 in both modes from Dec 11, as on the page). tradesViewer: the 'share as' name whose page views are matched to Edd's buys.",
   "settings": {
     "hc": {
       "cash": 10000000,
@@ -14,7 +14,7 @@
     "main": {
       "cash": 900000000,
       "slots": 4,
-      "share": 30,
+      "share": 100,
       "maxFill": 4,
       "minQty": 1,
       "minVol": 5,

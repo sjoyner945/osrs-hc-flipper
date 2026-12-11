@@ -29,7 +29,7 @@ Game mode: Hardcore (`/api/v2/osrs-hc/`, no tax) or main game (`/api/v2/osrs/`, 
 - **margin** = net(list) − bond fee − buy, at the offer prices (after the queue step).
 - **fill time** = max(Q ÷ (share × VL ÷ 4), Q ÷ (share × VH ÷ 4)). **fillQ** = min(Q, share × VL, share × VH). **p4h** = fillQ × margin.
 
-Settings (defaults): cash 100k, buy slots 4, share 30% (main game; Hardcore is fixed at 100% from Dec 11 and the box is hidden), max hours to fill 4, minimum quantity 1, minimum units each side 5, minimum gp on the quieter side 50k.
+Settings (defaults): cash 100k, buy slots 4, share 100% in both modes from Dec 11 (was 30%; the box is hidden), max hours to fill 4, minimum quantity 1, minimum units each side 5, minimum gp on the quieter side 50k.
 
 ## Step 1: quantity and prices
 
@@ -481,3 +481,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the 30% rule expected about 10.4k, median fill 0.5h against 1.8h expected. The page hides the share box in Hardcore
   (`shareVal()`), the backtest's Hardcore setting is 100, and the simulation's default share is 1. The main game keeps
   30% and its box. The fill check now compares Edd's fills with the 100% rule.
+- Dec 11, 2026 (Sam, later): the main game also assumes all of the trading at our price (share 100%, was 30%), for the
+  same reason. The share box is hidden in both modes; core.js still takes `share` and defaults to 30 if none is given.
