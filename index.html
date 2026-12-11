@@ -91,6 +91,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .trow .tsub { grid-column: 2 / 4; font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .trow .tsub .flag { color: var(--gold); }
 .trow.hid { opacity: .5; } .trow.hid .titem { text-decoration: line-through; }
+.tapeform[hidden], #tapeBox[hidden] { display: none !important; }
 .tapeform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; }
 .tapeform label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
 .tapeform input, .tapeform select { font: 16px var(--body); padding: 6px 8px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
@@ -282,7 +283,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
     <div><h3 style="margin:0 0 6px">Best performers</h3><div class="tbl" id="rtBest"></div></div>
     <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
   </div>
-  <div class="panel" style="padding:12px 14px" id="tapeBox">
+  <div class="panel" style="padding:12px 14px" id="tapeBox" hidden>
     <div class="section-head" style="margin:0 0 6px"><h3 style="margin:0">Trade history</h3><button type="button" id="tapeAddBtn">Add a missing trade</button></div>
     <p class="note" style="margin:0 0 8px">Every buy and sale tracked, newest first, like the GE's history. Check it against the game: hide one that's wrong, or add one that's missing. Changes count in the profit and the "To list" list for everyone.</p>
     <form id="tapeForm" class="tapeform" hidden novalidate>
@@ -1465,7 +1466,7 @@ function rtEdit(op, fields) {
   if (!demo) setTimeout(() => rtLoad(true), 8000);
 }
 function rtTape() {
-  if (!RT.offers) return;
+  $("tapeBox").hidden = !RT.offers; if (!RT.offers) return;
   const now = Date.now() / 1000, from = rtFrom(RT.period, now) || 0, el = $("tape");
   const when = (t) => { const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
     return (today ? "Today " : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
