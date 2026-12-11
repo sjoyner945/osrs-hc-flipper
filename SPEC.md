@@ -499,3 +499,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   which land in their own file, `views-1970-01-01.jsonl` (`Trades.MANUAL_FILE`), so the receiver needs no redeploy and
   the backtest's view matching never reads them. `Trades.applyEdits` / `allTrades` apply them on the page and in the
   backtest's trades summary (new totals: salesAssumed, tradesAdded, tradesHidden, listingsEnded).
+- Dec 11, 2026 (Sam): trade history shows completed trades only (as the GE's own history), with each sale's profit in
+  green or red (matched to buys the same way as the profit figures; `flipsOf` records now carry `saleUuid`). Sales with
+  no matching buy tracked are shaded, with a tag ("no buy") and a key. Listings that went unrecorded and aren't counted
+  move to a "listings to check" box above it ("It sold" / "No, took it back"). New daily summary table above it: per
+  day, completed trades, gp traded (buys + sales), profit and return on the buys behind it (by sale day), with a total.

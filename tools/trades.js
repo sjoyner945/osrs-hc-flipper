@@ -370,7 +370,7 @@ function flipsOf(offers, net) {
   // bought before tracking (flips.unmatched units).
   const lots = new Map(), wait = new Map(), flips = [], SLOP = 600;
   const ev = offers.map((o) => ({ o, t: o.buy ? (o.start || o.at) : (o.at || o.start) })).sort((a, b) => a.t - b.t || (a.o.buy ? -1 : 1));
-  const flip = (sale, lot, n) => flips.push({ id: sale.id, qty: n, buy: lot.price, sell: sale.price, bought: lot.start, sold: sale.at, buyUuid: lot.uuid, profit: n * (net(sale.price, sale.id) - lot.price) });
+  const flip = (sale, lot, n) => flips.push({ id: sale.id, qty: n, buy: lot.price, sell: sale.price, bought: lot.start, sold: sale.at, buyUuid: lot.uuid, saleUuid: sale.uuid, profit: n * (net(sale.price, sale.id) - lot.price) });
   for (const { o, t } of ev) {
     if (o.buy) {
       const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(o.id) || [];
