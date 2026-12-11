@@ -14,7 +14,7 @@
 const R = require("./replay.js"), S = require("../sim.js");
 
 const GAPS = [30, 60, 120, 240], CASH = { hc: 10e6, main: 900e6 }, SHARES = [1, 0.3];
-const ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }], ["rel", { rel: true }], ["rel1.5", { rel: true, relBy: 1.5 }]];
+const ARMS = [["now", null], ["worth", { worth: true }], ["cap", { cap: true }], ["both", { worth: true, cap: true }], ["worth25", { worth: true, worthMin: 0.25 }], ["rel", { rel: true }], ["rel1.5", { rel: true, relBy: 1.5 }], ["rel1.1", { rel: true, relBy: 1.1 }], ["rel1.25", { rel: true, relBy: 1.25 }]];
 
 function study(dir, mode, log) {
   const ctx = R.load(dir, mode), cash = CASH[mode];

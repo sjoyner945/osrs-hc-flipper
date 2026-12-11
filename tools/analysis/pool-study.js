@@ -27,7 +27,7 @@ function study(dir, mode, log) {
     for (const share of SHARES) {
       const out = { checkMin, share, checks: times.length };
       for (const [arm, rule] of ARMS) {
-        const r = S.simulate(runs, bl, Object.assign({}, o0, { share, pool: rule, raiseRule: mode === "hc" ? { rel: true } : null }));
+        const r = S.simulate(runs, bl, Object.assign({}, o0, { share, pool: rule, raiseRule: require("../trades.js").RAISE_RULE }));
         out[arm] = { realised: r.realised, endWorst: r.endWorst, flips: r.flips, raises: r.counts.raise, switches: r.counts.switch, byDay: r.byDay };
         if (log) log(`${mode} ${checkMin}m share ${share} ${arm}: ${Math.round(r.realised / 1e3)}k matched, ${Math.round(r.endWorst / 1e3)}k incl. unsold, ${r.counts.raise} raises`);
       }

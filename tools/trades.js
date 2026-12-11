@@ -149,6 +149,10 @@ function geValue(open) { return (open || []).reduce((s, o) => s + (o.asked > 0 &
 // curHi = buyers' price now, curLo = sellers' price now, p4h, failed/why), or null; alt: a free pick { id, name, p4h } or null;
 // net(price, id): price after tax. Returns { act: keep|raise|lower|switch|cancel, price?, alt?, text }.
 const STALL = 1800, SWAP = 3600, CHECK = 7200, LADDER_STEPS = [0, 0.25, 0.5, 0.75];
+// Dec 11 (Sam): the stuck-bid rule for both modes: switch to the best free pick only if it is worth at least 10% more
+// than this item at the new bid, else raise (raise-study.js, 8 Dec 18:05 to 11 Dec 07:25, incl. unsold: main 19.4m today's
+// rule, 20.2m switch on any gain, 21.1m at 1.1x, 21.3m at 1.5x; Hardcore 27.3m any gain, 27.5m at 1.1x)
+const RAISE_RULE = { rel: true, relBy: 1.1 };
 function adviseOffer(o, r, now, alt, net, rule) {
   net = net || ((p) => p); rule = rule || {};
   const since = now - Math.max(o.at || 0, o.start || 0), age = now - (o.start || now), m = (x) => Math.round(x / 60);
@@ -370,6 +374,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED };
+const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

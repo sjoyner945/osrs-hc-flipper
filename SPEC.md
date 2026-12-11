@@ -464,3 +464,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
      by 40–460% and lost on 10 Dec at 30m (2.20m vs 2.58m), 1h (−2.63m vs 4.28m), 2h (5.68m vs 6.65m) and 8h (−11.73m vs
      4.02m); 4h gained (5.29m vs 4.90m). The main game keeps the table. Its candidates (search per gap, profit 10, safer
      profit 20) join the nightly comparison (results/weights-daily-main.json; 10 Dec counts as chosen).
+- Dec 11, 2026 (Sam): one stuck-bid rule for both modes, Trades.RAISE_RULE = { rel: true, relBy: 1.1 }: a bid stuck for
+  30 minutes switches to the best free pick only if that pick is worth at least 10% more per 4h than this item at the
+  screener's new bid; otherwise it is raised. raise-study.js, 8 Dec 18:05 to 11 Dec 07:25, incl. unsold, summed over
+  30m–4h and 30%/all trading: main today's rule 19.4m, any gain 20.2m, 1.1x 21.1m, 1.25x 21.1m, 1.5x 21.3m; Hardcore
+  any gain 27.3m, 1.1x 27.5m, 1.25x 27.4m, 1.5x 27.4m. The page's offers panel (Hardcore) and the simulations (weight,
+  pool and nightly studies, both modes) use it.

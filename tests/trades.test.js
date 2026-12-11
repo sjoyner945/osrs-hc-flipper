@@ -265,3 +265,11 @@ test("raise limit (Dec 10, Sam, live in Hardcore): raise a stalled bid only if i
   assert.equal(adviseOffer(o, Object.assign({}, r, { p4h: 40000 }), now, alt, null, { rel: true }).price, 235);
   assert.equal(adviseOffer(o, r, now, null, null, { rel: true }).price, 235);   // nothing better free: raise
 });
+
+test("stuck-bid rule (Dec 11, both modes): switch only if the free pick is worth 10% more", () => {
+  const { adviseOffer, RAISE_RULE } = require("../tools/trades.js"), now = 100000;
+  const o = { id: "444", buy: true, price: 223, asked: 100, qty: 0, start: now - 1800, at: now - 1800, listed: true };
+  const r = { ok: true, buy: 235, sell: 250, p4h: 20000 };
+  assert.equal(adviseOffer(o, r, now, { id: "1", name: "A", p4h: 21000 }, null, RAISE_RULE).act, "raise");    // 5% more: raise
+  assert.equal(adviseOffer(o, r, now, { id: "1", name: "A", p4h: 23000 }, null, RAISE_RULE).act, "switch");   // 15% more: switch
+});
