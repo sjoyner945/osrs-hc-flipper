@@ -483,3 +483,19 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   30% and its box. The fill check now compares Edd's fills with the 100% rule.
 - Dec 11, 2026 (Sam, later): the main game also assumes all of the trading at our price (share 100%, was 30%), for the
   same reason. The share box is hidden in both modes; core.js still takes `share` and defaults to 30 if none is given.
+- Dec 11, 2026 (Edd, via Sam): a sale can go unrecorded. On 10 Dec his 1,000 Ruby bolts (e) at 554 and 14,000 Zulrah's
+  scales at 49 sold and were collected between 21:04 and 03:24 UTC, when neither Flipping Utilities nor the GE slot
+  history recorded anything, so "To list" kept telling him to list them and his profit missed about 174k.
+  `Trades.vanishedListings` finds sell listings that left his slots while still SELLING with nothing recorded for them
+  (no sale of the item ±10 minutes around the gap) and no relist within 30 minutes. `gapSales` counts each as sold at
+  its own price when buyers paid at least that much for at least that many units meanwhile (page: the wiki's hourly
+  timeseries for the item; backtest: the archived five-minute blocks); the rest are "ended": no profit, but off "To
+  list" (`unlistedOf`'s new `ended` argument). On his 10–11 Dec data: those two counted as sold (+177k), three small
+  ones ended.
+- Dec 11, 2026 (Sam): trade history on the Real trades tab: every tracked buy and sale, newest first, like the GE's
+  history (item, quantity × price each, total, time, where it came from), for Edd to check against the game. Anyone
+  with the read key can add a missing trade, hide a wrong one, say a vanished listing sold ("It sold") or didn't
+  ("Didn't sell"), and undo. Edits go through the receiver's page-view route as lines `{ at: 0, type: "manual", op, … }`,
+  which land in their own file, `views-1970-01-01.jsonl` (`Trades.MANUAL_FILE`), so the receiver needs no redeploy and
+  the backtest's view matching never reads them. `Trades.applyEdits` / `allTrades` apply them on the page and in the
+  backtest's trades summary (new totals: salesAssumed, tradesAdded, tradesHidden, listingsEnded).

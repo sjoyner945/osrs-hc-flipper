@@ -228,6 +228,20 @@ async function realTrades(meta) {
   const accounts = (list.files || []).map((f) => String(f.name).replace(/\.json$/i, "")).filter((n) => n !== "ge-slots");
   const fileOffers = offers, merged = T.mergeSlotTrades(fileOffers, T.tradesFromSlots(snaps, (snap) => T.geSlotsOf(snap, accounts)));
   offers = merged.offers;
+  // Dec 11: listings that went while nothing was recording count as sold when the archived blocks show buyers at their
+  // price meanwhile, and the trade tape's edits (views-1970-01-01.jsonl) apply, as on the page (trades.js allTrades)
+  const ad5 = path.join(DIR, "archive"), five5 = {};
+  for (const f of fs.existsSync(ad5) ? fs.readdirSync(ad5).filter((f) => f.startsWith("five-" + mode + "-")) : []) Object.assign(five5, readGz(path.join(ad5, f), {}));
+  const blocks5 = Object.keys(five5).map(Number).sort((a, b) => a - b).map((t) => ({ t, d: five5[t] }));
+  let edits = [];
+  try {
+    let txt = null;
+    for (let i = 0; i < 3 && txt == null; i++) { try { const r = await fetch(url + sep + "kind=views&name=" + encodeURIComponent(T.MANUAL_FILE)); if (r.ok) txt = await r.text(); } catch (e) { /* retry */ } }
+    for (const line of (txt || "").split("\n")) { if (!line.trim()) continue; try { edits.push(JSON.parse(line)); } catch (e) { /* skip a bad line (or "no such file") */ } }
+  } catch (e) { console.warn("trade edits: not read"); }
+  const vanished = T.vanishedListings(snaps, (snap) => T.geSlotsOf(snap, accounts), offers);
+  const every = T.allTrades(offers, vanished, T.buyersFromFive(blocks5), edits);
+  offers = every.offers;
   // what Edd's page showed (Dec 8): views shared as CONFIG.tradesViewer, for the days he traded and the day before;
   // matched to his buys in the summary only, never written to the data branch
   let views = null;
@@ -247,7 +261,7 @@ async function realTrades(meta) {
   for (const o of offers) (byDay[day(o.start)] = byDay[day(o.start)] || { offers: [], flips: [] }).offers.push(o);
   for (const f of flips) (byDay[day(f.sold)] = byDay[day(f.sold)] || { offers: [], flips: [] }).flips.push(f);
   for (const d in byDay) out[d] = T.summarise(byDay[d].offers, byDay[d].flips, records, views && views.filter((v) => day(v.at) === d));
-  const all = Object.assign(T.summarise(offers, flips, records, views), { tradesFromSlots: merged.added, fileOffers: fileOffers.length });
+  const all = Object.assign(T.summarise(offers, flips, records, views), { tradesFromSlots: merged.added, fileOffers: fileOffers.length, salesAssumed: every.assumed, tradesAdded: every.added, tradesHidden: every.hidden.size, listingsEnded: every.ended.length });
   fs.mkdirSync(path.join(DIR, "trades"), { recursive: true });
   // test 2 (spec v2, Dec 9): the backtest's fill rule replayed at Edd's real buys over the archived five-minute
   // blocks; totals only (trades/fillcheck-hc.json)

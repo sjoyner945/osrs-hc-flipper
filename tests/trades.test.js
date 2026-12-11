@@ -273,3 +273,53 @@ test("stuck-bid rule (Dec 11, both modes): switch only if the free pick is worth
   assert.equal(adviseOffer(o, r, now, { id: "1", name: "A", p4h: 21000 }, null, RAISE_RULE).act, "raise");    // 5% more: raise
   assert.equal(adviseOffer(o, r, now, { id: "1", name: "A", p4h: 23000 }, null, RAISE_RULE).act, "switch");   // 15% more: switch
 });
+
+// Dec 11: listings that went while nothing was recording, and the trade tape's edits (synthetic data)
+const slotLine = (slot, o) => "geoffer.rsprofile.p1." + slot + "=" + JSON.stringify(o);
+const snap = (at, slots) => ({ at, lines: ["rsprofile.rsprofile.p1.displayName=Acct"].concat(Object.entries(slots).map(([k, o]) => slotLine(k, o))) });
+const parseS = (x) => T.geSlotsOf(x, ["Acct"]);
+const sellX = (sold) => ({ itemId: 500, quantitySold: sold, totalQuantity: 1000, price: 554, spent: sold * 554, state: "SELLING" });
+const H = 3600;
+test("vanished listings: gone unseen, not relisted, nothing recorded", () => {
+  const snaps = [snap(10 * H, { 6: sellX(0) }), snap(16 * H, {})];
+  const v = T.vanishedListings(snaps, parseS, []);
+  assert.equal(v.length, 1); assert.equal(v[0].id, "500"); assert.equal(v[0].left, 1000); assert.equal(v[0].gone, 16 * H);
+  // relisted at a new price within 30 minutes: a cancel, not a vanish
+  assert.equal(T.vanishedListings([snap(10 * H, { 6: sellX(0) }), snap(10 * H + 300, { 2: Object.assign(sellX(0), { price: 550 }) })], parseS, []).length, 0);
+  // a recorded sale of the item in between: not vanished
+  assert.equal(T.vanishedListings(snaps, parseS, [{ id: "500", buy: false, qty: 1000, at: 12 * H, start: 10 * H }]).length, 0);
+  // completed in view (SOLD) is not vanished
+  assert.equal(T.vanishedListings([snap(10 * H, { 6: Object.assign(sellX(1000), { state: "SOLD" }) }), snap(11 * H, {})], parseS, []).length, 0);
+});
+test("gap sales: counted when buyers paid the price meanwhile, else handled for To list", () => {
+  const v = T.vanishedListings([snap(10 * H, { 6: sellX(200) }), snap(16 * H, {})], parseS, []);
+  const blocks = [{ t: 10 * H, d: {} }, { t: 11 * H, d: { 500: [500, 10, 560, 900] } }, { t: 12 * H, d: { 500: [500, 10, 540, 5000] } }];
+  const enough = T.gapSales(v, T.buyersFromFive(blocks)), none = T.gapSales(v, T.buyersFromFive([blocks[0], blocks[2]]));
+  assert.equal(enough.sales.length, 1); assert.equal(enough.sales[0].qty, 800); assert.equal(enough.sales[0].price, 554); assert.ok(enough.sales[0].assumed);
+  assert.equal(none.sales.length, 0); assert.equal(none.ended.length, 1);
+  // hourly series (page): the same
+  const ser = { 500: [{ timestamp: 10 * H, avgHighPrice: null, highPriceVolume: 0 }, { timestamp: 11 * H, avgHighPrice: 560, highPriceVolume: 900 }] };
+  assert.equal(T.gapSales(v, T.buyersFromHours(ser)).sales.length, 1);
+  // To list: bought 1000, 200 sold in view, the rest vanished -> nothing left to list either way
+  const buys = [{ uuid: "b1", id: "500", buy: true, qty: 1000, asked: 1000, price: 420, start: 9 * H, at: 9.5 * H, closed: true }];
+  const sold200 = { uuid: "s1", id: "500", buy: false, qty: 200, asked: 1000, price: 554, start: 10 * H, at: 10 * H, closed: false };
+  assert.equal(T.unlistedOf(buys.concat(sold200), [], 17 * H, 48).length, 1);
+  assert.equal(T.unlistedOf(buys.concat(sold200), [], 17 * H, 48, none.ended).length, 0);
+  assert.equal(T.unlistedOf(buys.concat(sold200, enough.sales), [], 17 * H, 48, enough.ended).length, 0);
+});
+test("tape edits: add, remove, hide, unhide, it sold, didn't sell", () => {
+  const e = (t, op, f) => Object.assign({ type: "manual", at: 0, t, op }, f);
+  const rec = [{ uuid: "r1", id: "7", buy: true, qty: 5, asked: 5, price: 10, start: 100, at: 110, closed: true }];
+  const v = [{ key: "gap-6-36000-500", id: "500", slot: 6, price: 554, total: 1000, sold: 0, left: 1000, last: 36000, gone: 57600 }];
+  const no = () => 0;
+  let a = T.allTrades(rec, v, no, [e(1, "add", { mid: "m1", trade: { id: 9, buy: false, qty: 3, price: 20, t: 200 } })]);
+  assert.equal(a.offers.length, 2); assert.ok(a.offers.find((o) => o.uuid === "man-m1").manual); assert.equal(a.ended.length, 1);
+  a = T.allTrades(rec, v, no, [e(1, "add", { mid: "m1", trade: { id: 9, buy: false, qty: 3, price: 20, t: 200 } }), e(2, "remove", { mid: "m1" })]);
+  assert.equal(a.offers.length, 1);
+  a = T.allTrades(rec, v, no, [e(1, "hide", { uuid: "r1" })]); assert.equal(a.offers.length, 0); assert.equal(a.hiddenOffers.length, 1);
+  a = T.allTrades(rec, v, no, [e(1, "hide", { uuid: "r1" }), e(2, "unhide", { uuid: "r1" })]); assert.equal(a.offers.length, 1);
+  a = T.allTrades(rec, v, no, [e(1, "sold", { uuid: v[0].key })]); assert.equal(a.offers.filter((o) => o.assumed).length, 1); assert.equal(a.ended.length, 0);
+  a = T.allTrades(rec, v, () => 5000, [e(1, "hide", { uuid: v[0].key })]); assert.equal(a.offers.filter((o) => o.assumed).length, 0); assert.equal(a.ended.length, 1); assert.ok(a.ended[0].denied);
+  // bad adds are ignored; other view lines are ignored
+  a = T.allTrades(rec, [], no, [e(1, "add", { mid: "x", trade: { id: 9, qty: 0, price: 5, t: 1 } }), { who: "Edd", at: 5, picks: [] }]); assert.equal(a.offers.length, 1);
+});

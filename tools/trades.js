@@ -141,6 +141,96 @@ function mergeSlotTrades(fileOffers, slotOffers) {
   return { offers: out.sort((a, b) => a.start - b.start || a.at - b.at), added };
 }
 
+// Dec 11 (Edd: "it tells me to list ruby bolts even though I've sold them"): a listing can finish and be collected
+// while nothing is recording (RuneLite not running on his PC overnight). Flipping Utilities then has no sale, and the
+// slot history only sees the listing go. vanishedListings finds them: a sell offer that left the slots while still
+// SELLING with some left, with no sale of the item recorded in offers between its last sighting and its going (±10
+// minutes), and not relisted within 30 minutes (a quick relist means it was cancelled to change the price). Returns
+// [{ key, id, slot, price, total, sold, left, last, gone }]; key is stable, for the tape's edits.
+function vanishedListings(snapshots, parse, offers) {
+  const snaps = (snapshots || []).filter((x) => x && typeof x.at === "number").slice().sort((a, b) => a.at - b.at);
+  const side = (st) => /BUY/.test(st) ? "buy" : /SELL|SOLD/.test(st) ? "sell" : "";
+  const seen = snaps.map((s) => ({ at: s.at, slots: parse(s) || {} }));
+  const open = {}, out = [], SLOP = 600, RELIST = 1800;
+  const ended = (o, gone) => {
+    if (o.side !== "sell" || o.state !== "SELLING" || !(o.total > o.sold)) return;
+    const relisted = seen.some((v) => v.at >= gone && v.at <= gone + RELIST && Object.values(v.slots).some((x) => String(x.id) === o.id && side(x.state) === "sell"));
+    if (relisted) return;
+    const recorded = (offers || []).some((m) => !m.buy && m.id === o.id && (m.at || m.start) >= o.last - SLOP && (m.at || m.start) <= gone + SLOP);
+    if (recorded) return;
+    out.push({ key: "gap-" + o.slot + "-" + o.last + "-" + o.id, id: o.id, slot: o.slot, price: o.price, total: o.total, sold: o.sold, left: o.total - o.sold, last: o.last, gone });
+  };
+  for (const { at, slots } of seen) {
+    for (const k of Object.keys(open)) { const o = open[k], x = slots[k];
+      if (!x || String(x.id) !== o.id || side(x.state) !== o.side || x.price !== o.price || x.total !== o.total || x.sold < o.sold) { ended(o, at); delete open[k]; } }
+    for (const k in slots) { const x = slots[k]; if (!x.total || !side(x.state)) continue;
+      let o = open[k]; if (!o) open[k] = o = { slot: +k, id: String(x.id), side: side(x.state), price: x.price, total: x.total };
+      o.sold = x.sold; o.state = x.state; o.last = at; }
+  }
+  return out;
+}
+// units bought at or above a price between two times, from the wiki's hourly timeseries per item ({ id: [{ timestamp,
+// avgHighPrice, highPriceVolume }] }, fetched by the page for the few vanished items) or five-minute blocks
+// ([{ t, d: { id: [lo, loVol, hi, hiVol] } }], the backtest's archive). null when they don't cover the time.
+function buyersFromHours(series) {
+  return (id, price, t0, t1) => { const s = series && series[id]; if (!s || !s.length || s[0].timestamp > t0) return null;
+    let v = 0; for (const x of s) if (x.timestamp + 3600 > t0 && x.timestamp < t1 && x.avgHighPrice != null && x.avgHighPrice >= price) v += x.highPriceVolume || 0; return v; };
+}
+function buyersFromFive(blocks) {
+  return (id, price, t0, t1) => { if (!blocks || !blocks.length || blocks[0].t > t0) return null;
+    let v = 0; for (const b of blocks) { if (b.t + 300 <= t0) continue; if (b.t >= t1) break; const x = b.d[id]; if (x && x[2] != null && x[2] >= price) v += x[3] || 0; } return v; };
+}
+// each vanished listing becomes a sale at its own price (assumed: true) when buyersAt shows at least that many units
+// bought at or above it meanwhile, or when the tape confirmed it ("It sold"); unless the tape said it didn't. The rest
+// come back as ended: no profit counted, but off the "To list" list (sold or taken back, either way handled).
+// edits: applyEdits(...).gap ({ confirmed: Set, denied: Set } of keys).
+function gapSales(vanished, buyersAt, edits) {
+  const sales = [], ended = [], ok = (edits && edits.confirmed) || new Set(), no = (edits && edits.denied) || new Set();
+  for (const v of vanished || []) {
+    const seen = buyersAt ? buyersAt(v.id, v.price, v.last, v.gone) : null;
+    const sold = !no.has(v.key) && (ok.has(v.key) || (seen != null && seen >= v.left));
+    if (sold) sales.push({ uuid: v.key, id: v.id, name: null, buy: false, qty: v.left, asked: v.total, price: v.price, start: v.last, at: v.gone, state: "SOLD", closed: true,
+      assumed: true, confirmed: ok.has(v.key), buyersSeen: seen });
+    else ended.push(Object.assign({ buyersSeen: seen, denied: no.has(v.key) }, v));
+  }
+  return { sales, ended };
+}
+
+// Dec 11 (Sam): the trade tape lists Edd's trades like the GE's own history so he can check them, add one that's
+// missing or hide one that's wrong. Each edit is a line { v: 1, at: 0, type: "manual", who, t (when made), op, ... }
+// sent through the receiver's page-view route; at 0 puts them all in their own file, views-1970-01-01.jsonl, so the
+// receiver needs no redeploy and the backtest's view matching (days he traded only) never reads them.
+//   op "add":    mid, trade { id, buy, qty, price, t }   a trade the trackers missed
+//   op "remove": mid                                      take back an added trade
+//   op "hide":   uuid                                     a recorded trade that is wrong (or an assumed sale that didn't happen)
+//   op "unhide": uuid                                     undo hide
+//   op "sold":   uuid (a vanished listing's key)          "It sold": count it at its listing price
+// Later edits win. Returns { added: [offers], hidden: Set, gap: { confirmed, denied } }.
+const MANUAL_FILE = "views-1970-01-01.jsonl";
+function applyEdits(lines) {
+  const adds = new Map(), hidden = new Set(), confirmed = new Set();
+  for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
+    if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
+      if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
+        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null }); }
+    else if (e.op === "remove" && e.mid) adds.delete(e.mid);
+    else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
+    else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));
+    else if (e.op === "sold" && e.uuid) { confirmed.add(String(e.uuid)); hidden.delete(String(e.uuid)); }
+  }
+  const gapHidden = new Set([...hidden].filter((u) => u.startsWith("gap-")));
+  return { added: [...adds.values()], hidden, gap: { confirmed, denied: gapHidden } };
+}
+// every trade in one list: recorded offers (Flipping Utilities + slot history), sales assumed or confirmed for
+// vanished listings, and added ones, less the hidden; ended = vanished listings not counted as sales (handled for
+// "To list"). Sorted by start time, as offersOf.
+function allTrades(merged, vanished, buyersAt, lines) {
+  const ed = applyEdits(lines), g = gapSales(vanished, buyersAt, ed.gap);
+  const every = merged.concat(g.sales, ed.added).sort((a, b) => a.start - b.start || a.at - b.at);
+  return { offers: every.filter((o) => !ed.hidden.has(String(o.uuid))), hiddenOffers: every.filter((o) => ed.hidden.has(String(o.uuid))), ended: g.ended,
+    hidden: ed.hidden, assumed: g.sales.length, added: ed.added.length };
+}
+
 // Dec 10 (Sam): what Edd's open GE offers hold, in gp, for the 25% limit: each offer's size × its price (a buy's coins,
 // spent or not; a sale's items at the list price). Offers with no known price count nothing.
 function geValue(open) { return (open || []).reduce((s, o) => s + (o.asked > 0 && o.price > 0 ? o.asked * o.price : 0), 0); }
@@ -232,8 +322,9 @@ function adviseOffer(o, r, now, alt, net, rule) {
 
 // bought but not yet sold or listed (Dec 8, "To list"): completed buys of the last `hours` hours, less what has sold
 // (first-in-first-out, as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
-// openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }].
-function unlistedOf(offers, open, now, hours) {
+// openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }]. ended (Dec 11): listings that went while
+// nothing was recording and aren't counted as sales (allTrades), which count as handled too.
+function unlistedOf(offers, open, now, hours, ended) {
   // per item: completed buys as lots; every sale since the item's first buy started comes off the oldest lots. (Not
   // matched in time order: a sale of stock collected from a buy still filling ends before that buy's last update.)
   const lots = new Map(), sold = new Map(), first = new Map(), from = now - (hours || 48) * 3600;
@@ -242,6 +333,7 @@ function unlistedOf(offers, open, now, hours) {
     first.set(o.id, Math.min(first.get(o.id) == null ? Infinity : first.get(o.id), o.start || o.at)); }
   for (const o of offers) if (!o.buy && o.qty > 0 && first.has(o.id) && (o.at || o.start) >= first.get(o.id)) sold.set(o.id, (sold.get(o.id) || 0) + o.qty);
   for (const o of open || []) if (!o.buy) sold.set(o.id, (sold.get(o.id) || 0) + Math.max(0, o.asked - o.qty));   // listed now counts as handled
+  for (const v of ended || []) if (first.has(v.id) && v.gone >= first.get(v.id)) sold.set(v.id, (sold.get(v.id) || 0) + v.left);
   const out = [];
   for (const [id, q] of lots) {
     q.sort((a, b) => a.at - b.at);
@@ -387,6 +479,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE };
+const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
