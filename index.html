@@ -1506,7 +1506,7 @@ function rtTape() {
   for (const o of RT.offers) addO(o, false);
   for (const o of RT.hiddenOffers || []) addO(o, true);
   for (const v of RT.ended || []) rowsT.push({ k: v.key, t: v.gone, cls: "x", side: "Gone", id: v.id, qty: v.left, price: v.price, hid: false,
-    tag: [v.denied ? "didn't sell" : "check", !v.denied],
+    tag: [v.denied ? "didn't sell" : "check", !!v.denied],
     from: v.denied ? "Listing went while nothing was recording; you said it didn't sell." : "Listing went while nothing was recording, and buyers didn't clearly pay this much. Did it sell?",
     act: v.denied ? ["Undo", () => rtEdit("unhide", { uuid: v.key })] : ["It sold", () => rtEdit("sold", { uuid: v.key })] });
   const list = rowsT.filter((r) => r.t >= from).sort((a, b) => b.t - a.t);
