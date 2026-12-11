@@ -29,7 +29,7 @@ Game mode: Hardcore (`/api/v2/osrs-hc/`, no tax) or main game (`/api/v2/osrs/`, 
 - **margin** = net(list) − bond fee − buy, at the offer prices (after the queue step).
 - **fill time** = max(Q ÷ (share × VL ÷ 4), Q ÷ (share × VH ÷ 4)). **fillQ** = min(Q, share × VL, share × VH). **p4h** = fillQ × margin.
 
-Settings (defaults): cash 100k, buy slots 4, share 30%, max hours to fill 4, minimum quantity 1, minimum units each side 5, minimum gp on the quieter side 50k.
+Settings (defaults): cash 100k, buy slots 4, share 30% (main game; Hardcore is fixed at 100% from Dec 11 and the box is hidden), max hours to fill 4, minimum quantity 1, minimum units each side 5, minimum gp on the quieter side 50k.
 
 ## Step 1: quantity and prices
 
@@ -475,4 +475,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   sellFloor, sellUp. raise-study.js --sell, 8 Dec 18:05 to 11 Dec 09:55, incl. unsold, 30m–4h × 30%/all trading:
   Hardcore today 28.9m, wait 1h before cutting 28.0m, floor at cost +1% 27.3m, relist up when buyers pay 2%+ more 29.3m
   (+1%, better at 6 of 8 settings), all three 26.8m. Main today 22.2m, wait 1h 22.7m, floor 22.6m, up 2% 22.3m, all
-  three 23.1m (+4%, better at 5 of 8). Sam to decide.
+  three 23.1m (+4%, better at 5 of 8). Sam's call (Dec 11): keep the listing rules as they are; the options stay off.
+- Dec 11, 2026 (Sam): Hardcore assumes all of the trading at our price (share 100%, was 30%): Edd bids 1 gp above
+  the rest, so he is first in line. Evidence: the fill check on 115 of his buy offers, about 41.8k units bought where
+  the 30% rule expected about 10.4k, median fill 0.5h against 1.8h expected. The page hides the share box in Hardcore
+  (`shareVal()`), the backtest's Hardcore setting is 100, and the simulation's default share is 1. The main game keeps
+  30% and its box. The fill check now compares Edd's fills with the 100% rule.

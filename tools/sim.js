@@ -2,7 +2,7 @@
 // screener the way Edd does: a check every 30 minutes through the day (none overnight, offers left in), and at each
 // check it follows the Edd's offers advice (Trades.adviseOffer: raise a stalled bid, cancel and switch, lower a listing
 // down the ladder), lists anything bought (Trades.adviseListing), and fills free GE slots with the screener's picks.
-// Offers fill between checks from the real five-minute trades, at the same share of volume as the backtest.
+// Offers fill between checks from the real five-minute trades, at a share of volume (default 1: all of it, as Hardcore since Dec 11).
 //
 // Inputs come from the backtest data branch: the screener's state at each check is that run's records (every ranked
 // item, and since Dec 8 every excluded one), and the prices are the archived five-minute blocks.
@@ -11,7 +11,7 @@
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const T = require("./trades.js");
 
-const DEFAULTS = { cash: 10e6, geSlots: 8, share: 0.3, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30, grid: false, offsetMin: 0, staleMin: 45 };
+const DEFAULTS = { cash: 10e6, geSlots: 8, share: 1, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30, grid: false, offsetMin: 0, staleMin: 45 };
 
 const hourIn = (ts, tz) => +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(ts * 1000));
 const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.dayEnd ? h >= o.dayStart && h < o.dayEnd : h >= o.dayStart || h < o.dayEnd; };
