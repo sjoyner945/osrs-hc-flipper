@@ -607,3 +607,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   rune 2), none lost money, median 93-98% back after 30 minutes. Most are over within 5-10 minutes (coal 12 Dec 09:00:
   one window of 32,368 at 47%, then almost no trades), so an alert is mostly too late: a standing low bid is the way.
   The replay's fill model flatters thin two-tier items (raw tuna, swordfish), which is why the all-dumps total looks big.
+- Dec 12, 2026 (Sam: not finding the right metric). tools/analysis/dump-money.js ranks dumps by what one account could
+  have made: units 15%+ under normal (either side), cheapest first, up to the buy limit and half of what traded at 90%+
+  of normal in the 2 hours after, times how far the price came back. Over 7-12 Dec only 3 dumps were worth 1m+ and 9
+  worth 500k+, and they are concentrated: of dumps worth 200k+, coal 5.8m (5 of the top 7) and iron ore 2.0m lead,
+  then burnt page 1.9m and a long tail of ~0.2-1m items. Without the sell-back cap, thin items (ice sack, diamond
+  bolts, divine ranging) looked big but could not have been sold back.

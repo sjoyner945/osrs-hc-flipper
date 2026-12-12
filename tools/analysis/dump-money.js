@@ -4,7 +4,8 @@
    both sides over the 2h before), on either side (sold into bids, or cheap listings bought), times how far the price
    came back: the median price 30-120 minutes after the last cheap window, capped at normal. Cheap windows of one item
    up to 10 minutes apart are one event; events over an hour long are left out (that is how the item trades, not a
-   dump), as are items under 20 gp. "One account" takes the cheapest units first, up to the buy limit. Usage: node tools/analysis/dump-money.js <data-dir> [top] */
+   dump), as are items under 20 gp. "One account" takes the cheapest units first, up to the buy limit and half of what traded at 90%+ of normal in the 2
+   hours after (what could really be sold back). Usage: node tools/analysis/dump-money.js <data-dir> [top] [out.json] */
 "use strict";
 const R = require("./replay.js");
 const [dir, topN] = process.argv.slice(2), ctx = R.load(dir, "hc"), ts = ctx.own.ts, N = ts.length, meta = ctx.meta;
@@ -35,11 +36,14 @@ for (const e of ev) {
   const back = Math.min(e.ref, med(a)), units = e.w.reduce((s, w) => s + w[1], 0), cost = e.w.reduce((s, w) => s + w[0] * w[1], 0);
   const money = e.w.reduce((s, w) => s + w[1] * Math.max(0, back - w[0]), 0);
   // what one account could have made: the cheapest units first, up to the buy limit
-  let left = lim, one = 0; for (const w of e.w.slice().sort((p, q) => p[0] - q[0])) { const u = Math.min(left, w[1]); one += u * Math.max(0, back - w[0]); left -= u; if (left <= 0) break; }
-  out.push({ name: (meta.map[e.id] && meta.map[e.id].n) || e.id, t: ts[e.first], mins: (e.last - e.first + 1) * 5, ref: Math.round(e.ref), avg: Math.round(cost / units),
+  // and what could be sold back: half of what traded at 90%+ of normal in the 2 hours after
+  let sellable = 0; for (let i = e.last + 1; i < Math.min(N, e.last + 25); i++) { const x = at(i); if (!x) continue; if (x[1] && x[0] >= e.ref * 0.9) sellable += x[1]; if (x[3] && x[2] >= e.ref * 0.9) sellable += x[3]; }
+  let left = Math.min(lim, Math.floor(sellable / 2)), one = 0; for (const w of e.w.slice().sort((p, q) => p[0] - q[0])) { const u = Math.min(left, w[1]); one += u * Math.max(0, back - w[0]); left -= u; if (left <= 0) break; }
+  out.push({ id: e.id, mins0: 0, name: (meta.map[e.id] && meta.map[e.id].n) || e.id, t: ts[e.first], mins: (e.last - e.first + 1) * 5, ref: Math.round(e.ref), avg: Math.round(cost / units),
     units, back: Math.round(back), backPct: +(back / e.ref).toFixed(2), all: Math.round(money), money: Math.round(one), limit: meta.map[e.id] && meta.map[e.id].l });
 }
 out.sort((p, q) => q.money - p.money);
 const days = (ts[N - 1] - ts[24]) / 86400;
 console.log("events", out.length, "over", days.toFixed(1), "days; worth 1m+:", out.filter((x) => x.money >= 1e6).length, "500k+:", out.filter((x) => x.money >= 5e5).length);
+if (process.argv[4]) require("fs").writeFileSync(process.argv[4], JSON.stringify(out.slice(0, 60)));
 for (const x of out.slice(0, +(topN || 25))) console.log(x.name.padEnd(24), new Date(x.t * 1000).toISOString().slice(5, 16), (x.mins + "m").padStart(5), "normal", String(x.ref).padStart(6), "cheap avg", String(x.avg).padStart(6), "units", String(x.units).padStart(7), "limit", String(x.limit).padStart(6), "back to", Math.round(x.backPct * 100) + "%", "one account", (x.money / 1e6).toFixed(2) + "m", "everyone", (x.all / 1e6).toFixed(2) + "m");
