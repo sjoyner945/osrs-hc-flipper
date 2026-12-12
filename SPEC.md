@@ -564,3 +564,22 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   4 items picked before 11 Dec made 0.3–0.6m a day on those days and −0.4 to +0.1m a day after. Coal on its own: 9
   dumps (15–32k units on 9, 10 and 12 Dec), a standing bid 20–50% under made 1.2–1.7m over 4.7 days with 2–3m tied up
   (3–5 trades; picked with hindsight).
+- Dec 12, 2026 (Sam, after Edd lost on Hardcore iron ore and Infinity boots; tests only, nothing live changes). Iron
+  ore was picked at 15:45 on 11 Dec while down 19% over the day (falling ~1%/h, which check 13 lets through over a 30
+  minute hold); it fell from 77 to 47 by the morning. The boots (bought 750,001, sold 701,578) had no buyers in the past
+  hour, so "the market" for buyers was the 4h VWAP (820–848k) while sellers dumped at 750–785k. Two test options in
+  core.js, off by default: `fall24` (check 15: leave out items down more than that over 24h) and `thinHi` ("skip",
+  check 16: leave out items whose buyers' side was thin in the past hour, as the core defines thin; "anchor": list no
+  higher than the latest sellers' price plus the 24h average spread; "last": the latest buyers' price, not tested as it
+  would have listed the boots higher). tools/analysis/fix-test.js, play-like-Edd, 8 Dec 18:00 – 12 Dec 13:00, 10m, live
+  weights, incl. unsold, all trading / 30%: today 18.74m / 5.35m over the 4 check gaps; fall24 5–20% 17.70–18.48m (no
+  help: the falling filter is not proposed); anchor 19.36m / 5.97m; skip 20.64m / 7.09m (more at every gap, 9 of 16
+  day-and-gap cells); fall10 + skip 20.37m / 6.46m. Proposed to Sam: "skip".
+- Dec 12, 2026 (Sam: catch dumps as they happen). tools/analysis/dump-react.js replays a phone alarm on the five-minute
+  trades: alarm when sellers sell ≥ depth under the 2h median, worth ≥ size; Edd bids a few minutes later for 30 minutes
+  (half of what trades at or under his bid, buy limit, 3m), sold at the median 30–120 minutes later. Bid at the dump
+  price beat bidding higher. 30% / 250k+: 37 alarms a day, ~0.4m a day profit reacting 5 minutes later, ~1.5m a day if
+  in the same five minutes (upper bounds); 30% / 500k+: 17 a day, 0.2m / 1.0m; about 1 in 6 caught dumps lost. New
+  tools/dump-alarm.py (+ dump-alarm.service) for Edd's PC: polls the wiki's /latest every minute and /5m every five,
+  alerts through ntfy when 2+ trades in 3 minutes go ≥ depth under the 2h median on an item big enough to matter
+  (settings in ~/.dump-alarm.json; quiet hours; watch list). It only alerts; nothing touches the game.

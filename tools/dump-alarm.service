@@ -1,0 +1,13 @@
+# GE Value Screener dump alarm (see dump-alarm.py). Install to ~/.config/systemd/user/, then:
+#   systemctl --user daemon-reload && systemctl --user enable --now dump-alarm.service
+[Unit]
+Description=GE screener dump alarm: phone alert when a Hardcore item dumps
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/dump-alarm.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

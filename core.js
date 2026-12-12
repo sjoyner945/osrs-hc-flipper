@@ -237,7 +237,13 @@ function engine(S, O) {
       // test (settings mkt: "median"): the middle of the past hour's five-minute prices, each window once, so one dump
       // window can't drag "the market" (Dec 12, Hardcore coal: 32k dumped at ~107 at 09:00 set buyers' VWAP to 175)
       const med_ = O.mkt === "median";
-      const mkt = thinLo ? vw4Lo : med_ ? median(pl) : rl / rlv, mktHi = thinHi ? vw4Hi : med_ ? median(ph) : rh / rhv;
+      const mkt = thinLo ? vw4Lo : med_ ? median(pl) : rl / rlv;
+      let mktHi = thinHi ? vw4Hi : med_ ? median(ph) : rh / rhv;
+      // test (settings thinHi, Dec 12, Hardcore Infinity boots: nobody bought for an hour, so the 4h buyers' VWAP of
+      // 820-848k set the listing while sellers were dumping at 750-785k): "last" = the latest buyers' price in the 4h
+      // window; "anchor" = no higher than the latest sellers' price plus the 24h average spread
+      if (thinHi && O.thinHi === "last") mktHi = hi[hi.length - 1][0];
+      else if (thinHi && O.thinHi === "anchor" && sv && lv) mktHi = Math.min(mktHi, Math.min(mkt, L.low) + Math.max(0, sh / sv - lh / lv));
       // buys stay at or above the market (you want them filled); listings no higher than the market for buyers
       const nowLo = mkt, nowHi = mktHi;
       const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
@@ -362,6 +368,11 @@ function engine(S, O) {
       // logged only: the tag shows where the 6h fall would have failed check 13
       if (drift > 0.5 * margin && margin > 0) fail(13, "Falling ~" + (-slope * 100).toFixed(1) + "% an hour over the last " + slopeWin + ": over a ~" + hrs(holdH) + " hold that eats " + Math.round(100 * drift / margin) + "% of the margin");
       if (margin > 0 && evMargin <= 0 && !failed.includes(13)) fail(14, "Expected to lose money: " + pct(1 - pSell, 0) + " chance the listing doesn't sell in " + hrs(checkH) + ", and cutting the price to get out then costs ~" + gp(unwind) + " each");
+      // tests, off by default (Dec 12, Hardcore Iron ore: picked at 15:45 while down 19% over the day; it kept falling
+      // from 77 to 47 by the next morning): fall24 = the most a 24h fall may be (0.1 = 10%); thinHi "skip" = leave out
+      // items nobody has bought in the past hour
+      if (O.fall24 != null && r.trend != null && r.trend < -O.fall24) fail(15, "Down " + Math.round(-r.trend * 100) + "% over 24h");
+      if (O.thinHi === "skip" && thinHi) fail(16, "Nobody bought it in the last hour");
       r.ok = !why.length;
       return r;
   }
