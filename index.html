@@ -260,7 +260,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 </div>
 
 <section id="offersBox" style="display:grid;gap:10px" aria-labelledby="offH" hidden>
-  <div class="section-head"><h2 id="offH">Your offers</h2><span class="note" id="offNote"></span></div>
+  <div class="section-head"><h2 id="offH">Your offers <button type="button" id="offRefresh" class="lockbtn" style="margin-left:8px;vertical-align:middle" title="Fetch your offers and the latest prices now">Refresh now</button></h2><span class="note" id="offNote"></span></div>
   <div class="panel tbl" id="offList"></div>
 </section>
 
@@ -375,7 +375,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261212d"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261212b"></script>
+<script src="tools/trades.js?v=20261212c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1309,6 +1309,11 @@ $("rtShareSave").addEventListener("click", () => { const n = $("rtShareAs").valu
 $("rtKeySave").addEventListener("click", () => { const k = $("rtKey").value.trim(); if (!k) return;
   try { localStorage.setItem("hcvalue.tradesKey", k); } catch (e) {} $("rtKey").value = ""; rtLoad(true); });
 $("rtRefresh").addEventListener("click", () => rtLoad(true));
+// Dec 12 (Edd: "a pull button which instantly updates it"): his offers and the prices, fetched now rather than at the
+// next 1-minute (offers) or 5-minute (prices) check. RuneLite itself saves offer prices only about every 5 minutes,
+// so a brand-new offer can still show "new" for a few minutes.
+$("offRefresh").addEventListener("click", async () => { const b = $("offRefresh"); b.disabled = true; b.textContent = "Refreshing…";
+  try { await Promise.all([rtLoad(true), load(false)]); } finally { b.disabled = false; b.textContent = "Refresh now"; } });
 document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventListener("click", () => {
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
 async function rtLoad(force) {

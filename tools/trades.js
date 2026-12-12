@@ -43,7 +43,8 @@ function openOffersOf(file) {
 //   geoffer.rsprofile.<profile>.<slot>={"itemId":…,"quantitySold":…,"totalQuantity":…,"price":…,"spent":…,"state":"BUYING"}
 //   rsprofile.rsprofile.<profile>.displayName=<account name>
 // geSlotsOf returns { slot: { id, price, total, sold, state } } for the profile whose name is one of accounts (the
-// Flipping Utilities file names), or the only profile with slots.
+// Flipping Utilities file names), or the only profile with slots when the file names none; {} marked .none when his
+// profile has no slots saved; null (unknown) when his profile can't be told apart.
 function unescapeProp(v) { return v.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, "$1"); }
 function geSlotsOf(file, accounts) {
   const names = {}, byProf = {};
@@ -54,11 +55,29 @@ function geSlotsOf(file, accounts) {
     else if (k[0] === "geoffer" && k[1] === "rsprofile" && k.length === 4) { try { (byProf[k[2]] = byProf[k[2]] || {})[+k[3]] = JSON.parse(v); } catch (e) { /* skip */ } }
   }
   const want = new Set((accounts || []).map((a) => String(a).toLowerCase()));
-  const profs = Object.keys(byProf), pick = profs.find((p) => names[p] && want.has(names[p].toLowerCase())) || (profs.length === 1 ? profs[0] : null);
-  const out = {}; if (!pick) return out;
+  // Dec 12 (Edd: "rabbit snare keeps coming up"): RuneLite sometimes saves the file with none of the account's slots in
+  // it (3 times on 12 Dec, about 5 minutes each), while another profile on the PC still has an old offer saved. The
+  // account's own profile is named, so that snapshot says nothing about his slots: null (unknown), never another
+  // profile's. The only-profile fallback is kept for files with no names at all.
+  const mine = Object.keys(names).filter((p) => want.has(String(names[p]).toLowerCase()));
+  const profs = Object.keys(byProf);
+  // his profile named but no slots saved: an empty GE, or RuneLite mid-save. Marked none (live advice treats it as
+  // unknown; the slot history counts it only if the next snapshot within 15 minutes is empty too, see knownSlots)
+  if (mine.length && !mine.some((p) => byProf[p])) { const e = {}; Object.defineProperty(e, "none", { value: true }); return e; }
+  // no profile of his can be told apart (none named his, or several unnamed): unknown, so nothing is dropped
+  const pick = mine.length ? mine.find((p) => byProf[p]) : !Object.keys(names).length && profs.length === 1 ? profs[0] : null;
+  if (!pick) return null;
+  const out = {};
   for (const slot in byProf[pick]) { const o = byProf[pick][slot];
     out[slot] = { id: String(o.itemId), price: o.price || 0, total: o.totalQuantity || 0, sold: o.quantitySold || 0, spent: o.spent || 0, state: o.state || "" }; }
   return out;
+}
+// Dec 12: the snapshots a slot history can trust, as [{ at, slots }]: unknown ones (null) are skipped, and so is a
+// snapshot with none of his slots when one within the next 15 minutes has them again (RuneLite mid-save, seen 3 times
+// on 12 Dec around 5 minutes each), so offers aren't ended and restarted across it
+function knownSlots(snaps, parse) {
+  const all = snaps.map((s) => ({ at: s.at, slots: parse(s) })).filter((v) => v.slots != null);
+  return all.filter((v, i) => !v.slots.none || !all.slice(i + 1).some((w) => w.at <= v.at + 900 && !w.slots.none));
 }
 // the real offer price for each open offer whose slot holds the same item: price becomes the offer's price, avg keeps
 // the average filled so far
@@ -74,7 +93,7 @@ function applySlots(open, slots) {
 // (an offer placed on mobile) is added, marked fromSlots (its start time is unknown: when RuneLite first saw it).
 // slotsAt: when the slots were sent (unix seconds). Returns { open, dropped, added }.
 function reconcileSlots(open, slots, slotsAt) {
-  if (!slots || !slotsAt) return { open, dropped: 0, added: 0 };
+  if (!slots || !slotsAt || slots.none) return { open, dropped: 0, added: 0 };   // Dec 12: none of his slots saved: unknown
   const side = (st) => /^BUY/.test(st) ? "buy" : /^SELL|^SOLD/.test(st) ? "sell" : "", used = new Set(), out = [];
   let dropped = 0;
   for (const o of applySlots(open, slots)) {
@@ -112,8 +131,8 @@ function tradesFromSlots(snapshots, parse) {
   const open = {}, out = [];
   const emit = (o) => { if (o.sold > 0) out.push({ uuid: "rl-" + o.slot + "-" + o.first + "-" + o.id, id: o.id, name: null, buy: o.side === "buy", qty: o.sold, asked: o.total,
     price: o.spent > 0 ? Math.round(o.spent / o.sold) : o.price, offerPrice: o.price, start: o.first, at: o.lastFill || o.first, state: o.state, closed: CLOSED.has(o.state), fromSlots: true }); };
-  for (const snap of snaps) {
-    const slots = parse(snap) || {};
+  for (const snap of knownSlots(snaps, parse)) {
+    const slots = snap.slots;
     for (const k of Object.keys(open)) { const x = slots[k], o = open[k];
       if (!x || x.id !== o.id || side(x.state) !== o.side || x.price !== o.price || x.total !== o.total || x.sold < o.sold) { emit(o); delete open[k]; } }
     for (const k in slots) {
@@ -150,7 +169,7 @@ function mergeSlotTrades(fileOffers, slotOffers) {
 function vanishedListings(snapshots, parse, offers) {
   const snaps = (snapshots || []).filter((x) => x && typeof x.at === "number").slice().sort((a, b) => a.at - b.at);
   const side = (st) => /BUY/.test(st) ? "buy" : /SELL|SOLD/.test(st) ? "sell" : "";
-  const seen = snaps.map((s) => ({ at: s.at, slots: parse(s) || {} }));
+  const seen = knownSlots(snaps, parse);   // Dec 12: skip unknown and mid-save snapshots
   const open = {}, out = [], SLOP = 600, RELIST = 1800;
   const ended = (o, gone) => {
     if (o.side !== "sell" || o.state !== "SELLING" || !(o.total > o.sold)) return;
@@ -483,6 +502,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, geSlotsOf, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE };
+const API = { geValue, offersOf, openOffersOf, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

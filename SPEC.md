@@ -624,3 +624,19 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   for a fresh chat: "GE screener: current state and handover (12 Dec 2026)".
 - Dec 12, 2026 (Sam): the dump banner is taken off the screener page. The dump work stays in tools/analysis and
   tools/dump-alarm.py (not installed) in case the idea is revived.
+- Dec 12, 2026 (Edd: "rabbit snare keeps coming up", a listing he never made). Cause: RuneLite's settings file on his
+  PC holds GE slots for two game profiles, Hal Raiser and another one with an old Rabbit snare listing (84 of 244 sold
+  at 199) saved since before 12 Dec. Three times on 12 Dec (05:45, 13:05, 20:20, about 5 minutes each) RuneLite saved
+  the file with none of Hal Raiser's slots in it, and `Trades.geSlotsOf` then fell back to "the only profile with
+  slots": Your offers showed the rabbit snare and dropped his real offers ("9 closed outside RuneLite removed"), the
+  slot history ended and restarted his offers (6 extra trades that day) and logged 3 rabbit snare "listings that went
+  unrecorded". Now `geSlotsOf` never reads another profile when his is named: no slots saved for him returns {} marked
+  `none`, which Your offers treats as unknown (`reconcileSlots` leaves his offers as they are), and the slot histories
+  (`knownSlots`: `tradesFromSlots`, `vanishedListings`, fillcheck's `slotPaths`) skip such a snapshot when one within
+  the next 15 minutes has his slots again (an empty GE that stays empty still counts, so overnight sales are still
+  found). A profile that can't be told apart returns null (unknown). On his 12 Dec slot file: trades from slots 54 → 48,
+  rabbit snare trades 3 → 0, vanished listings 19 → 16 (the 3 rabbit snare ones). Tests added.
+- Dec 12, 2026 (Edd: "a pull button which instantly updates it?"): a "Refresh now" button on Your offers fetches his
+  offers and the prices at once (they refresh by themselves every minute and every 5 minutes). Most of the wait is on
+  his PC: RuneLite saves its GE slots about every 5 minutes (12 Dec: median 318 s between changes), so a brand-new
+  offer's price can still show "new" for a few minutes whatever the page does.

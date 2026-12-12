@@ -109,7 +109,7 @@ test("RuneLite slots: the real offer price for each open offer, from the right a
     { id: "777", slot: 5, buy: true, qty: 0, asked: 10, price: 0 }];
   const a = T.applySlots(open, slots);
   assert.equal(a[0].price, 146); assert.equal(a[1].price, 281); assert.equal(a[1].avg, 279); assert.equal(a[2].price, 0);   // slot 5 unknown
-  assert.deepEqual(T.geSlotsOf(file, ["Nobody"]), {});   // two profiles and no name match: none chosen
+  assert.equal(T.geSlotsOf(file, ["Nobody"]), null);   // two profiles and no name match: unknown, none chosen
 });
 
 test("advice: hedged raise when only the average fill price is known; a suggested switch carries its pick", () => {
@@ -332,4 +332,25 @@ test("to list: sales come off the latest buy before them", () => {
   assert.equal(T.unlistedOf(offers, [], 3 * D + 21000, 48).length, 0);
   // still to list when only some of today's buy has sold
   assert.equal(T.unlistedOf(offers.slice(0, 5), [], 3 * D + 21000, 48)[0].qty, 3);
+});
+
+test("RuneLite slots: a save with none of his slots is unknown, never another profile's old offer (Edd's rabbit snare, Dec 12)", () => {
+  const T = require("../tools/trades.js");
+  const names = ["rsprofile.rsprofile.AAA.displayName=Hal Raiser", "rsprofile.rsprofile.ZZZ.displayName=fBNIhn"];
+  const other = 'geoffer.rsprofile.ZZZ.1={"itemId"\\:10031,"quantitySold"\\:84,"totalQuantity"\\:244,"price"\\:199,"spent"\\:0,"state"\\:"SELLING"}';
+  const mine = (sold) => 'geoffer.rsprofile.AAA.2={"itemId"\\:371,"quantitySold"\\:' + sold + ',"totalQuantity"\\:2300,"price"\\:311,"spent"\\:0,"state"\\:"SELLING"}';
+  const full = { at: 1000, lines: names.concat([other, mine(700)]) }, gap = { at: 1300, lines: names.concat([other]) }, back = { at: 1600, lines: names.concat([other, mine(711)]) };
+  assert.ok(T.geSlotsOf(gap, ["Hal Raiser"]).none); assert.equal(Object.keys(T.geSlotsOf(gap, ["Hal Raiser"])).length, 0);
+  assert.equal(T.geSlotsOf(full, ["Hal Raiser"])[2].id, "371");
+  // the page keeps his open offers and adds nothing
+  const open = [{ uuid: "u1", id: "371", slot: 2, buy: false, qty: 700, asked: 2300, price: 311, at: 900 }];
+  const rc = T.reconcileSlots(open, T.geSlotsOf(gap, ["Hal Raiser"]), gap.at);
+  assert.equal(rc.open.length, 1); assert.equal(rc.added, 0); assert.equal(rc.dropped, 0);
+  // the slot history sees one listing across the gap, not two
+  const parse = (x) => T.geSlotsOf(x, ["Hal Raiser"]);
+  const tr = T.tradesFromSlots([full, gap, back], parse);
+  assert.equal(tr.length, 1); assert.equal(tr[0].qty, 711);
+  assert.deepEqual(T.vanishedListings([full, gap, back], parse, []), []);
+  // an empty GE that stays empty still ends the listing (the Dec 11 overnight sale)
+  assert.equal(T.vanishedListings([full, gap, { at: 5000, lines: names.concat([other]) }], parse, []).length, 1);
 });

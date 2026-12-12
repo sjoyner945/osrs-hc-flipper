@@ -115,8 +115,12 @@ function slotPaths(snapshots, parse) {
   const open = {}, out = [];
   const close = (slot, t) => { const o = open[slot]; if (!o) return; o.end = o.doneAt || Math.min(o.updates[o.updates.length - 1].t, t);
     if (o.startKnown) out.push(o); delete open[slot]; };
-  snaps.forEach((snap, i) => {
-    const slots = parse(snap) || {};
+  // Dec 12: skip unknown snapshots and ones with none of his slots that the next 15 minutes contradict (RuneLite mid-save;
+  // as Trades.knownSlots)
+  const all = snaps.map((s) => ({ at: s.at, slots: parse(s) })).filter((v) => v.slots != null);
+  const known = all.filter((v, i) => !v.slots.none || !all.slice(i + 1).some((w) => w.at <= v.at + 900 && !w.slots.none));
+  known.forEach((snap, i) => {
+    const slots = snap.slots;
     for (const slot of Object.keys(open)) { const x = slots[slot], o = open[slot];
       if (!x || x.id !== o.id || x.price !== o.price || x.total !== o.asked || !BUY_STATES.has(x.state)) close(slot, snap.at); }
     for (const slot in slots) {
