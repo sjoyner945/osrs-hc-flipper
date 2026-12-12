@@ -5,7 +5,8 @@ so Edd can put a bid in while the dump is still going. It only alerts: it never 
 How it works, every minute:
   * reads the wiki's latest trades (/latest) and, every five minutes, the latest five-minute averages (/5m);
   * "normal" for an item = the middle of its five-minute prices (both sides) over the last 2 hours (needs 8 of them);
-  * alarm when, within the last 3 minutes, at least 2 separate trades went through `depth` or more below normal, and the
+  * alarm when, within the last 3 minutes, at least 2 separate trades went through `depth` or more below normal, the
+    drop is sudden (in the 20 minutes before, prices were no more than half that far under normal), and the
     item is big enough to matter (a full buy limit is worth at least `min_value` at the normal price, and it usually
     trades at least that much every 2 hours). Then that item stays quiet for 30 minutes.
 The alert says the price now, the normal price, and suggests bidding at the dump price for up to a buy limit (or what
@@ -104,6 +105,20 @@ class Alarm:
             return None, 0
         return statistics.median(ps), value
 
+    def sudden(self, i, ref, first):
+        """Only sudden drops (12 Dec, Avantoe seed slid over an hour back to its morning price): in the five-minute
+        windows of the 20 minutes before the first cheap trade, the middle price was at most half the depth under."""
+        ps = []
+        for t, d in self.blocks:
+            x = d.get(i)
+            if not x or t + 300 > first or t < first - 1500:
+                continue
+            if x[0] and x[1]:
+                ps.append(x[0])
+            if x[2] and x[3]:
+                ps.append(x[2])
+        return not ps or statistics.median(ps) >= ref * (1 - self.cfg["depth"] / 2)
+
     def check(self, latest, now):
         """latest: the wiki's /latest data. Returns the alerts to send: [(title, body, item id)]."""
         out = []
@@ -130,6 +145,8 @@ class Alarm:
                     s.add((side, t, p))
             s -= {e for e in s if now - e[1] > RECENT}
             if len(s) < 2 or now < self.quiet_until.get(i, 0):
+                continue
+            if not self.sudden(i, ref, min(e[1] for e in s)):
                 continue
             self.quiet_until[i] = now + 60 * self.cfg["cooldown_min"]
             if quiet:
@@ -158,6 +175,11 @@ def selftest():
     b = Alarm(dict(cfg, min_value=10_000_000), {"453": {"n": "Coal", "l": 13000}})                        # too small to matter
     b.blocks = a.blocks
     assert b.check({"453": {"low": 104, "lowTime": now - 30, "high": 99, "highTime": now - 20}}, now) == []
+    c = Alarm(cfg, {"453": {"n": "Coal", "l": 13000}})                                                     # a slow slide
+    for k in range(WINDOWS):
+        p = 210 if k < WINDOWS - 4 else 150
+        c.add_block(t0 + 300 * k, {"453": {"avgLowPrice": p, "lowPriceVolume": 5000, "avgHighPrice": p + 6, "highPriceVolume": 5000}})
+    assert c.check({"453": {"low": 104, "lowTime": now - 30, "high": 99, "highTime": now - 20}}, now) == []
     print("self-test passed")
 
 

@@ -594,3 +594,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   at every check gap. Open buy offers on such items are now advised to cancel or switch, like any item that stops
   passing. Also: an offer with no fills whose price RuneLite hasn't saved yet shows "new" instead of "?" (the slots
   file is written every few minutes, so offers placed in the last few minutes have no price yet).
+- Dec 12, 2026 (Sam, after an Avantoe seed alert that was a slide back to the morning's price, not a dump): the dump
+  banner and tools/dump-alarm.py only fire on sudden drops: in the five-minute windows of the 20 minutes before the
+  first cheap trade, the middle price must be no more than half the depth (15%) under normal. dump-react.js --sudden,
+  30% / 250k+, 7-12 Dec: 28 alerts a day instead of 37; reacting 5 minutes later 348k a day instead of 397k, losers
+  17% instead of 18%.

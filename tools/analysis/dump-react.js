@@ -21,7 +21,7 @@ for (let i = 0; i < N; i++) { const d = ctx.own.five[ts[i]]; for (const id in d)
   if (x[0] != null && x[1]) { s.lo[i] = x[0]; s.lv[i] = x[1]; } if (x[2] != null && x[3]) { s.hi[i] = x[2]; s.hv[i] = x[3]; } } }
 const med = (a) => { if (!a.length) return null; a.sort((p, q) => p - q); return a[a.length >> 1]; };
 const prices = (s, i0, i1) => { const a = []; for (let i = Math.max(0, i0); i < Math.min(N, i1); i++) { if (!isNaN(s.lo[i])) a.push(s.lo[i]); if (!isNaN(s.hi[i])) a.push(s.hi[i]); } return a; };
-const CASH = 3e6, HOLD = 6;   // bid sits 6 windows (30 min)
+const CASH = 3e6, HOLD = 6, SUDDEN = args.includes("--sudden");   // bid sits 6 windows (30 min)
 
 function run(depth, size, delayMin, share, bidKind) {
   const lag = Math.round(delayMin / 5), out = [];
@@ -32,6 +32,8 @@ function run(depth, size, delayMin, share, bidKind) {
       const p = prices(s, i - 24, i); if (p.length < 8) continue;
       const ref = med(p);
       if (!(s.lo[i] <= ref * (1 - depth) && s.lv[i] * ref >= size)) continue;
+      // Dec 12 (Avantoe seed): only sudden drops: in the 20 minutes before, prices were no more than half the depth under
+      if (SUDDEN) { const b = prices(s, i - 4, i); if (b.length && med(b) < ref * (1 - depth / 2)) continue; }
       quiet = i + 6;
       const bid = Math.floor(bidKind === "dump" ? s.lo[i] : s.lo[i] + 0.3 * (ref - s.lo[i]));
       let units = 0; const cap = Math.min(lim, Math.floor(CASH / bid));

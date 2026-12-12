@@ -10,7 +10,7 @@
 "use strict";
 const R = require("./replay.js"), S = require("../sim.js"), T = require("../trades.js");
 const [dir, outFile, ...names] = process.argv.slice(2);
-const VARIANTS = { base: {}, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
+const VARIANTS = { base: {}, off: { thinHi: "" }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
   anchor: { thinHi: "anchor" }, skip: { thinHi: "skip" }, fall10anchor: { fall24: 0.1, thinHi: "anchor" }, fall10skip: { fall24: 0.1, thinHi: "skip" } };
 const ctx = R.load(dir, "hc"), cash = 10e6, d = (s) => Date.parse(s) / 1000;
 const blocks = ctx.own.ts.map((t) => ({ t, d: ctx.own.five[t] }));
@@ -20,7 +20,7 @@ const days = [["8-9 Dec", from, d("2026-12-10T00:00Z")], ["10 Dec", d("2026-12-1
 const out = {};
 for (const name of names) {
   out[name] = {};
-  for (const checkMin of [30, 60, 120, 240]) {
+  for (const checkMin of (process.env.GAPS || "30,60,120,240").split(",").map(Number)) {
     const gapH = checkMin / 60, o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: 0, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: T.RAISE_RULE });
     const runs = S.checkTimes(from, to, o0).map((t) => R.runAt(ctx, t, Object.assign({ cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, VARIANTS[name]))).filter(Boolean);
     const res = {};
