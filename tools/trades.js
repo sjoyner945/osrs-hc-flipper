@@ -325,20 +325,24 @@ function adviseOffer(o, r, now, alt, net, rule) {
 // openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }]. ended (Dec 11): listings that went while
 // nothing was recording and aren't counted as sales (allTrades), which count as handled too.
 function unlistedOf(offers, open, now, hours, ended) {
-  // per item: completed buys as lots; every sale since the item's first buy started comes off the oldest lots. (Not
-  // matched in time order: a sale of stock collected from a buy still filling ends before that buy's last update.)
-  const lots = new Map(), sold = new Map(), first = new Map(), from = now - (hours || 48) * 3600;
-  for (const o of offers) if (o.buy && o.closed && o.qty > 0) {
-    (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push({ qty: o.qty, price: o.price, at: o.at, name: o.name });
-    first.set(o.id, Math.min(first.get(o.id) == null ? Infinity : first.get(o.id), o.start || o.at)); }
-  for (const o of offers) if (!o.buy && o.qty > 0 && first.has(o.id) && (o.at || o.start) >= first.get(o.id)) sold.set(o.id, (sold.get(o.id) || 0) + o.qty);
-  for (const o of open || []) if (!o.buy) sold.set(o.id, (sold.get(o.id) || 0) + Math.max(0, o.asked - o.qty));   // listed now counts as handled
-  for (const v of ended || []) if (first.has(v.id) && v.gone >= first.get(v.id)) sold.set(v.id, (sold.get(v.id) || 0) + v.left);
+  // per item: completed buys as lots; each sale (and each open listing's unsold part, and each listing that ended
+  // unrecorded) comes off the most recent lot that started before it ended. Dec 12 (Edd's Mystic robe top): oldest-
+  // first matching let one old unsold robe from 9 Dec absorb this morning's sales, so one of today's 5 looked unlisted.
+  // Lots start at the buy's start, so stock collected from a buy still filling can be sold before that buy ends.
+  const lots = new Map(), outs = new Map(), from = now - (hours || 48) * 3600;
+  const push = (m, id, x) => (m.get(id) || m.set(id, []).get(id)).push(x);
+  for (const o of offers) if (o.buy && o.closed && o.qty > 0) push(lots, o.id, { qty: o.qty, price: o.price, at: o.at, start: o.start || o.at, name: o.name });
+  for (const o of offers) if (!o.buy && o.qty > 0) push(outs, o.id, { qty: o.qty, at: o.at || o.start });
+  for (const o of open || []) if (!o.buy && o.asked - o.qty > 0) push(outs, o.id, { qty: o.asked - o.qty, at: now });   // listed now counts as handled
+  for (const v of ended || []) push(outs, v.id, { qty: v.left, at: v.gone });
   const out = [];
   for (const [id, q] of lots) {
-    q.sort((a, b) => a.at - b.at);
-    let rest = sold.get(id) || 0;
-    for (const lot of q) { const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }
+    const sales = (outs.get(id) || []).sort((a, b) => a.at - b.at);
+    for (const s of sales) {
+      let rest = s.qty;
+      const elig = q.filter((l) => l.qty > 0 && l.start <= s.at).sort((a, b) => b.start - a.start);
+      for (const lot of elig) { if (rest <= 0) break; const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }
+    }
     const keep = q.filter((l) => l.qty > 0 && l.at >= from); if (!keep.length) continue;
     const qty = keep.reduce((a, l) => a + l.qty, 0);
     out.push({ id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });

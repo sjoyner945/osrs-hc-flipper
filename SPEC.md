@@ -538,3 +538,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   averaging the factors that helped (or hurt) on both of 8–9 Dec, tested on 10–12 Dec: 4h hold, every big item −0.65%
   (37% lost), the score's top fifth −0.23% (28%), its top 2 a check −0.01% (24%). So the factors cut the losses to
   about break-even but find no clear profit on big items after the 2% tax.
+- Dec 12, 2026 (Edd: "To list" showed 1 Mystic robe top after he sold all 5 he bought). Cause: `unlistedOf` matched
+  sales to the oldest buys first, and an old robe bought on 9 Dec with no recorded sale took one of this morning's
+  sales, so one of today's 5 looked unlisted. Now each sale (and each open listing's unsold part, and each listing that
+  ended unrecorded) comes off the most recent buy that started before it ended. On his data the robe drops off the list;
+  test added.

@@ -323,3 +323,13 @@ test("tape edits: add, remove, hide, unhide, it sold, didn't sell", () => {
   // bad adds are ignored; other view lines are ignored
   a = T.allTrades(rec, [], no, [e(1, "add", { mid: "x", trade: { id: 9, qty: 0, price: 5, t: 1 } }), { who: "Edd", at: 5, picks: [] }]); assert.equal(a.offers.length, 1);
 });
+
+// Dec 12 (Edd's Mystic robe top): an old unsold buy must not absorb later sales
+test("to list: sales come off the latest buy before them", () => {
+  const D = 86400, b = (u, q, start, at) => ({ uuid: u, id: "4091", buy: true, qty: q, asked: q, price: 100, start, at, closed: true });
+  const s = (u, q, at) => ({ uuid: u, id: "4091", buy: false, qty: q, asked: q, price: 120, start: at - 600, at, closed: true });
+  const offers = [b("b1", 1, 0, 100), b("b2", 1, 2 * D, 2 * D + 600), s("s1", 1, 2 * D + 3000), b("b3", 5, 3 * D, 3 * D + 13000), s("s2", 2, 3 * D + 19000), s("s3", 3, 3 * D + 20000)];
+  assert.equal(T.unlistedOf(offers, [], 3 * D + 21000, 48).length, 0);
+  // still to list when only some of today's buy has sold
+  assert.equal(T.unlistedOf(offers.slice(0, 5), [], 3 * D + 21000, 48)[0].qty, 3);
+});
