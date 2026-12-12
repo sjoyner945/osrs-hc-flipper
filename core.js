@@ -224,17 +224,20 @@ function engine(S, O) {
       if (slope6 != null && slope6 < 0 && (slope == null || slope6 < slope)) slope = slope6;
       const slopeWin = slope != null && slope < 0 && slope === slope6 && slope6 !== slope24 ? "6h" : "24h";
       // anchor to the market now: a bid far below where it trades this hour won't fill, an ask far above won't sell
-      let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0;
+      let rl = 0, rlv = 0, rh = 0, rhv = 0, rlb = 0, rhb = 0; const pl = [], ph = [];
       for (const [t, b] of C.fiveE) { if (t <= C.lastFive - 3600) continue; const x = b[id]; if (!x) continue;
         const vl = (x.lowPriceVolume || 0) * wL(t), vh = (x.highPriceVolume || 0) * wH(t);
-        if (x.avgLowPrice && vl > 0) { rl += x.avgLowPrice * vl; rlv += vl; rlb++; }
-        if (x.avgHighPrice && vh > 0) { rh += x.avgHighPrice * vh; rhv += vh; rhb++; } }
+        if (x.avgLowPrice && vl > 0) { rl += x.avgLowPrice * vl; rlv += vl; rlb++; pl.push(x.avgLowPrice); }
+        if (x.avgHighPrice && vh > 0) { rh += x.avgHighPrice * vh; rhv += vh; rhb++; ph.push(x.avgHighPrice); } }
       // "the market" on each side is the past hour's VWAP, unless the past hour was thin on that side (trades in fewer
       // than 3 five-minute windows, or under a quarter of a typical hour's volume): then the 4-hour VWAP, so one or two
       // stray trades can't set it
       const vw4Lo = lo.reduce((s_, x) => s_ + x[0] * x[1], 0) / VL, vw4Hi = hi.reduce((s_, x) => s_ + x[0] * x[1], 0) / VH;
       const thinLo = rlb < 3 || rlv < 0.25 * VL / 4, thinHi = rhb < 3 || rhv < 0.25 * VH / 4;
-      const mkt = thinLo ? vw4Lo : rl / rlv, mktHi = thinHi ? vw4Hi : rh / rhv;
+      // test (settings mkt: "median"): the middle of the past hour's five-minute prices, each window once, so one dump
+      // window can't drag "the market" (Dec 12, Hardcore coal: 32k dumped at ~107 at 09:00 set buyers' VWAP to 175)
+      const med_ = O.mkt === "median";
+      const mkt = thinLo ? vw4Lo : med_ ? median(pl) : rl / rlv, mktHi = thinHi ? vw4Hi : med_ ? median(ph) : rh / rhv;
       // buys stay at or above the market (you want them filled); listings no higher than the market for buyers
       const nowLo = mkt, nowHi = mktHi;
       const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;

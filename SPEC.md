@@ -555,3 +555,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   slots, 900m, buy limits, Edd's check times, real fill volumes), dump-catching items 1m+/10m+ made about −2m to +9m
   over 8–12 Dec depending on settings, with losing days; it ties up most of the cash in bids that rarely fill. A real
   but small edge, not yet a reason to change the main game.
+- Dec 12, 2026 (Sam, after the Hardcore coal dump at 09:00; analysis only). tools/analysis/dumps.js: a dump = a
+  five-minute side ≥ 20% under the median of the past 2h, worth ≥ 100k. 7 Dec 18:00 to 12 Dec 13:00: 1,472 dumps
+  (~310 a day) on 279 items; 92% worth under 1m, 90% one window long; most at night (20:00–03:00). After them the price
+  is back to a median 94% of normal within 15 minutes, but a quarter stay under 76% (real falls, not just dumps). A bid
+  sitting 20% under normal on every item at once would have caught ~7.5m a day (upper bound). With real slots
+  (tools/analysis/dump-bids.js: one slot per item, bid moved at Edd's checks, buy limits, sold back at normal): the top
+  4 items picked before 11 Dec made 0.3–0.6m a day on those days and −0.4 to +0.1m a day after. Coal on its own: 9
+  dumps (15–32k units on 9, 10 and 12 Dec), a standing bid 20–50% under made 1.2–1.7m over 4.7 days with 2–3m tied up
+  (3–5 trades; picked with hindsight).
