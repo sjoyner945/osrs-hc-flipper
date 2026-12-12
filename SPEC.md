@@ -622,3 +622,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 12, 2026 (Sam): **the dump idea is parked** (alerts, banner, standing bids): real chances are rare and over
   within minutes. The banner is still on the page pending Sam's call; tools/dump-alarm.py is not installed. Handover
   for a fresh chat: "GE screener: current state and handover (12 Dec 2026)".
+- Dec 12, 2026 (Sam): the dump banner is taken off the screener page. The dump work stays in tools/analysis and
+  tools/dump-alarm.py (not installed) in case the idea is revived.

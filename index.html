@@ -70,13 +70,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   </div>
 </header>
 <div class="banner" id="banner" hidden></div>
-<div id="dumpBox" hidden></div>
 <style>
-/* Dec 12: live dump banner (Hardcore), the same rule as tools/dump-alarm.py */
-#dumpBox[hidden] { display: none !important; }
-#dumpBox { display: grid; gap: 6px; margin: 6px 0; }
-.dump { padding: 10px 14px; border-radius: 8px; background: var(--hc-soft); border: 1px solid var(--hc); font-size: .85rem; }
-.dump b { color: var(--hc); } .dump a { color: inherit; } .dump .when { color: var(--muted); font-size: .78rem; }
 /* Dec 7: two views, the screener and Edd's real trades */
 #viewScreener[hidden], #viewTrades[hidden], #viewMore[hidden] { display: none !important; }
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
@@ -1704,68 +1698,6 @@ setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);   
 if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
-// ---- Dec 12 (Sam): live dump banner, Hardcore only. Every minute, the latest trades: when 2+ separate trades in 3
-// minutes go 30%+ under the item's normal price, suddenly (dumpSudden), (the middle of its five-minute prices over the past 2h, 8+ needed) on
-// an item big enough to matter (a buy limit worth 250k+ at normal, and 250k+ traded in those 2h), a banner shows it
-// until a trade is back above the line or no cheap trade has come for 10 minutes. Same rule as tools/dump-alarm.py.
-const DUMP = { depth: 0.3, minValue: 250000, seen: {}, live: {} };
-function dumpRef(id) {
-  const ts = [...D.five.keys()].sort((a, b) => b - a).slice(0, 24), ps = []; let value = 0;
-  for (const t of ts) { const x = D.five.get(t) && D.five.get(t)[id]; if (!x) continue;
-    if (x.avgLowPrice && x.lowPriceVolume) { ps.push(x.avgLowPrice); value += x.avgLowPrice * x.lowPriceVolume; }
-    if (x.avgHighPrice && x.highPriceVolume) { ps.push(x.avgHighPrice); value += x.avgHighPrice * x.highPriceVolume; } }
-  if (ps.length < 8) return null;
-  ps.sort((a, b) => a - b); const h = ps.length >> 1;
-  return { ref: ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2, value };
-}
-// only sudden drops (Dec 12, Avantoe seed slid over an hour back to its morning price and set it off): in the five-minute
-// windows of the 20 minutes before the first cheap trade, the middle price was no more than 15% under normal
-// (dump-react.js --sudden: 28 alerts a day instead of 37, fewer losers, ~12% less profit)
-function dumpSudden(id, ref, first) {
-  const ps = [];
-  for (const [t, d] of D.five) { if (t + 300 > first || t < first - 1500) continue; const x = d && d[id]; if (!x) continue;
-    if (x.avgLowPrice && x.lowPriceVolume) ps.push(x.avgLowPrice); if (x.avgHighPrice && x.highPriceVolume) ps.push(x.avgHighPrice); }
-  if (!ps.length) return true;
-  ps.sort((a, b) => a - b); const h = ps.length >> 1, m = ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2;
-  return m >= ref * (1 - DUMP.depth / 2);
-}
-async function dumpCheck() {
-  if (isMain() || !D.map || D.five.size < 8) { $("dumpBox").hidden = true; return; }
-  let lat; try { lat = (await get(HCB + "latest")).data; } catch (e) { return; }
-  const now = Date.now() / 1000;
-  for (const id in lat) {
-    const x = lat[id], it = D.map[id]; if (!it || !it.l) continue;
-    const live = DUMP.live[id];
-    if (!live) { const lowNow = Math.min(x.low || Infinity, x.high || Infinity); if (!isFinite(lowNow)) continue; }
-    const r = live ? { ref: live.ref } : dumpRef(id); if (!r) continue;
-    if (!live && (it.l * r.ref < DUMP.minValue || r.value < DUMP.minValue)) continue;
-    const line = r.ref * (1 - DUMP.depth), s = DUMP.seen[id] || (DUMP.seen[id] = new Map());
-    let backAbove = false;
-    for (const side of ["low", "high"]) { const p = x[side], t = x[side + "Time"]; if (!p || !t || now - t > 180) continue;
-      if (p <= line) s.set(side + t, { t, p }); else if (live && t > live.last) backAbove = true; }
-    for (const [k, e] of s) if (now - e.t > 600) s.delete(k);
-    const recent = [...s.values()].filter((e) => now - e.t <= 180);
-    if (live) {
-      const cheap = [...s.values()]; if (cheap.length) { live.last = Math.max(live.last, ...cheap.map((e) => e.t)); live.price = Math.min(...cheap.map((e) => e.p)); }
-      if (backAbove || now - live.last > 600) { delete DUMP.live[id]; s.clear(); }
-    } else if (recent.length >= 2 && dumpSudden(id, r.ref, Math.min(...recent.map((e) => e.t)))) DUMP.live[id] = { ref: r.ref, start: Math.min(...recent.map((e) => e.t)), last: Math.max(...recent.map((e) => e.t)), price: Math.min(...recent.map((e) => e.p)) };
-  }
-  const box = $("dumpBox"), ids = Object.keys(DUMP.live).sort((a, b) => DUMP.live[a].price / DUMP.live[a].ref - DUMP.live[b].price / DUMP.live[b].ref);
-  box.hidden = !ids.length; box.innerHTML = "";
-  const hm = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  for (const id of ids) {
-    const d = DUMP.live[id], it = D.map[id], cash = cashVal() || Infinity, qty = Math.max(1, Math.min(it.l, Math.floor(cash / d.price)));
-    const el = document.createElement("div"); el.className = "dump";
-    const a = document.createElement("a"); a.href = "https://prices.runescape.wiki/osrs-hc/item/" + encodeURIComponent(id); a.target = "_blank"; a.rel = "noopener";
-    const b = document.createElement("b"); b.textContent = it.n + " is dumping"; a.append(b);
-    el.append(a, document.createTextNode(": selling at " + full(d.price) + " gp, normally " + full(d.ref) + " (−" + Math.round(100 * (1 - d.price / d.ref)) + "%). Bid " + full(d.price) +
-      " for up to " + full(qty) + " (" + gp(qty * d.price) + " gp), then sell back nearer " + full(d.ref) + ". Most dumps are over within 5 minutes and about 1 in 6 keeps falling. "));
-    const w = document.createElement("span"); w.className = "when"; w.textContent = "Started " + hm(d.start) + ", last cheap trade " + hm(d.last) + ".";
-    el.append(w); box.append(el);
-  }
-}
-setInterval(() => { if (!document.hidden) dumpCheck(); }, 60000);
-setTimeout(dumpCheck, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
 }
 </script>
