@@ -543,3 +543,15 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   sales, so one of today's 5 looked unlisted. Now each sale (and each open listing's unsold part, and each listing that
   ended unrecorded) comes off the most recent buy that started before it ended. On his data the robe drops off the list;
   test added.
+- Dec 12, 2026 (Sam: "there must be profitable ways to trade" big items, main game; tests only). From the raw
+  five-minute prices (tools/analysis/explore-big.js, -styles.js, -factors.js): every 30 min, items with limit × price
+  20m+ and both sides trading, played per unit with bids below the sellers' last-hour price and listings at the buyers'
+  price or a fixed markup, 4h to fill and 8–20h to sell. Bidding at the market loses after tax (−0.2 to −0.3% a trade,
+  56–70% losing); bidding 1–3% below and listing at the buyers' price wins (items 10m+, no bonds: −2% fills 10–13% of
+  tries, +0.7 to +1.3% a trade; on the wider after-tax-spread half +1.0 to +1.3%, 8–17% losing; choosing days and test
+  days alike). The after-tax spread is the strongest measure; busier price swings fill more often; nights (22:00–03:00)
+  fill best. Old school bonds looked like +5% a trade and 150m in four days, but a GE-bought bond needs a 10% fee
+  before resale (core.js already charges it), so they are excluded. With real limits (tools/analysis/dump-sim.js: 8
+  slots, 900m, buy limits, Edd's check times, real fill volumes), dump-catching items 1m+/10m+ made about −2m to +9m
+  over 8–12 Dec depending on settings, with losing days; it ties up most of the cash in bids that rarely fill. A real
+  but small edge, not yet a reason to change the main game.
