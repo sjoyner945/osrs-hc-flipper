@@ -33,7 +33,8 @@ function run(depth, size, delayMin, share, bidKind) {
       const ref = med(p);
       if (!(s.lo[i] <= ref * (1 - depth) && s.lv[i] * ref >= size)) continue;
       // Dec 12 (Avantoe seed): only sudden drops: in the 20 minutes before, prices were no more than half the depth under
-      if (SUDDEN) { const b = prices(s, i - 4, i); if (b.length && med(b) < ref * (1 - depth / 2)) continue; }
+      const b4 = prices(s, i - 4, i), sudden = !b4.length || med(b4) >= ref * (1 - depth / 2);
+      if (SUDDEN && !sudden) continue;
       quiet = i + 6;
       const bid = Math.floor(bidKind === "dump" ? s.lo[i] : s.lo[i] + 0.3 * (ref - s.lo[i]));
       let units = 0; const cap = Math.min(lim, Math.floor(CASH / bid));
@@ -44,7 +45,7 @@ function run(depth, size, delayMin, share, bidKind) {
       }
       units = Math.floor(units);
       const jx = j0 + HOLD, ex = med(prices(s, jx + 6, jx + 24)) ?? (() => { for (let k = jx + 24; k < N; k++) if (!isNaN(s.lo[k])) return s.lo[k]; return bid; })();
-      out.push({ id, t: ts[i], ref, dumpAt: s.lo[i], bid, units, exit: ex, profit: units * (ex - bid) });
+      out.push({ id, t: ts[i], i, ref, dumpAt: s.lo[i], dumpVol: s.lv[i], bid, units, exit: ex, profit: units * (ex - bid), sudden, before: b4.length ? med(b4) : null });
     }
   }
   return out;
@@ -65,5 +66,16 @@ for (const depth of [0.25, 0.3, 0.4]) for (const size of [1e5, 2.5e5, 5e5, 1e6])
     const byDay = {}; for (const e of hit) { const k = new Date(e.t * 1000).toISOString().slice(5, 10); byDay[k] = (byDay[k] || 0) + e.profit; }
     console.log("   by day:", Object.entries(byDay).map(([k, v]) => k + " " + Math.round(v / 1e3) + "k").join(", "));
   }
+}
+// --events out.json: every alarm at 30% / 250k+ (without the sudden check), with its five-minute windows from 2h before
+// to 2h after, whether the sudden check keeps it, and what bidding at the dump price 5 minutes later would have made
+const ei = args.indexOf("--events");
+if (ei >= 0) {
+  const ev = run(0.3, 2.5e5, 5, 0.5, "dump").map((e) => { const s = S[e.id], w = [];
+    for (let k = Math.max(0, e.i - 24); k < Math.min(N, e.i + 25); k++) w.push([ts[k] - e.t, isNaN(s.lo[k]) ? null : Math.round(s.lo[k]), s.lv[k], isNaN(s.hi[k]) ? null : Math.round(s.hi[k]), s.hv[k]]);
+    return { id: e.id, name: name(e.id), limit: (meta.map[e.id] && meta.map[e.id].l) || null, t: e.t, ref: Math.round(e.ref), dumpAt: Math.round(e.dumpAt), dumpVol: e.dumpVol,
+      before: e.before && Math.round(e.before), sudden: e.sudden, bid: e.bid, units: e.units, exit: Math.round(e.exit), profit: Math.round(e.profit), w }; });
+  require("fs").writeFileSync(args[ei + 1], JSON.stringify(ev));
+  console.log("events", ev.length, "kept", ev.filter((e) => e.sudden).length);
 }
 const j = args.indexOf("--json"); if (j >= 0) require("fs").writeFileSync(args[j + 1], JSON.stringify({ days, res }, null, 1));
