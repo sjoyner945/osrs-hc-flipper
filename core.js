@@ -38,7 +38,9 @@ const FACTORS = [
   ["sellTight", "Sellers' price steady", 0, "Spread of sellers' 5-minute prices over 4h ÷ their average; tighter means your bid fills predictably"],
   ["buyDir", "Buyers' prices rising", 0, "Trend of buyers' 5-minute prices over the last 3h, % an hour"],
   ["gpMargin", "Margin in gp", 0, "Margin per item in gp; tiny gp margins get undercut"],
-  ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"]
+  ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"],
+  // Dec 11 (Sam): items that trade many times their buy limit did much better in the factor test (tools/analysis/sticky-study.js --key vl)
+  ["volLim", "Volume vs limit", 0, "The quieter side's units over the last 4h ÷ the 4h buy limit; higher means a full-limit buy is a small slice of the market"]
 ];
 // Dec 10 (Sam): Hardcore's weights follow the time to Edd's next check, keyed by the gap in minutes; each set changes only
 // the factors it names, the rest keep the table's weight. The main game keeps the table. From the weight search
@@ -550,7 +552,7 @@ function engine(S, O) {
       steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash,
       buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
       sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
-      sizeFit: (r) => r.sizeH == null ? null : -r.sizeH };
+      sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null };
     const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
     noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);

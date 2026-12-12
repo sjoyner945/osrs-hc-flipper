@@ -18,12 +18,14 @@ const GAPS = [30, 60, 120, 240, 480], FIRST_DAY = "2026-12-10", LAST_CHOSEN = "2
 const day0 = (d) => Date.parse(d + "T00:00:00Z") / 1000;
 const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 
-// sets compared per mode: Hardcore (live per gap, table, smooth, fixed); main game (Dec 11: live = the table, the
+// sets compared per mode: Hardcore (live per gap, table, smooth, fixed, vol); main game (Dec 11: live = the table, the
 // gap's own search, profit 10 and the safer profit 20)
 function setsFor(mode, g) {
   if (mode === "main") return { live: Core.defaultWeights("main", g / 60), search: Object.assign({}, WS.OLD_W, WC.MAIN_SEARCH[g]),
     profit10: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.profit10), safer20: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.safer20) };
-  return { live: Core.defaultWeights("hc", g / 60), table: WS.OLD_W, smooth: WC.SMOOTH[g], fixed: Object.assign({}, Core.defaultWeights("hc", g / 60), WC.FIXES[g]) };
+  // Dec 12 (Sam): vol = the live set plus "volume vs limit" at 20, tracked at every gap (it beat live at 1h on 8–11 Dec)
+  return { live: Core.defaultWeights("hc", g / 60), table: WS.OLD_W, smooth: WC.SMOOTH[g], fixed: Object.assign({}, Core.defaultWeights("hc", g / 60), WC.FIXES[g]),
+    vol: Object.assign({}, Core.defaultWeights("hc", g / 60), { volLim: 20 }) };
 }
 function scoreDay(dir, day, log, mode) {
   mode = mode || "hc";

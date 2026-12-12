@@ -504,3 +504,17 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   no matching buy tracked are shaded, with a tag ("no buy") and a key. Listings that went unrecorded and aren't counted
   move to a "listings to check" box above it ("It sold" / "No, took it back"). New daily summary table above it: per
   day, completed trades, gp traded (buys + sales), profit and return on the buys behind it (by sale day), with a total.
+- Dec 12, 2026 (Sam): new factor "Volume vs limit" (`volLim`): the quieter side's units over the last 4h ÷ the 4h buy
+  limit. Weight 0 everywhere for now, so the ranking doesn't change; it is logged with every record and shown in the
+  pop-out. Evidence (tools/analysis/sticky-study.js --key vl, Hardcore 8–11 Dec): on its own, the top fifth made 0.84%
+  on gp placed at a 30-minute check against 0.23% for the bottom fifth, and within the top-30 shortlist the busier half
+  made 0.89% vs 0.36% (2h: 2.81% vs 1.82%; 4h: 4.26% vs 3.37%). In the play-like-Edd simulation
+  (tools/analysis/vollim-test.js), the live set plus volLim 20 beat live at 1h on all three stretches (8–9 Dec 4.36m vs
+  3.69m, 10 Dec 3.88m vs 3.59m, 11 Dec to 22:00 3.08m vs 2.82m), lost at 30 min on all three and was mixed at 2h, 4h and
+  8h. So it is tracked, not switched on: the nightly comparison scores a "vol" set (live + volLim 20) at every gap from
+  12 Dec, and the morning alert reports it if it leads for 3 fresh days.
+- Dec 11, 2026 (Sam): analysis only, no ranking change. Items whose 5-minute prices keep repeating ("sticky",
+  tools/analysis/sticky-study.js) did worse at 30 minutes (top fifth 0.4% vs 0.7%) because they are mostly quiet,
+  slow-filling items the screener already marks down; not added. Overnight test (tools/analysis/overnight.js: 10m at
+  22:00, buys fill until 06:00, then sold), 8–11 Dec: no setting won every night; 8 hours was the only one positive every
+  night both ways (sold at 6am +793k, listed at 6am +1.10m over 3 nights); 2 hours made most if listed (+1.32m).

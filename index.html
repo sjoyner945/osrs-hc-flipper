@@ -373,7 +373,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261210f"></script>
+<script src="core.js?v=20261212a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="tools/trades.js?v=20261211d"></script>
 <script>
@@ -684,7 +684,8 @@ const FVAL = {
   sellTight: (r) => [r.sellSpread == null ? null : -r.sellSpread, r.sellSpread == null ? "–" : "sellers' prices vary ±" + pct(r.sellSpread, 1)],
   buyDir: (r) => [r.buyDir, r.buyDir == null ? "–" : sgn(r.buyDir * 100, 1) + "% an hour (3h)"],
   gpMargin: (r) => [r.margin, r.margin == null ? "–" : full(r.margin) + " gp each"],
-  sizeFit: (r) => [r.sizeH == null ? null : -r.sizeH, r.sizeH == null ? "–" : hrs(r.sizeH) + " of buyers to sell your stack"]
+  sizeFit: (r) => [r.sizeH == null ? null : -r.sizeH, r.sizeH == null ? "–" : hrs(r.sizeH) + " of buyers to sell your stack"],
+  volLim: (r) => { const v = r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null; return [v, v == null ? "–" : (v < 10 ? v.toFixed(1) : Math.round(v)) + "× the buy limit traded in 4h"]; }
 };
 // a factor without a display entry shows "–" rather than breaking the pop-out (Dec 7: seven new factors broke it)
 const fval = (k, r) => { try { return FVAL[k] ? FVAL[k](r) : [null, "–"]; } catch (e) { return [null, "–"]; } };

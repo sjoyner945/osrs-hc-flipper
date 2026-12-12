@@ -10,6 +10,7 @@
              (horizon-study.js): margin factors grow with the gap, "trading right now" factors shrink, factors that
              point the wrong way at every gap get 0, and the fill-helping ones keep a little weight
      fixed   the live set with the clashes fixed (see FIXES)
+     vol     the live set plus volume vs limit at 20 (Dec 12)
 
    Usage: node tools/analysis/weight-candidates.js <data-dir> --gap 60 [--json out.json] */
 "use strict";
@@ -36,7 +37,7 @@ if (require.main === module) {
   const gap = +opt("gap"); WS.setGaps([gap]);
   const S0 = WS.setup(dir, "hc", Date.parse("2026-12-10T00:00Z") / 1000);
   const table = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w])), live = Core.defaultWeights("hc", gap / 60);
-  const sets = { live, table, smooth: SMOOTH[gap], fixed: Object.assign({}, live, FIXES[gap]) };
+  const sets = { live, table, smooth: SMOOTH[gap], fixed: Object.assign({}, live, FIXES[gap]), vol: Object.assign({}, live, { volLim: 20 }) };
   const cuts = { "8-9 Dec": [S0.from, Date.parse("2026-12-10T00:00Z") / 1000], "10 Dec": [Date.parse("2026-12-10T00:00Z") / 1000, S0.to + 1],
     "10 Dec after 15:30": [Date.parse("2026-12-10T15:30Z") / 1000, S0.to + 1] };
   const out = { gap, to: S0.to, sets, results: {} };
