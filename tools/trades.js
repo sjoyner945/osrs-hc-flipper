@@ -26,7 +26,10 @@ function offersOf(file) {
 // open GE offers now, unfilled ones included (Dec 8, "Edd's offers" panel): the file's current slots (lastOffers) when it
 // has them, else every offer whose latest state is still BUYING or SELLING. A later closed event for the same offer wins.
 const OPEN = new Set(["BUYING", "SELLING"]);
-function openOffersOf(file) {
+function openOffersOf(file) { return slotOffersOf(file).filter((o) => OPEN.has(o.state) && o.asked > o.qty); }
+// Dec 12: each GE slot's latest offer in the file, finished ones included (state BOUGHT, SOLD or CANCELLED_…), with
+// at = when Flipping Utilities last saw it change; reconcileSlots uses it to tell a stale RuneLite slot from a new one
+function slotOffersOf(file) {
   const conv = (o, slot) => ({ uuid: o.uuid, id: String(o.id), name: o.name || null, slot: o.s != null ? +o.s : slot == null ? null : +slot, buy: !!o.b, qty: o.cQIT || 0,
     asked: o.tQIT || 0, price: o.p || 0, start: Math.round((o.tradeStartedAt || o.t || 0) / 1000), at: Math.round((o.t || 0) / 1000), state: o.st || "" });
   const last = new Map();
@@ -34,7 +37,7 @@ function openOffersOf(file) {
   const slots = file.lastOffers || {}, keys = Object.keys(slots);
   const cand = keys.length ? keys.map((k) => { const o = slots[k], h = o && o.uuid && last.get(o.uuid); return conv(h && (h.t || 0) > (o.t || 0) ? Object.assign({ name: h.name }, h) : Object.assign({ name: h && h.name }, o), k); })
     : [...last.values()].map((o) => conv(o, null));
-  return cand.filter((o) => OPEN.has(o.state) && o.asked > o.qty);
+  return cand;
 }
 
 // RuneLite's own saved GE slots (Dec 8). Flipping Utilities doesn't save an offer's price (only the average filled so
@@ -92,8 +95,14 @@ function applySlots(open, slots) {
 // longer holds it (same item, same side, still buying or selling) is dropped, and an open slot the file doesn't know
 // (an offer placed on mobile) is added, marked fromSlots (its start time is unknown: when RuneLite first saw it).
 // slotsAt: when the slots were sent (unix seconds). Returns { open, dropped, added }.
-function reconcileSlots(open, slots, slotsAt) {
-  if (!slots || !slotsAt || slots.none) return { open, dropped: 0, added: 0 };   // Dec 12: none of his slots saved: unknown
+// Dec 12 (Edd: "it takes a few minutes until it tells me the new price to list"): RuneLite saves its slots only about
+// every 5 minutes, but Flipping Utilities records a finished offer within a minute. An open RuneLite slot the file
+// doesn't list as open was added back as "placed on mobile", so a finished buy stayed "buying" (not in To list) and a
+// finished sale stayed "selling" until RuneLite saved again. latest (slotOffersOf, all files): when the file saw that
+// slot change after RuneLite's copy was taken (at ≥ slotsAt − 90 s; the copy is sent within a minute of RuneLite saving
+// it), the file is newer and the slot isn't added. Returns { open, dropped, added, stale }.
+function reconcileSlots(open, slots, slotsAt, latest) {
+  if (!slots || !slotsAt || slots.none) return { open, dropped: 0, added: 0, stale: 0 };   // Dec 12: none of his slots saved: unknown
   const side = (st) => /^BUY/.test(st) ? "buy" : /^SELL|^SOLD/.test(st) ? "sell" : "", used = new Set(), out = [];
   let dropped = 0;
   for (const o of applySlots(open, slots)) {
@@ -108,15 +117,16 @@ function reconcileSlots(open, slots, slotsAt) {
     } else if (slotsAt > (o.at || 0) + 60) dropped++;   // finished, collected or cancelled outside RuneLite
     else out.push(o);
   }
-  let added = 0;
+  let added = 0, stale = 0;
   for (const k of Object.keys(slots)) {
     const x = slots[k]; if (used.has(k) || !OPEN.has(x.state) || !(x.total > x.sold)) continue;
     if (out.some((o) => o.slot === +k)) continue;
+    if ((latest || []).some((o) => o.slot === +k && (o.at || 0) >= slotsAt - 90)) { stale++; continue; }   // the file is newer
     out.push({ uuid: "slot-" + k + "-" + x.id + "-" + x.price + "-" + x.total, id: String(x.id), name: null, slot: +k, buy: side(x.state) === "buy", qty: x.sold, asked: x.total,
       price: x.price, start: slotsAt, at: slotsAt, state: x.state, listed: true, fromSlots: true });
     added++;
   }
-  return { open: out, dropped, added };
+  return { open: out, dropped, added, stale };
 }
 
 // Dec 9 (Sam): Edd's trades rebuilt from the saved history of RuneLite's GE slots ({ at, lines } snapshots kept by the
@@ -506,6 +516,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { geValue, offersOf, openOffersOf, slotOffersOf, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

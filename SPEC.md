@@ -656,3 +656,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   8.18m here, 6.09m → 6.32m in main-deploy.js. The Your offers panel shows in Hardcore only, so this sets the rule for
   main-game offers and the nightly main-game comparison (weight-study.js uses ruleFor(mode)); nothing on the page
   changes today.
+- Dec 12, 2026 (Edd: after offers go through, "it takes a few minutes until it tells me the new price to list the
+  items for and what prices to adjust"). Cause: Flipping Utilities' file (sent every minute) records a finished offer
+  within a minute, but RuneLite saves its GE slots only about every 5 minutes, and `reconcileSlots` added any open
+  RuneLite slot the file didn't list as open back as "placed on mobile". So a finished buy stayed "buying" (kept out of
+  To list) and a finished sale stayed "selling" until RuneLite's next save. Now `Trades.slotOffersOf` gives each slot's
+  latest offer in the file, finished ones included, and a RuneLite slot isn't added when the file saw that slot change
+  after RuneLite's copy was taken (at ≥ slotsAt − 90 s). Offers really placed on mobile are still added. Test added.
+  Dink (a Plugin Hub plugin with GE webhooks) was looked at and doesn't help: it sends nothing for an offer until its
+  first fill, and Flipping Utilities already reports fills within a minute.

@@ -354,3 +354,20 @@ test("RuneLite slots: a save with none of his slots is unknown, never another pr
   // an empty GE that stays empty still ends the listing (the Dec 11 overnight sale)
   assert.equal(T.vanishedListings([full, gap, { at: 5000, lines: names.concat([other]) }], parse, []).length, 1);
 });
+
+test("RuneLite slots: an offer the trade file saw finish after RuneLite's copy isn't added back (Edd, Dec 12)", () => {
+  const T = require("../tools/trades.js");
+  // the file: slot 3 bought out at t=1000 s, slot 5 last changed long ago (an old cancelled offer)
+  const file = { trades: [], lastOffers: {
+    3: { uuid: "a", id: 2440, b: true, cQIT: 448, tQIT: 448, p: 2932, t: 1000e3, st: "BOUGHT", s: 3 },
+    5: { uuid: "b", id: 811, b: false, cQIT: 0, tQIT: 278, p: 0, t: 100e3, st: "CANCELLED_SELL", s: 5 } } };
+  assert.equal(T.openOffersOf(file).length, 0);
+  const latest = T.slotOffersOf(file);
+  // RuneLite's copy from t=950 still shows slot 3 buying; slot 5 holds an offer placed on mobile since
+  const slots = { 3: { id: "2440", price: 2932, total: 448, sold: 300, spent: 0, state: "BUYING" },
+                  5: { id: "1939", price: 14, total: 13000, sold: 0, spent: 0, state: "BUYING" } };
+  const rc = T.reconcileSlots([], slots, 950, latest);
+  assert.deepEqual(rc.open.map((o) => o.id), ["1939"]); assert.equal(rc.added, 1); assert.equal(rc.stale, 1);
+  // without the file's view (old callers) both come back, as before
+  assert.equal(T.reconcileSlots([], slots, 950).open.length, 2);
+});
