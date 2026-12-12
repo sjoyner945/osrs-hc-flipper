@@ -251,7 +251,7 @@ function adviseOffer(o, r, now, alt, net, rule) {
   // Flipping Utilities saves the average price filled so far, not the offer's price (its listed price isn't saved), so
   // an offer with no fills yet has no price in the file: judge it on time alone
   if (!o.price) {
-    if (since < STALL) return { act: "keep", text: "Placed " + m(since) + "m ago (its price shows after the first fill)" };
+    if (since < STALL) return { act: "keep", text: "Placed " + m(since) + "m ago. Its price shows once RuneLite saves the GE slots (within about 5 minutes) or after the first fill" };
     return { act: "raise", price: o.buy ? r.buy : null, alt: o.buy && alt && since >= SWAP ? alt : null, text: o.buy ? "No fills in " + m(since) + "m: if your bid is below the screener's " + r.buy.toLocaleString("en-GB") + ", raise it to that" + (alt && since >= SWAP ? "; or cancel and try " + altTxt : "")
       : "Nothing sold in " + m(since) + "m: if you listed above " + Math.round(r.curHi != null ? r.curHi : r.sell).toLocaleString("en-GB") + " (what buyers pay now), lower to that" };
   }

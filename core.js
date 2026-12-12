@@ -144,6 +144,9 @@ function fractionalRanks(values) {
 function engine(S, O) {
   S = S || {}; O = O || {};
   const isMain = () => S.world === "main";
+  // Dec 12 (Sam approved): Hardcore leaves out items whose buyers' side was thin in the past hour (fix-test.js: 20.64m
+  // vs 18.74m over 8-12 Dec, more at every check gap). O.thinHi overrides ("" for off, "anchor", "last" for tests).
+  const THIN_HI = O.thinHi !== undefined ? O.thinHi : isMain() ? "" : "skip";
   const DEFAULT_W = defaultWeights(S.world || "hc", O.checkH);
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
@@ -242,8 +245,8 @@ function engine(S, O) {
       // test (settings thinHi, Dec 12, Hardcore Infinity boots: nobody bought for an hour, so the 4h buyers' VWAP of
       // 820-848k set the listing while sellers were dumping at 750-785k): "last" = the latest buyers' price in the 4h
       // window; "anchor" = no higher than the latest sellers' price plus the 24h average spread
-      if (thinHi && O.thinHi === "last") mktHi = hi[hi.length - 1][0];
-      else if (thinHi && O.thinHi === "anchor" && sv && lv) mktHi = Math.min(mktHi, Math.min(mkt, L.low) + Math.max(0, sh / sv - lh / lv));
+      if (thinHi && THIN_HI === "last") mktHi = hi[hi.length - 1][0];
+      else if (thinHi && THIN_HI === "anchor" && sv && lv) mktHi = Math.min(mktHi, Math.min(mkt, L.low) + Math.max(0, sh / sv - lh / lv));
       // buys stay at or above the market (you want them filled); listings no higher than the market for buyers
       const nowLo = mkt, nowHi = mktHi;
       const s24 = sd(mids), m24 = mids.length ? mean(mids) : null, vol = s24 && m24 ? s24 / m24 : null;
@@ -372,7 +375,7 @@ function engine(S, O) {
       // from 77 to 47 by the next morning): fall24 = the most a 24h fall may be (0.1 = 10%); thinHi "skip" = leave out
       // items nobody has bought in the past hour
       if (O.fall24 != null && r.trend != null && r.trend < -O.fall24) fail(15, "Down " + Math.round(-r.trend * 100) + "% over 24h");
-      if (O.thinHi === "skip" && thinHi) fail(16, "Nobody bought it in the last hour");
+      if (THIN_HI === "skip" && thinHi) fail(16, "Hardly anyone bought it in the last hour");
       r.ok = !why.length;
       return r;
   }

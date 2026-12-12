@@ -588,3 +588,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   tools/dump-alarm.py (2+ trades in 3 minutes 30%+ under the middle of the past 2h's five-minute prices; buy limit and
   2h trading each worth 250k+). It shows the price, the normal price, a bid at the dump price for up to a buy limit (or
   the cash box), and goes when a trade is back above the line or no cheap trade has come for 10 minutes. Display only.
+- Dec 12, 2026 (Sam approved): **Hardcore now leaves out items whose buyers' side was thin in the past hour** (check
+  16, "Hardly anyone bought it in the last hour"; core.js THIN_HI, default "skip" for Hardcore, off for the main game;
+  settings thinHi overrides). Evidence above (fix-test.js): 20.64m vs 18.74m all trading, 7.09m vs 5.35m at 30%, more
+  at every check gap. Open buy offers on such items are now advised to cancel or switch, like any item that stops
+  passing. Also: an offer with no fills whose price RuneLite hasn't saved yet shows "new" instead of "?" (the slots
+  file is written every few minutes, so offers placed in the last few minutes have no price yet).
