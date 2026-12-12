@@ -518,3 +518,13 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   slow-filling items the screener already marks down; not added. Overnight test (tools/analysis/overnight.js: 10m at
   22:00, buys fill until 06:00, then sold), 8–11 Dec: no setting won every night; 8 hours was the only one positive every
   night both ways (sold at 6am +793k, listed at 6am +1.10m over 3 nights); 2 hours made most if listed (+1.32m).
+- Dec 12, 2026 (Sam: solve the main game using little of its 900m; tests only, nothing live changes). Why
+  (tools/analysis/main-capacity.js, 11 Dec): ~443 items pass every check and could take ~1.9b between them, ~20 of
+  them 20m+ each (~1.1b), but those rank ~100–400 by score, so the top-30 shortlist fills the 8 slots with small trades
+  (peak ~9m in offers on 11 Dec). Fix tested (tools/analysis/main-deploy.js, sim.js's new pickPool option; Edd's play,
+  checks every 30 min 08:00–23:00, 900m, 8 slots, all trading, GE tax, 8 Dec 08:00 to 12 Dec 07:50 carried overnight,
+  unsold at buyers' price): live 6.09m (0.7% of cash working); every passing big item (4 slots) −36m in per-day runs;
+  top 100 shortlist −0.1m; up to 1 or 2 slots for big items from the top 150 by score 5.00m / 4.40m (two big losses,
+  Inquisitor's great helm −2.1m after cuts, Arcane sigil −1.4m); with listings never cut below cost after tax
+  (sellFloor): live 6.32m, 1 big slot 6.45m, 2 big slots 7.01m (+15% on live, ~5% of cash working). Few big trades
+  (7–8), so not proven; the 2% tax (cap only from 250m) leaves big items little room.

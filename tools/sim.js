@@ -77,7 +77,8 @@ function simulate(runs, blocks, opts) {
     // free picks for switches: the picker's choices in items with no offer or stock (computed before slots are used)
     const busy = new Set([...st.offers.map((x) => x.id), ...st.holds.keys()]);
     const ranked = [...run.recs.values()].filter((r) => r.kind === "item" && r.sample !== "excluded" && r.buy > 0 && r.Q >= 1);
-    const pool = ranked.sort((a, b) => score(b) - score(a)).slice(0, o.pool).sort((a, b) => (b.p4h || 0) - (a.p4h || 0));
+    // Dec 12 (Sam, main game cash): o.pickPool(ranked, run) can choose the candidates instead (tools/analysis/main-deploy.js)
+    const pool = o.pickPool ? o.pickPool(ranked.slice(), run) : ranked.sort((a, b) => score(b) - score(a)).slice(0, o.pool).sort((a, b) => (b.p4h || 0) - (a.p4h || 0));
     const free = pool.filter((r) => !busy.has(String(r.ids[0]))).map((r) => ({ id: String(r.ids[0]), name: String(r.ids[0]), p4h: r.p4h || 0 }));
     // 2. the advice on each open offer
     if (o.advice !== "none") {
