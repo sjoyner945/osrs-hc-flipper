@@ -583,3 +583,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   tools/dump-alarm.py (+ dump-alarm.service) for Edd's PC: polls the wiki's /latest every minute and /5m every five,
   alerts through ntfy when 2+ trades in 3 minutes go ≥ depth under the 2h median on an item big enough to matter
   (settings in ~/.dump-alarm.json; quiet hours; watch list). It only alerts; nothing touches the game.
+- Dec 12, 2026 (Sam: "add it as a banner to the top of the screener page while the dump opp is live"). Hardcore only:
+  the page reads the wiki's latest trades every minute and shows a red banner per item under the same rule as
+  tools/dump-alarm.py (2+ trades in 3 minutes 30%+ under the middle of the past 2h's five-minute prices; buy limit and
+  2h trading each worth 250k+). It shows the price, the normal price, a bid at the dump price for up to a buy limit (or
+  the cash box), and goes when a trade is back above the line or no cheap trade has come for 10 minutes. Display only.
