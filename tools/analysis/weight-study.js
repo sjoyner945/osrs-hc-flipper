@@ -30,7 +30,7 @@ function setup(dir, mode, split, range) {
     const nOff = Math.max(1, Math.min(4, Math.floor(checkMin / 30))), step = Math.floor(checkMin / nOff / 30) * 30, cache = new Map();
     const gapH = checkMin / 60;
     for (let k = 0; k < nOff; k++) {
-      const o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: k * step, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: require("../trades.js").RAISE_RULE });
+      const o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: k * step, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: require("../trades.js").ruleFor(mode) });
       const runs = S.checkTimes(from, to, o0).map((t) => { if (!cache.has(t)) { const r = R.runAt(ctx, t, { cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, true); if (r) delete r.rows; cache.set(t, r); } return cache.get(t); }).filter(Boolean);
       sets.push({ checkMin, offsetMin: k * step, o0, runs });
     }

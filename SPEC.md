@@ -640,3 +640,19 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   offers and the prices at once (they refresh by themselves every minute and every 5 minutes). Most of the wait is on
   his PC: RuneLite saves its GE slots about every 5 minutes (12 Dec: median 318 s between changes), so a brand-new
   offer's price can still show "new" for a few minutes whatever the page does.
+- Dec 12, 2026 (Sam: "main worlds beyond small trades are not working well"; study, plus one rule). Every passing
+  main-game item at every 30-minute check 08:00–23:00, 8 Dec to 12 Dec 20:00 (61,084 trades), played on its own
+  (tools/analysis/main-slot-*.js: bid at the screener's price for 2h, list at the next check's price for 4h, unsold sold
+  to sellers, GE tax). Return on gp spent, expected → made: under 300k 12.2% → 8.6%, 300k–1m 7.3% → 4.8%, 1–5m 3.8% →
+  2.0%, 5–20m 1.9% → 0.1%, 20m+ 1.1% → −0.6% (35% of filled 20m+ trades lost). The screener is about 2 points too hopeful
+  at every size, which small trades absorb and big ones can't. Profit per GE slot per hour: 2k, 5k, 8k, 1k, −46k. No
+  split of the 5m+ trades by margin, spread, fill speed, wobble or volume found a reliable profit; bidding 1–3% under
+  the market with up to 20h to sell made −0.1% to +0.5% (fills come when prices are falling). Items over 250m pay the
+  capped tax (0.3–1.6%), but their median hourly spread after it is −0.45% to +0.06% (Twisted bow, Scythe, Shadow,
+  Obligator): competed away. So the main game's limit is its 8 slots and the 2% tax, not its cash. Ranking by expected
+  profit per slot-hour (main-slot-sim.js): +7–9% over the 5 days at 900m (8.78–8.92m vs 8.18m, with the floor below),
+  but it won 11–12 Dec and lost 8–10 Dec whichever days it was tuned on, so not proposed. Sam's call: the main game's
+  listing rule never cuts below cost after tax (`Trades.ruleFor("main")`, sellFloor; Hardcore unchanged): 8.03m →
+  8.18m here, 6.09m → 6.32m in main-deploy.js. The Your offers panel shows in Hardcore only, so this sets the rule for
+  main-game offers and the nightly main-game comparison (weight-study.js uses ruleFor(mode)); nothing on the page
+  changes today.
