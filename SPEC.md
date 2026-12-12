@@ -528,3 +528,13 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Inquisitor's great helm −2.1m after cuts, Arcane sigil −1.4m); with listings never cut below cost after tax
   (sellFloor): live 6.32m, 1 big slot 6.45m, 2 big slots 7.01m (+15% on live, ~5% of cash working). Few big trades
   (7–8), so not proven; the 2% tax (cap only from 250m) leaves big items little room.
+- Dec 12, 2026 (Sam: factors that make big items work, main game; tests only). tools/analysis/main-big-factors.js:
+  every 30 min from 8 Dec 18:00 to 12 Dec 07:50, each passing item whose planned buy is 20m+ (~40 a check, 303 items)
+  played on its own: bid for one hold, list at the next check's price, sell for one more hold, unsold valued at the
+  buyers' price after tax. On average they lose: −0.98% (1h), −0.79% (2h), −0.70% (4h) on gp spent, 49/43/38% of
+  filled trades losing. Better half beat worse half on every day: cheap vs history, margin ÷ std dev; at 2h–4h also
+  fill speed, small stack vs trading, stack vs buyer demand, buyers active, both sides trading, calm 24h price. Worse:
+  rising 24h trend, a big current margin (stale spreads), margin persistence. tools/analysis/main-big-combo.js: a score
+  averaging the factors that helped (or hurt) on both of 8–9 Dec, tested on 10–12 Dec: 4h hold, every big item −0.65%
+  (37% lost), the score's top fifth −0.23% (28%), its top 2 a check −0.01% (24%). So the factors cut the losses to
+  about break-even but find no clear profit on big items after the 2% tax.
