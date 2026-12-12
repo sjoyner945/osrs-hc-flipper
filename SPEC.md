@@ -619,3 +619,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   246k (7 fills, none cut), 40% 292k, 50% 310k (4 fills); iron ore best 20-30% at 117-132k; burnt page 30% 154k (3
   fills). Edd's real flipping 9-11 Dec was 1.05-1.60m a day over 8 slots, ~160k a slot. Few fills and items chosen
   with hindsight: today's 09:00 coal dump is most of the deep-bid profit.
+- Dec 12, 2026 (Sam): **the dump idea is parked** (alerts, banner, standing bids): real chances are rare and over
+  within minutes. The banner is still on the page pending Sam's call; tools/dump-alarm.py is not installed. Handover
+  for a fresh chat: "GE screener: current state and handover (12 Dec 2026)".
