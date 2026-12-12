@@ -613,3 +613,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   worth 500k+, and they are concentrated: of dumps worth 200k+, coal 5.8m (5 of the top 7) and iron ore 2.0m lead,
   then burnt page 1.9m and a long tail of ~0.2-1m items. Without the sell-back cap, thin items (ice sack, diamond
   bolts, divine ranging) looked big but could not have been sold back.
+- Dec 12, 2026 (Sam: what bid level beats using the slot for active flipping?). tools/analysis/dump-standing.js: one
+  spare slot with a standing bid reset hourly to X under the 2h normal (buy limit, 3m), half of what trades at or under
+  it, listed back at normal, cut after an hour. 7-12 Dec (4.9 days), per day: coal 15% 230k, 20% 196k, 25% 178k, 30%
+  246k (7 fills, none cut), 40% 292k, 50% 310k (4 fills); iron ore best 20-30% at 117-132k; burnt page 30% 154k (3
+  fills). Edd's real flipping 9-11 Dec was 1.05-1.60m a day over 8 slots, ~160k a slot. Few fills and items chosen
+  with hindsight: today's 09:00 coal dump is most of the deep-bid profit.
