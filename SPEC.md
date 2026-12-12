@@ -665,3 +665,17 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   after RuneLite's copy was taken (at ≥ slotsAt − 90 s). Offers really placed on mobile are still added. Test added.
   Dink (a Plugin Hub plugin with GE webhooks) was looked at and doesn't help: it sends nothing for an offer until its
   first fill, and Flipping Utilities already reports fills within a minute.
+- Dec 12, 2026 (Sam/Edd: "can it be faster than one minute"; corrects the line above: Flipping Utilities does not
+  report fills within a minute). Flipping Utilities rewrites its file only on its auto-save (off by default; 10 minutes
+  by default when on; 1 minute at least; the PC uploads the file every minute whether or not it changed) and RuneLite
+  saves its GE slots about every 5 minutes, so finished offers could take minutes to reach Your offers. New: Edd's
+  RuneLite runs Dink (Plugin Hub), whose GE notifier posts each part-filled, finished and (if set) cancelled offer
+  within seconds (nothing for an offer placed with nothing filled). The receiver keeps them (tools/trades-receiver.gs,
+  kind=dink, its own DINK_KEY that can only add GE messages) as dink-<UTC day>.jsonl lines. The page reads the newest
+  two days (`rtDinkLines`), checks every 15 seconds for a new message (`rtDinkCheck`, one small request) and reloads
+  the offers when there is one. `Trades.dinkOffers` makes one offer per slot run; `Trades.applyDink` adds them to the
+  trades (a matching file or slot offer only has its quantity topped up, so nothing is counted twice) and to the open
+  offers: a slot whose Dink message is newer than the open offer and than RuneLite's copy is taken from Dink, so a
+  finished buy leaves Your offers and shows in To list at once, and a part-filled offer shows its real offer price.
+  Lines from other players are left out. The backtest's totals don't read Dink. Tests and a page test with fake
+  receiver replies added.

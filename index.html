@@ -375,7 +375,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261212d"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261212e"></script>
+<script src="tools/trades.js?v=20261212f"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1316,6 +1316,35 @@ $("offRefresh").addEventListener("click", async () => { const b = $("offRefresh"
   try { await Promise.all([rtLoad(true), load(false)]); } finally { b.disabled = false; b.textContent = "Refresh now"; } });
 document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventListener("click", () => {
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
+// Dec 12: Dink's message files (dink-<UTC day>.jsonl), the newest two days, cached until they change. RT.dinkSeen is
+// the newest file's update time, for the 15-second check below.
+async function rtDinkLines(key) {
+  const dq = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=dink" + extra, { cache: "no-store" });
+  const dl = await dq("").then((r) => r.json());
+  const files = ((dl && dl.ok && dl.files) || []).filter((f) => /^dink-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1).slice(0, 2);
+  RT.dinkCache = RT.dinkCache || {}; RT.dinkSeen = files.length ? files[0].updated : null;
+  const out = [];
+  for (const f of files) {
+    let c = RT.dinkCache[f.name];
+    if (!c || c.updated !== f.updated) {
+      const txt = await dq("&name=" + encodeURIComponent(f.name)).then((r) => r.text()), lines = [];
+      for (const line of txt.split("\n")) { if (line.trim()) { try { lines.push(JSON.parse(line)); } catch (e) { /* skip */ } } }
+      c = RT.dinkCache[f.name] = { updated: f.updated, lines };
+    }
+    for (const x of c.lines) out.push(x);
+  }
+  RT.dinkLast = out.reduce((m, x) => Math.max(m, x.at || 0), 0) || null;
+  return out;
+}
+// every 15 seconds while the page is open: one small request; when Dink has sent something new, reload the offers
+async function rtDinkCheck() {
+  const key = rtKey(); if (!key || RT.busy || RT.dinkSeen === undefined) return;
+  try {
+    const dl = await fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=dink", { cache: "no-store" }).then((r) => r.json());
+    const files = ((dl && dl.ok && dl.files) || []).filter((f) => /^dink-/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1);
+    if (files.length && files[0].updated !== RT.dinkSeen) rtLoad(true);
+  } catch (e) { /* try again next time */ }
+}
 async function rtLoad(force) {
   const key = rtKey(); $("rtKeyBox").hidden = !!key; rtShareShow(); if (!key) { $("rtStats").innerHTML = ""; return; }
   if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 50000)) { rtRender(); return; }
@@ -1353,6 +1382,9 @@ async function rtLoad(force) {
       const m = Trades.mergeSlotTrades(offers, Trades.tradesFromSlots(snaps, (x) => Trades.geSlotsOf(x, accounts)));
       offers = m.offers; RT.slotAdded = m.added;
     } catch (e) { /* the slot history is optional */ }
+    // Dec 12: Dink's GE messages (finished, part-filled and cancelled offers within seconds), today's and yesterday's
+    let dOffers = [];
+    try { dOffers = Trades.dinkOffers(await rtDinkLines(key), accounts); offers = Trades.applyDink(offers, [], dOffers, null).offers; } catch (e) { /* Dink is optional */ }
     // Dec 11: listings that went while nothing was recording (Edd's ruby bolts), and the trade tape's edits
     RT.base = offers;
     try { RT.vanished = Trades.vanishedListings(snaps, (x) => Trades.geSlotsOf(x, accounts), offers); } catch (e) { RT.vanished = []; }
@@ -1361,6 +1393,8 @@ async function rtLoad(force) {
     // Dec 9: RuneLite's saved slots, when newer, win over the trade file (offers made or collected on mobile)
     RT.recon = null;
     if (slotsFile) { const rc = Trades.reconcileSlots(open, Trades.geSlotsOf(slotsFile, accounts), slotsFile.at, latestSlots); open = rc.open; RT.recon = rc; }
+    RT.dinkApplied = null;
+    if (dOffers.length) { const dj = Trades.applyDink([], open, dOffers, slotsFile && slotsFile.at); open = dj.open; RT.dinkApplied = dj; }
     open = Trades.withHeldSince(open, offers);
     RT.openRaw = open;
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
@@ -1404,6 +1438,7 @@ function renderOffers() {
   $("offNote").textContent = RT.open.length + "/8 slots · synced " + (ageM == null ? "?" : ageM < 1 ? "just now" : ageM + "m ago") + (ageM != null && ageM > 20 ? " (old)" : "")
     + (slotsM != null ? " · GE slots from RuneLite " + (slotsM < 1 ? "just now" : hrs(slotsM / 60) + " ago") : "")
     + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")
+    + (RT.dinkLast ? " · Dink " + (Date.now() / 1000 - RT.dinkLast < 90 ? "just now" : hrs((Date.now() / 1000 - RT.dinkLast) / 3600) + " ago") : "")
     + " · trades made on mobile show once RuneLite is next logged in on the PC" + (location.hash === "#offers-demo" ? " · demo" : "");
   const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
   const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
@@ -1699,7 +1734,8 @@ function rtDemo() {
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
 if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#trades-demo") rtDemo();
-setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
+setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);
+setInterval(() => { if (!document.hidden) rtDinkCheck(); }, 15000);   // Dec 12: Dink's messages, within seconds   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
 if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);

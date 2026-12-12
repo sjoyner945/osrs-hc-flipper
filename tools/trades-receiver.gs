@@ -22,6 +22,12 @@
  * every minute when they change), the copy is also added as a line to "slots-<UTC day>.jsonl" in a Drive folder
  * "GE screener slots", so the backtest can see when each buy filled. Read back with GET …/exec?key=READ_KEY&kind=slots
  * (no name: list the files).
+ *
+ * Dink GE messages (Dec 12, Edd: offers to update within seconds): the Dink plugin in Edd's RuneLite posts each finished,
+ * part-filled or cancelled GE offer to …/exec?key=DINK_KEY&kind=dink. DINK_KEY is a third Script property, used only
+ * here, so the address saved in Dink's settings can add GE messages and nothing else. Each message is kept as a short
+ * line (time received, slot, state, item, quantity, prices, player) in "dink-<UTC day>.jsonl" in a Drive folder
+ * "GE screener dink"; read back with GET …/exec?key=READ_KEY&kind=dink (no name: list the files).
  */
 function prop_(k) { return PropertiesService.getScriptProperties().getProperty(k); }
 
@@ -56,6 +62,33 @@ function addSlots_(body) {
   } finally { lock.releaseLock(); }
 }
 
+function dinkFolder_() {
+  const it = DriveApp.getFoldersByName("GE screener dink");
+  return it.hasNext() ? it.next() : DriveApp.createFolder("GE screener dink");
+}
+
+// Dink sends plain JSON, or multipart with the JSON in the "payload_json" part when a screenshot is attached
+function dinkPayload_(e) {
+  const body = (e.postData && e.postData.contents) || "";
+  try { return JSON.parse(body); } catch (err) { /* multipart */ }
+  const m = body.match(/name="payload_json"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n([\s\S]*?)\r?\n--/);
+  try { return m ? JSON.parse(m[1]) : null; } catch (err) { return null; }
+}
+function addDink_(e) {
+  const v = dinkPayload_(e);
+  if (!v || v.type !== "GRAND_EXCHANGE" || !v.extra || !v.extra.item) return json_({ ok: true, skipped: true });
+  const x = v.extra, at = Math.floor(Date.now() / 1000);
+  const line = JSON.stringify({ at, slot: x.slot, status: x.status, id: x.item.id, qty: x.item.quantity, priceEach: x.item.priceEach,
+    targetPrice: x.targetPrice, targetQuantity: x.targetQuantity, player: v.playerName || null }) + "\n";
+  const name = "dink-" + new Date(at * 1000).toISOString().slice(0, 10) + ".jsonl", lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const f = dinkFolder_(), it = f.getFilesByName(name);
+    if (it.hasNext()) { const y = it.next(); y.setContent(y.getBlob().getDataAsString() + line); } else f.createFile(name, line, "application/json");
+  } finally { lock.releaseLock(); }
+  return json_({ ok: true });
+}
+
 function addView_(body) {
   if (!body || body.length > 20000) return json_({ ok: false, error: "too big" });
   let v; try { v = JSON.parse(body); } catch (err) { return json_({ ok: false, error: "not JSON" }); }
@@ -75,6 +108,11 @@ function doPost(e) {
     if (e.parameter.key !== prop_("READ_KEY") && e.parameter.key !== prop_("WRITE_KEY")) return json_({ ok: false, error: "bad key" });
     return addView_(e.postData && e.postData.contents);
   }
+  if (e && e.parameter && e.parameter.kind === "dink") {
+    const dk = prop_("DINK_KEY");
+    if (!dk || e.parameter.key !== dk) return json_({ ok: false, error: "bad key" });
+    return addDink_(e);
+  }
   if (!e || !e.parameter || e.parameter.key !== prop_("WRITE_KEY")) return json_({ ok: false, error: "bad key" });
   if (e.parameter.kind !== "flipping") return json_({ ok: false, error: "unknown kind" });
   const body = e.postData && e.postData.contents;
@@ -87,7 +125,7 @@ function doPost(e) {
 
 function doGet(e) {
   if (!e || !e.parameter || e.parameter.key !== prop_("READ_KEY")) return json_({ ok: false, error: "bad key" });
-  const f = e.parameter.kind === "views" ? viewsFolder_() : e.parameter.kind === "slots" ? slotsFolder_() : folder_();
+  const k = e.parameter.kind, f = k === "views" ? viewsFolder_() : k === "slots" ? slotsFolder_() : k === "dink" ? dinkFolder_() : folder_();
   if (!e.parameter.name) {
     const out = [], it = f.getFiles();
     while (it.hasNext()) { const x = it.next(); out.push({ name: x.getName(), updated: x.getLastUpdated().toISOString(), bytes: x.getSize() }); }

@@ -371,3 +371,25 @@ test("RuneLite slots: an offer the trade file saw finish after RuneLite's copy i
   // without the file's view (old callers) both come back, as before
   assert.equal(T.reconcileSlots([], slots, 950).open.length, 2);
 });
+
+test("Dink: a finished buy leaves Your offers and goes to To list at once; fills update the offer; no double count later (Dec 12)", () => {
+  const T = require("../tools/trades.js");
+  const L = (at, slot, status, id, qty, priceEach, targetPrice, targetQuantity, player) => ({ at, slot, status, id, qty, priceEach, targetPrice, targetQuantity, player: player || "Hal Raiser" });
+  const lines = [L(1000, 4, "BUYING", 2440, 100, 2930, 2932, 448), L(1200, 4, "BOUGHT", 2440, 448, 2931, 2932, 448),
+    L(1100, 2, "SELLING", 811, 50, 1102, 1102, 278), L(1150, 7, "SOLD", 5, 1, 9, 9, 1, "Someone else")];
+  const d = T.dinkOffers(lines, ["Hal Raiser"]);
+  assert.equal(d.length, 2);   // the other player's line is left out
+  // the file (saved before) still shows both as open, as does RuneLite's copy (slotsAt 900)
+  const open = [{ uuid: "f1", id: "2440", slot: 3, buy: true, qty: 0, asked: 448, price: 0, at: 950 }, { uuid: "f2", id: "811", slot: 1, buy: false, qty: 0, asked: 278, price: 0, at: 960 }];
+  const r = T.applyDink([], open, d, 900);
+  assert.deepEqual(r.open.map((o) => o.id), ["811"]); assert.equal(r.finished, 1);
+  assert.equal(r.open[0].qty, 50); assert.equal(r.open[0].price, 1102);   // the real offer price
+  const bought = r.offers.find((o) => o.id === "2440"); assert.ok(bought && bought.buy && bought.qty === 448 && bought.closed);
+  const toList = T.unlistedOf(r.offers, r.open, 1300, 48);
+  assert.ok(toList.some((x) => x.id === "2440" && x.qty === 448));
+  // once the file has the same buy, Dink's adds nothing
+  const fileBuy = { uuid: "f1", id: "2440", buy: true, qty: 448, asked: 448, price: 2931, start: 950, at: 1210, closed: true };
+  assert.equal(T.applyDink([fileBuy], [], d, 900).offers.filter((o) => o.id === "2440").length, 1);
+  // RuneLite's copy newer than the message: left alone
+  assert.equal(T.applyDink([], open, d, 2000).open.length, 2);
+});

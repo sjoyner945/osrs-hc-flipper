@@ -170,6 +170,56 @@ function mergeSlotTrades(fileOffers, slotOffers) {
   return { offers: out.sort((a, b) => a.start - b.start || a.at - b.at), added };
 }
 
+// Dec 12 (Edd: offers should update within seconds). Dink (a Plugin Hub plugin in his RuneLite) posts each GE offer the
+// moment it part-fills, finishes or is cancelled (not when placed with nothing filled); the receiver keeps them as lines
+// { at, slot (1-8), status, id, qty, priceEach, targetPrice, targetQuantity, player }. dinkOffers turns the lines of the
+// given accounts into one offer per slot run (same item, side, offer price and size), in offersOf's shape plus slot,
+// offerPrice (the real offer price) and fromDink: price is the average filled so far.
+function dinkOffers(lines, accounts) {
+  const want = new Set((accounts || []).map((a) => String(a).toLowerCase()));
+  const side = (st) => /BUY|BOUGHT/.test(st) ? "buy" : /SELL|SOLD/.test(st) ? "sell" : "";
+  const ev = (lines || []).filter((x) => x && typeof x.at === "number" && x.slot >= 1 && side(x.status) && (!x.player || !want.size || want.has(String(x.player).toLowerCase())))
+    .slice().sort((a, b) => a.at - b.at);
+  const cur = {}, out = [];
+  for (const x of ev) {
+    const slot = x.slot - 1, sd = side(x.status), id = String(x.id);
+    let o = cur[slot];
+    if (!o || o.closed || o.id !== id || (o.buy ? "buy" : "sell") !== sd || o.offerPrice !== x.targetPrice || o.asked !== x.targetQuantity) {
+      o = cur[slot] = { uuid: "dink-" + slot + "-" + x.at + "-" + id, id, name: null, slot, buy: sd === "buy", qty: 0, asked: x.targetQuantity, price: 0,
+        offerPrice: x.targetPrice, start: x.at, at: x.at, state: x.status, closed: false, fromDink: true };
+      out.push(o);
+    }
+    o.qty = Math.max(o.qty, x.qty || 0); o.price = x.priceEach || o.price || x.targetPrice; o.at = x.at; o.state = x.status; o.closed = CLOSED.has(x.status);
+  }
+  return out;
+}
+// Dink's offers into the trades (one that matches a file or slot offer, same item, side and size, lifetimes within 10
+// minutes, only tops up its quantity) and into the open offers: a slot whose latest Dink message is newer than what the
+// open offer last showed (its at) and than RuneLite's copy (slotsAt) is taken from Dink: a finished or cancelled offer
+// leaves "Your offers" (its stock goes to To list), a part-filled one gets Dink's quantity and real price, or is added
+// if nothing knew of it yet. Returns { offers, open, added, finished }.
+function applyDink(offers, open, dOffers, slotsAt) {
+  const SLOP = 600, outO = (offers || []).map((o) => Object.assign({}, o)); let added = 0, finished = 0;
+  for (const d of dOffers || []) {
+    if (!(d.qty > 0)) continue;
+    const m = outO.find((o) => !o.fromDink && o.id === d.id && o.buy === d.buy && o.asked === d.asked && o.start <= d.at + SLOP && (o.at || o.start) >= d.start - SLOP);
+    if (m) { if (d.qty > m.qty) { m.qty = d.qty; m.at = Math.max(m.at || 0, d.at); if (d.closed) m.closed = true; } continue; }
+    outO.push(Object.assign({}, d));
+  }
+  let outP = (open || []).map((o) => Object.assign({}, o));
+  const last = {}; for (const d of dOffers || []) if (!last[d.slot] || d.at >= last[d.slot].at) last[d.slot] = d;
+  for (const k in last) {
+    const d = last[k]; if (slotsAt && d.at < slotsAt - 90) continue;   // RuneLite's copy is newer
+    const i = outP.findIndex((o) => o.slot === d.slot || (o.slot == null && o.id === d.id && o.buy === d.buy));
+    const o = i >= 0 ? outP[i] : null;
+    if (o && (o.at || 0) > d.at) continue;   // the open offer changed after this message
+    if (d.closed) { if (o && o.id === d.id && o.buy === d.buy) { outP.splice(i, 1); finished++; } continue; }
+    if (o && o.id === d.id && o.buy === d.buy) outP[i] = Object.assign({}, o, { slot: d.slot, qty: Math.max(o.qty || 0, d.qty), asked: d.asked, price: d.offerPrice || o.price, at: d.at, listed: true });
+    else { if (o) outP.splice(i, 1); outP.push(Object.assign({}, d, { price: d.offerPrice, avg: d.price, listed: true })); added++; }
+  }
+  return { offers: outO.sort((a, b) => a.start - b.start || a.at - b.at), open: outP, added, finished };
+}
+
 // Dec 11 (Edd: "it tells me to list ruby bolts even though I've sold them"): a listing can finish and be collected
 // while nothing is recording (RuneLite not running on his PC overnight). Flipping Utilities then has no sale, and the
 // slot history only sees the listing go. vanishedListings finds them: a sell offer that left the slots while still
@@ -516,6 +566,6 @@ function summarise(offers, flips, records, views) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, slotOffersOf, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
