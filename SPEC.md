@@ -599,3 +599,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   first cheap trade, the middle price must be no more than half the depth (15%) under normal. dump-react.js --sudden,
   30% / 250k+, 7-12 Dec: 28 alerts a day instead of 37; reacting 5 minutes later 348k a day instead of 397k, losers
   17% instead of 18%.
+- Dec 12, 2026 (Sam: "coal is a great example of what we're looking for"). tools/analysis/dump-features.js describes
+  every Hardcore dump (20%+ under the 2h median, 100k+; 1,095 over 7-12 Dec) by how unusual the selling was, how
+  liquid the item is (share of the past 24 windows trading on both sides), its usual spread and wobble, the slide
+  before, and where the price was 30 minutes later. Coal-like = liquid (both sides in 50%+ of windows), tight spread
+  (≤ 10%) and steady (window-to-window moves ≤ 4%): 11 dumps in 4.8 days (coal 5, iron ore 2, limpwurt root 2, chaos
+  rune 2), none lost money, median 93-98% back after 30 minutes. Most are over within 5-10 minutes (coal 12 Dec 09:00:
+  one window of 32,368 at 47%, then almost no trades), so an alert is mostly too late: a standing low bid is the way.
+  The replay's fill model flatters thin two-tier items (raw tuna, swordfish), which is why the all-dumps total looks big.
