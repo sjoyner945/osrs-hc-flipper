@@ -703,3 +703,22 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   passing the checks at a 30-minute check: 35–93 (median 67), so the score always decides the shortlist. The nightly
   comparison counts fresh days from 14 Dec and tracks the replaced sets ("prev", core.js HC_PREV) and the runners-up.
   Golden Hardcore output updated (the golden run uses a changed interval's weights).
+- Dec 13, 2026 (Sam: "ok" to "GE screener testing plan"). The plan's five steps, run on 9–12 Dec at 100% of the trading
+  (no 50% runs, Sam: "don't test the last 50% bit"), with nothing in use changed:
+  - Tools: tools/analysis/view-log.js (step 1: the screener's view for one interval at every 30 or 5 minutes, factor
+    ranks and how close each failed item came to each check), trade-test.js (step 2: every passing item from every
+    start time played as one trade with the page's advice; "near" mode for step 3, items failing one check played as if
+    it were looser), factor-fifths.js (top vs bottom fifth by factor in each 4-hour window), fit-weights.js (step 4: one
+    per duplicate group, one model per interval, rounded weights), game-log.js (step 5: whole mixes in Edd's game from
+    shifted start times, built from the view log). replay.js load(dir, mode, {hist7Back}) adds the hours before the
+    archive from the backtest's 7-day hourly file (to 6 Dec 14:00); sim.js buyUntil stops buying and cancels bids from
+    then while listings carry on (the end-of-day fix). core.js settings.logNear (off unless a test sets it) logs r.near,
+    value ÷ line per check; it changes no pick.
+  - Results (gp per day per run, midnight to midnight, listings carried up to 24h): 30 min: step 4 fit (crash 30,
+    traded volume 40, cheap vs history 10) 2.46m vs live 2.37m, ahead in 14 of 24 runs, not enough. 1 hour: step 4 fit
+    (crash 40, traded volume 40, cheap vs history 10) 1.97m vs live 1.71m and the table 1.84m, ahead of live in 42 of 48
+    runs and the table in 32 of 48: passes the build-day rules, to be checked on 14 Dec onward. 2 hours, 4 hours, 8 hours
+    and overnight: no mix ahead in 2 of 3 runs. 24h margin holds and margin persistence picked worse trades in almost
+    every 4-hour window at every interval; the near-miss test kept every check (check 6's 1 gp margins look good only
+    because the test fills every bid at the market price; just-failed check 9 items did about as well as passing ones,
+    a candidate to soften later).

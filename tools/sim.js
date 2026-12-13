@@ -115,8 +115,21 @@ function simulate(runs, blocks, opts) {
         heldSince: Math.max(...lots.map((l) => l.at)), lots: lots.map((l) => Object.assign({ sold: 0 }, l)) });
       st.holds.delete(id); st.counts.lists++;
     }
-    // 4. free GE slots: the picks, during the day only (overnight, offers are left as they are)
-    if (day) {
+    // 4. free GE slots: the picks, during the day only (overnight, offers are left as they are). Dec 13 (Sam's testing
+    // plan): from o.buyUntil (unix s) no new buys, and open bids are cancelled (what they bought is kept and listed), so a
+    // day's stock can be sold on past its end instead of being valued at the sellers' price at midnight
+    if (o.buyUntil != null && now >= o.buyUntil) {
+      for (const of of st.offers.filter((x) => x.buy)) { hold(of.id, { qty: of.qty, price: of.price, at: of.at }); st.counts.cancel++; act({ do: "cancel", id: of.id, bought: of.qty, price: of.price, why: "day over" }); }
+      st.offers = st.offers.filter((x) => !x.buy);
+      for (const [id, lots] of [...st.holds]) {   // list what that freed up
+        if (st.offers.length >= o.geSlots) break;
+        const qty = lots.reduce((s, l) => s + l.qty, 0); if (qty <= 1e-9) { st.holds.delete(id); continue; }
+        const cost = lots.reduce((s, l) => s + l.qty * l.price, 0) / qty, a = T.adviseListing({ id, qty, cost }, rOf(rec(id)), now, net);
+        st.offers.push({ uuid: "s" + st.n++, id, buy: false, price: a.price || Math.ceil(cost), asked: qty, qty: 0, start: now, at: now,
+          heldSince: Math.max(...lots.map((l) => l.at)), lots: lots.map((l) => Object.assign({ sold: 0 }, l)) });
+        st.holds.delete(id); st.counts.lists++;
+      }
+    } else if (day) {
       const busy2 = new Set([...st.offers.map((x) => x.id), ...st.holds.keys()]);
       const committed = () => st.offers.reduce((s, x) => s + (x.buy ? (x.asked - x.qty) * x.price : 0), 0);
       for (const r of pool) {

@@ -44,10 +44,20 @@ function hourly(five, tsList) {
   return fin;
 }
 
-function load(dir, mode) {
+function load(dir, mode, opts) {
   const meta = gz(path.join(dir, "cache", "meta.json.gz"));
   const own = fiveOf(dir, mode), main = mode === "hc" ? fiveOf(dir, "main") : null;
-  return { dir, mode, meta, own, main, hours: hourly(own.five, own.ts), mainHours: main ? hourly(main.five, main.ts) : null };
+  const hours = hourly(own.five, own.ts);
+  // Dec 13 (Sam's testing plan, "a full week behind each test day"): opts.hist7Back adds the hours before the archive
+  // starts from the backtest's latest hist7 file (the page's own 7 days of hourly prices), so 7-day factors on the first
+  // archived days see more history. Only hours older than the archive's first hour are added.
+  if (opts && opts.hist7Back) {
+    const f = path.join(dir, "hist7-" + mode + ".json.gz");
+    if (fs.existsSync(f)) { const h7 = gz(f), first = Math.min(...Object.keys(hours).map(Number));
+      h7.ts.forEach((h, i) => { if (h >= first) return; const o = hours[h] || (hours[h] = {});
+        for (const id in h7.items) { const a = h7.items[id]; if (!a[0][i] || !a[1][i]) continue; o[id] = [a[0][i], 0, a[1][i], 0]; } }); }   // the file holds prices only (sellers', buyers'); the 7-day factors use only prices
+  }
+  return { dir, mode, meta, own, main, hours, mainHours: main ? hourly(main.five, main.ts) : null };
 }
 
 /* the screener's inputs at time t (unix s): blocks that ended by t */

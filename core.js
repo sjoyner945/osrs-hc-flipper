@@ -384,6 +384,12 @@ function engine(S, O) {
       // items nobody has bought in the past hour
       if (O.fall24 != null && r.trend != null && r.trend < -O.fall24) fail(15, "Down " + Math.round(-r.trend * 100) + "% over 24h");
       if (THIN_HI === "skip" && thinHi) fail(16, "Hardly anyone bought it in the last hour");
+      // Dec 13 (Sam's testing plan, step 3), logged only and only when a test asks (settings.logNear): how close the item
+      // came to each filter line, as value ÷ line, so the test can see what sits just past it. Over 1 fails checks 7, 8,
+      // 11, 12, 13; under 1 fails checks 3, 4, 5, 6, 9, 14 (14: expected margin ÷ margin, fails at 0 or less)
+      if (O.logNear) r.near = { 3: Q / minQty, 4: Math.min(VL, VH) * ref / minGp, 5: Math.min(VL, VH) / minVol, 6: margin / buy / 0.005,
+        7: fillH / maxFill, 8: age / 7200, 9: r.cons == null ? null : r.cons / 0.5, 10: jump ? 1 : 0, 11: crash / 0.25, 12: swing / 0.25,
+        13: margin > 0 ? drift / (0.5 * margin) : null, 14: margin > 0 ? evMargin / margin : null };
       r.ok = !why.length;
       return r;
   }
