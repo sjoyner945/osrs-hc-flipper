@@ -58,4 +58,7 @@ const MAIN_SEARCH = {
   480: { profit: 20, msig: 10, speed: 20, alch: 20, steady: 40 }
 };
 const MAIN_VARIANTS = { profit10: { profit: 10 }, safer20: { profit: 20, crash: 30, msig: 30 } };
-module.exports = { SMOOTH, FIXES, MAIN_SEARCH, MAIN_VARIANTS };
+// Dec 13 (Sam): the 30-minute set searched in Edd's whole game at 100% of the trading (tools/analysis/search-game.js),
+// trained on 9–11 Dec: 6.08m → 8.01m there, 3.15m → 3.39m on 12 Dec and 13 Dec to 15:00 (old table 3.32m). Tracked nightly.
+const SEARCH30 = {profit: 10, roi: 30, nowroi: 40, msig: 30, cons: 20, cheap: 5, speed: 5, steady: 5, persist: 40, crash: 20};
+module.exports = { SMOOTH, FIXES, MAIN_SEARCH, MAIN_VARIANTS, SEARCH30 };

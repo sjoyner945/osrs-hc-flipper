@@ -14,7 +14,8 @@
 const fs = require("fs"), path = require("path");
 const R = require("./replay.js"), WS = require("./weight-study.js"), WC = require("./weight-candidates.js"), Core = require("../../core.js");
 
-const GAPS = [30, 60, 120, 240, 480], FIRST_DAY = "2026-12-10", LAST_CHOSEN = "2026-12-10", MAIN_LAST_CHOSEN = "2026-12-10";
+// Dec 13 (Sam): 10h (the screener's "Overnight") scored too; it uses the 8h weights
+const GAPS = [30, 60, 120, 240, 480, 600], FIRST_DAY = "2026-12-10", LAST_CHOSEN = "2026-12-10", MAIN_LAST_CHOSEN = "2026-12-10";
 const day0 = (d) => Date.parse(d + "T00:00:00Z") / 1000;
 const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 
@@ -24,8 +25,8 @@ function setsFor(mode, g) {
   if (mode === "main") return { live: Core.defaultWeights("main", g / 60), search: Object.assign({}, WS.OLD_W, WC.MAIN_SEARCH[g]),
     profit10: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.profit10), safer20: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.safer20) };
   // Dec 12 (Sam): vol = the live set plus "volume vs limit" at 20, tracked at every gap (it beat live at 1h on 8–11 Dec)
-  return { live: Core.defaultWeights("hc", g / 60), table: WS.OLD_W, smooth: WC.SMOOTH[g], fixed: Object.assign({}, Core.defaultWeights("hc", g / 60), WC.FIXES[g]),
-    vol: Object.assign({}, Core.defaultWeights("hc", g / 60), { volLim: 20 }) };
+  return { live: Core.defaultWeights("hc", g / 60), table: WS.OLD_W, smooth: WC.SMOOTH[g] || WC.SMOOTH[480], fixed: Object.assign({}, Core.defaultWeights("hc", g / 60), WC.FIXES[g] || WC.FIXES[480] || {}),
+    vol: Object.assign({}, Core.defaultWeights("hc", g / 60), { volLim: 20 }), ...(g === 30 ? { searched: WC.SEARCH30 } : {}) };
 }
 function scoreDay(dir, day, log, mode) {
   mode = mode || "hc";
@@ -48,14 +49,14 @@ if (require.main === module) {
   // each mode keeps its own file; one day of one mode is scored per run, Hardcore first
   for (const mode of (opt("mode") ? [opt("mode")] : ["hc", "main"])) {
     const file = path.join(dir, "results", "weights-daily-" + mode + ".json");
-    const store = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { about: (mode === "hc" ? "Hardcore" : "Main game") + " weight sets compared per finished UTC day (tools/analysis/weight-nightly.js); gp made incl. unsold (after GE tax in the main game), summed over the gap's start times and 30%/all trading", days: {} };
+    const store = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { about: (mode === "hc" ? "Hardcore" : "Main game") + " weight sets compared per finished UTC day (tools/analysis/weight-nightly.js); gp made incl. unsold (after GE tax in the main game), summed over the gap's start times, 100% of the trading at our price (Dec 13; 30% dropped)", days: {} };
     const now = Date.now() / 1000;
     let day = opt("day");
-    if (!day) for (let t = Math.max(day0(FIRST_DAY), day0(iso(now)) - 7 * 86400); t + 86400 + 1800 <= now; t += 86400) if (!store.days[iso(t)]) { day = iso(t); break; }
-    if (!day || (store.days[day] && !args.includes("--force"))) { console.log("weight-nightly " + mode + ": nothing to score"); continue; }
+    if (!day) for (let t = Math.max(day0(FIRST_DAY), day0(iso(now)) - 7 * 86400); t + 86400 + 1800 <= now; t += 86400) if (!store.days[iso(t)] || store.days[iso(t)].share !== 1) { day = iso(t); break; }   // Dec 13: days scored with 30% too are scored again
+    if (!day || (store.days[day] && store.days[day].share === 1 && !args.includes("--force"))) { console.log("weight-nightly " + mode + ": nothing to score"); continue; }
     const started = Date.now();
     let res; try { res = scoreDay(dir, day, (s) => console.log(s), mode); } catch (e) { console.log("weight-nightly " + mode + ": " + e.message); continue; }
-    store.days[day] = { gaps: res, chosen: day <= (mode === "hc" ? LAST_CHOSEN : MAIN_LAST_CHOSEN), scoredAt: new Date().toISOString() };
+    store.days[day] = { share: 1, gaps: res, chosen: day <= (mode === "hc" ? LAST_CHOSEN : MAIN_LAST_CHOSEN), scoredAt: new Date().toISOString() };
     store.updated = new Date().toISOString();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(store, null, 1));

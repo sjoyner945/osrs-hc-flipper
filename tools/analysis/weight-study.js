@@ -12,7 +12,8 @@
 "use strict";
 const R = require("./replay.js"), S = require("../sim.js"), Core = require("../../core.js");
 
-let GAPS = [30, 60]; const SHARES = [0.3, 1], GRID = [0, 5, 10, 20, 30, 40];
+// Dec 13 (Sam): every test assumes Edd gets 100% of the trading at his price (his fills confirmed it, 12 Dec); 30% dropped
+let GAPS = [30, 60]; const SHARES = [1], GRID = [0, 5, 10, 20, 30, 40];
 // OLD_W: the weight table (Hardcore before 10 Dec, the main game now); the search starts from the mode's live weights
 const KEYS = Core.FACTORS.map(([k]) => k), OLD_W = Object.fromEntries(Core.FACTORS.map(([k, , w]) => [k, w]));
 let NOW_W = OLD_W, START_W = null;   // START_W: where the search starts (default: the live weights)

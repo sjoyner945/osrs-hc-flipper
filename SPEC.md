@@ -679,3 +679,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   finished buy leaves Your offers and shows in To list at once, and a part-filled offer shows its real offer price.
   Lines from other players are left out. The backtest's totals don't read Dink. Tests and a page test with fake
   receiver replies added.
+- Dec 13, 2026 (Sam: "all should assume 100% rather than 30%"). Weight tests now play only 100% of the trading at our
+  price (weight-study.js SHARES = [1]; Edd's fills confirmed 100% on 12 Dec). The nightly comparison scores the days it
+  scored with 30% added again, one a run (store.days[d].share), and now plays 10h too (the screener's Overnight, which
+  uses the 8h weights; smooth and fixed fall back to 8h's). At 30 minutes it also tracks "searched"
+  (weight-candidates.js SEARCH30), a set searched in Edd's whole game at 100% (tools/analysis/search-game.js, trained
+  on 9–11 Dec: 6.08m → 8.01m; 12 Dec and 13 Dec to 15:00: live 3.15m, old table 3.32m, searched 3.39m). New studies:
+  tools/analysis/factor-game.js (each factor switched off, or on at 20, in Edd's whole game, per day and interval) and
+  search-game.js. No weights in use changed.
