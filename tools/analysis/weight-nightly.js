@@ -15,7 +15,8 @@ const fs = require("fs"), path = require("path");
 const R = require("./replay.js"), WS = require("./weight-study.js"), WC = require("./weight-candidates.js"), Core = require("../../core.js");
 
 // Dec 13 (Sam): 10h (the screener's "Overnight") scored too; it uses the 8h weights
-const GAPS = [30, 60, 120, 240, 480, 600], FIRST_DAY = "2026-12-10", LAST_CHOSEN = "2026-12-10", MAIN_LAST_CHOSEN = "2026-12-10";
+// Dec 13 (Sam): the 30-minute and 2-hour sets changed, chosen with days up to 13 Dec, so fresh days start on 14 Dec
+const GAPS = [30, 60, 120, 240, 480, 600], FIRST_DAY = "2026-12-10", LAST_CHOSEN = "2026-12-13", MAIN_LAST_CHOSEN = "2026-12-10";
 const day0 = (d) => Date.parse(d + "T00:00:00Z") / 1000;
 const iso = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 
@@ -26,8 +27,17 @@ function setsFor(mode, g) {
     profit10: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.profit10), safer20: Object.assign({}, WS.OLD_W, WC.MAIN_VARIANTS.safer20) };
   // Dec 12 (Sam): vol = the live set plus "volume vs limit" at 20, tracked at every gap (it beat live at 1h on 8–11 Dec)
   return { live: Core.defaultWeights("hc", g / 60), table: WS.OLD_W, smooth: WC.SMOOTH[g] || WC.SMOOTH[480], fixed: Object.assign({}, Core.defaultWeights("hc", g / 60), WC.FIXES[g] || WC.FIXES[480] || {}),
-    vol: Object.assign({}, Core.defaultWeights("hc", g / 60), { volLim: 20 }), ...(g === 30 ? { searched: WC.SEARCH30 } : {}) };
+    vol: Object.assign({}, Core.defaultWeights("hc", g / 60), { volLim: 20 }), ...(TRACK[g] || {}) };
 }
+// Dec 13 (Sam): tracked beside the live set from 14 Dec: the sets replaced at 30 min and 2 h ("prev") and the
+// runners-up of the review of 9–13 Dec (table weights for unnamed factors, as WORLD_W)
+const T_ = (w) => Object.assign({}, WS.OLD_W, w), LEAN = { roi: 20, nowroi: 15, msig: 30, cheap: 0, speed: 0, steady: 10, crash: 10, sizeFit: 10 };
+const TRACK = {
+  30: { prev: T_(Core.HC_PREV[30]), searched: WC.SEARCH30, leaner_alch: T_(Object.assign({}, LEAN, { alch: 20 })) },
+  60: { profit_off_sizefit20: Object.assign({}, Core.defaultWeights("hc", 1), { profit: 0, sizeFit: 20 }) },
+  120: { prev: T_(Core.HC_PREV[120]), c1_alch20: T_({ roi: 30, msig: 30, steady: 10, alch: 20 }) },
+  240: { profit_off: Object.assign({}, Core.defaultWeights("hc", 4), { profit: 0 }) }
+};
 function scoreDay(dir, day, log, mode) {
   mode = mode || "hc";
   const ctx = R.load(dir, mode), lo = day0(day), hi = lo + 86400, out = {};

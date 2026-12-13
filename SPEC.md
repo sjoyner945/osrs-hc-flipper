@@ -687,3 +687,19 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   on 9–11 Dec: 6.08m → 8.01m; 12 Dec and 13 Dec to 15:00: live 3.15m, old table 3.32m, searched 3.39m). New studies:
   tools/analysis/factor-game.js (each factor switched off, or on at 20, in Edd's whole game, per day and interval) and
   search-game.js. No weights in use changed.
+- Dec 13, 2026 (Sam: "ok"). Hardcore weights changed at two "Next check in" settings, judged in Edd's whole game at 100%
+  of the trading (8 slots, 10m, a check every interval, bids raised and listings cut as Your offers advises, unsold at
+  the buyers' price), 9–13 Dec (13 Dec to 15:00):
+  - 30 min: the table plus near alch value 20 (was the first Hardcore set: profit 30, 24h margin holds 20, persistence
+    5, crash 30). 11.18m vs 9.22m, ahead on all 5 days. In the old set crash risk pulled against 24h margin holds and
+    persistence (correlations −0.58 and −0.69, tools/analysis/factor-corr.js), and profit per 4h repeats the final
+    pick, which already takes the shortlist's best profit per 4h. Near alch was added after seeing 9–12 Dec, so only 13
+    Dec was unseen for it; the table alone made 10.53m.
+  - 2 hours: the table (was the 2-hour search's set). 20.61m vs 19.47m, ahead on all 5 days, none used to choose it.
+  - Unchanged: 1 hour (today's set led the table 14.84m to 13.43m; dropping profit and adding stack vs demand 20 made
+    16.22m but led on 3 of 5 days), 4 hours (dropping profit +8% but 2 of 4 days), 8 hours and overnight (no candidate
+    beat the table).
+  Also tested and rejected: at 30 min, cutting unsold listings only after 2 hours (7.90m, worse on all days). Items
+  passing the checks at a 30-minute check: 35–93 (median 67), so the score always decides the shortlist. The nightly
+  comparison counts fresh days from 14 Dec and tracks the replaced sets ("prev", core.js HC_PREV) and the runners-up.
+  Golden Hardcore output updated (the golden run uses a changed interval's weights).

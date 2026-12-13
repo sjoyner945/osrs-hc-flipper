@@ -53,11 +53,19 @@ const FACTORS = [
 //   4 hours: the first set. 10 Dec: 4.53m vs the 4-hour search's set 4.34m vs table 3.76m.
 //   8 hours and overnight: the table. 10 Dec: 2.89m vs the 8-hour search's set 2.40m vs first set 2.36m.
 // Chosen on one held-back day, so tracked daily (spec v2 test 11).
+// Dec 13 (Sam): two sets changed, judged in Edd's whole game at 100% of the trading (tools/analysis/factor-game.js,
+// search-game.js; candidates from a review of those results), 9–13 Dec (13 Dec to 15:00):
+//   30 min: the table plus near alch value 20 (no profit, 24h margin holds or persistence: crash risk pulled against those
+//           two, correlation −0.6 to −0.7). 11.18m vs the first set 9.22m, ahead on all 5 days; the table alone 10.53m.
+//           Near alch was added after looking at 9–12 Dec, so only 13 Dec was unseen for it.
+//   2 hours: the table. 20.61m vs the 2-hour search's set 19.47m, ahead on all 5 days, none of them used to choose it.
+// 1 hour, 4 hours, 8 hours and overnight unchanged. The old sets are tracked nightly as "prev" from 14 Dec.
 const HC_FIRST = { profit: 30, cons: 20, persist: 5, crash: 30 };
+const HC_PREV = { 30: HC_FIRST, 120: { profit: 40, roi: 30, msig: 40, cheap: 40, speed: 10, steady: 0, crash: 30, buyFresh: 30 } };
 const WORLD_W = { hc: {
-  30: HC_FIRST,
+  30: { alch: 20 },
   60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 },
-  120: { profit: 40, roi: 30, msig: 40, cheap: 40, speed: 10, steady: 0, crash: 30, buyFresh: 30 },
+  120: {},
   240: HC_FIRST,
   480: {}
 } };
@@ -665,5 +673,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, WORLD_W, defaultWeights, weightGap, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, WORLD_W, HC_PREV, defaultWeights, weightGap, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

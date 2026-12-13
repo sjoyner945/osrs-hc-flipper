@@ -234,6 +234,8 @@ test("Hardcore weights follow the next check (Dec 10)", () => {
   assert.equal(C.weightGap("hc", 0.5), 30); assert.equal(C.weightGap("hc", 1), 60); assert.equal(C.weightGap("hc", 2), 120);
   assert.equal(C.weightGap("hc", 4), 240); assert.equal(C.weightGap("hc", 8), 480); assert.equal(C.weightGap("hc", 10), 480);
   assert.equal(C.weightGap("main", 1), null);
-  assert.equal(C.defaultWeights("hc", 0.5).profit, 30); assert.equal(C.defaultWeights("hc", 1).sellTight, 30);
+  assert.equal(C.defaultWeights("hc", 0.5).profit, 0); assert.equal(C.defaultWeights("hc", 0.5).alch, 20);   // Dec 13: table + near alch
+  assert.equal(C.defaultWeights("hc", 2).profit, 0); assert.equal(C.defaultWeights("hc", 2).roi, 20);   // Dec 13: the table
+  assert.equal(C.defaultWeights("hc", 4).profit, 30); assert.equal(C.defaultWeights("hc", 1).sellTight, 30);
   assert.equal(C.defaultWeights("hc", 8).profit, 0); assert.equal(C.defaultWeights("main", 1).profit, 0);
 });
