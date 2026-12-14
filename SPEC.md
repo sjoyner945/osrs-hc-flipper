@@ -722,3 +722,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     every 4-hour window at every interval; the near-miss test kept every check (check 6's 1 gp margins look good only
     because the test fills every bid at the market price; just-failed check 9 items did about as well as passing ones,
     a candidate to soften later).
+- Dec 14, 2026 (Sam: "Teak log profit doesn't make sense", +269k shown on a 1,034 × 606 → 626 flip). A filled buy left in
+  its slot until it was cancelled 42 minutes later was counted twice: once from RuneLite's slots (last fill 14:54) and once
+  from Flipping Utilities (recorded at the cancel, 15:36), outside mergeSlotTrades' 10-minute window, so today's sale was
+  paired with Friday's already-sold buy. Now the same offer with the same size, amount filled and price is matched across
+  up to 4 hours. On Edd's 11–14 Dec records this removes two duplicates (that Teak logs buy and a Swamp tar sale on 11
+  Dec): today's profit 1.16m → 0.91m, 11 Dec 1.433m → 1.430m.

@@ -393,3 +393,17 @@ test("Dink: a finished buy leaves Your offers and goes to To list at once; fills
   // RuneLite's copy newer than the message: left alone
   assert.equal(T.applyDink([], open, d, 2000).open.length, 2);
 });
+
+test("Dec 14: a filled buy left in its slot is not counted twice (Teak logs)", () => {
+  // the slots saw 974 of 1600 filled by 14:54; Flipping Utilities recorded the same offer only when it was cancelled at 15:36
+  const t0 = 1796998743;
+  const file = [{ uuid: "fu-b", id: "6333", buy: true, qty: 974, asked: 1600, price: 351, start: t0 + 4600, at: t0 + 4600, closed: true },
+    { uuid: "fu-s", id: "6333", buy: false, qty: 974, asked: 974, price: 431, start: t0 + 4900, at: t0 + 13300, closed: true }];
+  const slots = [{ uuid: "rl-b", id: "6333", buy: true, qty: 974, asked: 1600, price: 351, start: t0, at: t0 + 2100, closed: true, fromSlots: true }];
+  const m = T.mergeSlotTrades(file, slots);
+  assert.equal(m.added, 0);
+  assert.equal(m.offers.filter((o) => o.buy).length, 1);
+  // a different fill or price is still a different offer
+  const other = T.mergeSlotTrades(file, [Object.assign({}, slots[0], { qty: 500 })]);
+  assert.equal(other.added, 1);
+});

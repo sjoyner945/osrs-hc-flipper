@@ -161,9 +161,14 @@ function tradesFromSlots(snapshots, parse) {
 // (same item, side and size, lifetimes within 10 minutes) is the same offer: the file's is kept, taking the slot's
 // larger quantity and later fill if the file missed them. Returns { offers, added }.
 function mergeSlotTrades(fileOffers, slotOffers) {
-  const out = fileOffers.map((o) => Object.assign({}, o)), SLOP = 600; let added = 0;
+  // Dec 14 (Sam: Teak logs showed +269k on a 21k flip): a filled offer left in its slot is only recorded by Flipping
+  // Utilities when it is collected or cancelled, which can be long after its last fill (the slots' time), so the same
+  // offer with the same size, amount filled and price is matched across up to 4 hours (WIDE), not just 10 minutes
+  const out = fileOffers.map((o) => Object.assign({}, o)), SLOP = 600, WIDE = 4 * 3600; let added = 0;
+  const near = (o, s, w) => o.start <= s.at + w && (o.at || o.start) >= s.start - w;
+  const same = (o, s) => o.qty === s.qty && Math.round(o.price) === Math.round(s.price);
   for (const s of slotOffers || []) {
-    const m = out.find((o) => !o.fromSlots && o.id === s.id && o.buy === s.buy && o.asked === s.asked && o.start <= s.at + SLOP && (o.at || o.start) >= s.start - SLOP);
+    const m = out.find((o) => !o.fromSlots && o.id === s.id && o.buy === s.buy && o.asked === s.asked && (near(o, s, SLOP) || (same(o, s) && near(o, s, WIDE))));
     if (m) { if (s.qty > m.qty) { m.qty = s.qty; m.at = Math.max(m.at || 0, s.at); if (!m.price) m.price = s.price; } continue; }
     out.push(s); added++;
   }
