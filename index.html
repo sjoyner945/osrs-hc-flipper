@@ -552,7 +552,66 @@ function rowEl(item, qty, buy, sell, meta, extra) {
 }
 // ---- "not filling": raise an item's bid a step per tap (kept in this browser, per game mode, for 12 hours) ----
 const BUMP_MS = 12 * 3600e3;
-function bumps() { try { return JSON.parse(localStorage.getItem("hcvalue.bumps") || "[]").filter((x) => Date.now() - x.at < BUMP_MS); } catch (e) { return []; } }
+// ---- Dec 14 (Sam): "Not for flipping", Lock and Not filling are shared between devices through the receiver's edits file
+// (the trade edits' views-1970-01-01.jsonl), for anyone with the trades key; without a key they stay in this browser.
+// Each change saves the whole list as one line { type: "manual", op: "state", store, value, t }, and the newest copy wins,
+// the file's or this browser's (Trades.applyEdits ignores these lines).
+const SHARED = { dismissed: "hcvalue.dismissed", locked: "hcvalue.locked", bumps: "hcvalue.bumps" };
+const sharedAt = () => { try { return JSON.parse(localStorage.getItem("hcvalue.sharedAt") || "{}"); } catch (e) { return {}; } };
+function sharedFile(store) {   // the newest copy in the edits file (and this page's own unconfirmed ones), or null
+  let best = null;
+  let lines = []; try { lines = rtEditLines(); } catch (e) { /* not loaded yet */ }
+  for (const e of lines) if (e && e.op === "state" && e.store === store && e.value != null && (!best || e.t > best.t)) best = e;
+  return best;
+}
+function sharedGet(store, empty) {
+  let local = empty, lt = sharedAt()[store] || 0;
+  try { const v = JSON.parse(localStorage.getItem(SHARED[store]) || "null"); if (v != null) local = v; } catch (e) {}
+  const f = sharedFile(store);
+  if (f && f.t > lt && store in sharedAt()) {   // (a browser's first copy is merged in sharedSync before the file's is used)   // someone else's newer copy: keep it here too, so this browser has it offline
+    try { localStorage.setItem(SHARED[store], JSON.stringify(f.value)); const a = sharedAt(); a[store] = f.t; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {}
+    return JSON.parse(JSON.stringify(f.value));
+  }
+  return local;
+}
+function sharedPost(store, value, t) {
+  const key = rtKey(); if (!key || location.hash === "#trades-demo") return;
+  const e = { v: 1, at: 0, type: "manual", who: shareAs() || "page", t, eid: t.toString(36) + Math.random().toString(36).slice(2, 8), op: "state", store, value };
+  if (JSON.stringify(e).length > 19000) return;   // the receiver takes up to 20 KB a line
+  RT.pending.push(e);
+  fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(e) }).catch(() => {});
+}
+function sharedSet(store, value) {
+  const t = Date.now();
+  try { localStorage.setItem(SHARED[store], JSON.stringify(value)); const a = sharedAt(); a[store] = t; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {}
+  sharedPost(store, value, t);
+}
+// after the edits file loads: send this browser's copy when the file has none yet (what each device had before sharing)
+// or when a change from here never arrived (sent offline); true when the file brought a newer copy
+// a browser's own copy joined with the shared one, the first time it shares (so one device doesn't wipe the other's)
+function sharedMerge(store, a, b) {
+  if (store === "dismissed") { const o = { offers: Object.assign({}, a.offers, b.offers), items: Object.assign({}, a.items) };
+    for (const [k, v] of Object.entries(b.items || {})) o.items[k] = Math.max(v, o.items[k] || 0); return o; }
+  const out = (Array.isArray(a) ? a : []).map((x) => Object.assign({}, x));
+  for (const x of Array.isArray(b) ? b : []) { const y = out.find((q) => q.w === x.w && String(q.id) === String(x.id));
+    if (!y) out.push(x); else if (store === "bumps") { y.n = Math.max(y.n, x.n); y.at = Math.max(y.at, x.at); } }
+  return out;
+}
+function sharedSync() {
+  let changed = false; const at = sharedAt();
+  for (const store of Object.keys(SHARED)) {
+    const f = sharedFile(store), lt = at[store] || 0;
+    let local = null; try { local = JSON.parse(localStorage.getItem(SHARED[store]) || "null"); } catch (e) {}
+    const has = local != null && (Array.isArray(local) ? local.length : Object.keys(local).some((k) => Object.keys(local[k] || {}).length));
+    if (!f) { if (has) sharedSet(store, local); }
+    else if (!(store in at)) { if (has) sharedSet(store, sharedMerge(store, f.value, local)); else { try { localStorage.setItem(SHARED[store], JSON.stringify(f.value)); const a = sharedAt(); a[store] = f.t; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {} } changed = true; }
+    else if (f.t > lt) changed = true;
+    else if (lt > f.t && Date.now() - lt > 120e3) sharedPost(store, local, lt);
+  }
+  return changed;
+}
+const sharedSig = () => Object.keys(SHARED).map((k) => { const f = sharedFile(k); return f ? f.t : 0; }).join(",");
+function bumps() { const a = sharedGet("bumps", []); return Array.isArray(a) ? a.filter((x) => Date.now() - x.at < BUMP_MS) : []; }
 function bumpMap() { const o = {}; for (const x of bumps()) if (x.w === WORLD) o[x.id] = x.n; return o; }
 function notFillingBtn(r) {
   const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Not filling";
@@ -560,7 +619,7 @@ function notFillingBtn(r) {
   b.addEventListener("click", () => {
     const a = bumps(), x = a.find((q) => q.w === WORLD && q.id === String(r.id));
     if (x) { x.n++; x.at = Date.now(); } else a.push({ id: String(r.id), w: WORLD, n: 1, at: Date.now() });
-    try { localStorage.setItem("hcvalue.bumps", JSON.stringify(a)); } catch (e) {}
+    sharedSet("bumps", a);
     const old = r.buy; renderAll();
     const now = E.all[r.id], still = (plan || []).some((p) => String(p.id) === String(r.id));
     toast(now && now.ok ? r.name + ": bid raised " + full(old) + " → " + full(now.buy) + (still ? "" : " (now below the main picks, shown under them)") + ". Change your offer to match."
@@ -575,7 +634,7 @@ function undoBumpBtn(r) {
   b.addEventListener("click", () => {
     const a = bumps(), i = a.findIndex((q) => q.w === WORLD && q.id === String(r.id)); if (i < 0) return;
     if (--a[i].n <= 0) a.splice(i, 1);
-    try { localStorage.setItem("hcvalue.bumps", JSON.stringify(a)); } catch (e) {}
+    sharedSet("bumps", a);
     const old = r.buy; renderAll();
     const now = E.all[r.id];
     toast(r.name + ": bid lowered " + full(old) + " → " + (now && now.buy ? full(now.buy) : "–") + ". Change your offer to match.");
@@ -585,8 +644,8 @@ function undoBumpBtn(r) {
 function pickBtns(r) { const w = document.createElement("span"); w.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:6px";
   w.append(lockBtn(r.id, r.name, r.Q, r.buy), notFillingBtn(r)); if (bumpMap()[r.id]) w.append(undoBumpBtn(r)); return w; }
 // ---- locked items: kept in this browser, per game mode ----
-function locks() { try { return JSON.parse(localStorage.getItem("hcvalue.locked") || "[]"); } catch (e) { return []; } }
-function saveLocks(a) { try { localStorage.setItem("hcvalue.locked", JSON.stringify(a)); } catch (e) {} }
+function locks() { const a = sharedGet("locked", []); return Array.isArray(a) ? a : []; }
+function saveLocks(a) { sharedSet("locked", a); }
 const lockedIds = () => new Set(locks().filter((x) => x.w === WORLD).map((x) => String(x.id)));
 function lockBtn(id, name, qty, paid) {
   const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn";
@@ -1389,6 +1448,7 @@ async function rtLoad(force) {
     RT.base = offers;
     try { RT.vanished = Trades.vanishedListings(snaps, (x) => Trades.geSlotsOf(x, accounts), offers); } catch (e) { RT.vanished = []; }
     await Promise.all([rtEditsLoad(key), rtGapSeries(RT.vanished)]);
+    try { sharedSync(); } catch (e) { /* sharing is optional */ }
     offers = rtCombine();
     // Dec 9: RuneLite's saved slots, when newer, win over the trade file (offers made or collected on mobile)
     RT.recon = null;
@@ -1402,7 +1462,7 @@ async function rtLoad(force) {
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago." + (RT.slotAdded ? " " + RT.slotAdded + " offer" + (RT.slotAdded === 1 ? "" : "s") + " added from RuneLite's GE slots (missed by Flipping Utilities, e.g. on mobile)." : "") + (RT.assumed ? " " + RT.assumed + " sale" + (RT.assumed === 1 ? "" : "s") + " not recorded but counted (see Trade history)." : "") + " Checks again every minute while this tab is open.";
     rtRender();
     // re-rank when what his offers hold or which items they're in changes (the 25% limit and the items not suggested)
-    const g = Trades.geValue(open) + "|" + offerIds().sort().join(","); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
+    const g = Trades.geValue(open) + "|" + offerIds().sort().join(",") + "|" + sharedSig(); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
 }
@@ -1411,8 +1471,13 @@ async function rtLoad(force) {
 // 2h ladder, or keep. Free picks are this page's picks (its cash and slots) in items he has no offer in.
 // entries Edd dismisses as not for flipping (quest items and the like), kept in this browser: open offers by offer id,
 // bought-not-listed stock by item up to the latest buy at the time (a later buy of the item shows again)
-function dismissed() { try { return JSON.parse(localStorage.getItem("hcvalue.dismissed") || "{}"); } catch (e) { return {}; } }
-function setDismissed(d) { try { localStorage.setItem("hcvalue.dismissed", JSON.stringify(d)); } catch (e) {} }
+function dismissed() { const d = sharedGet("dismissed", {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+// offers dismissed more than 2 days ago that are no longer open are dropped, to keep the shared copy small
+function setDismissed(d) {
+  if (d.offers && RT.open) { const open = new Set(RT.open.map((o) => o.uuid)), old = Date.now() / 1000 - 2 * 86400;
+    for (const u of Object.keys(d.offers)) if (!open.has(u) && d.offers[u] < old) delete d.offers[u]; }
+  sharedSet("dismissed", d);
+}
 var showDismissed = false, showToList = false;
 function dismissBtn(label, apply) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.style.marginLeft = "6px"; b.textContent = label;
   b.addEventListener("click", () => { const d = dismissed(); apply(d); setDismissed(d); renderOffers(); }); return b; }

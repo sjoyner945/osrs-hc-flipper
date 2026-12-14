@@ -728,3 +728,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   paired with Friday's already-sold buy. Now the same offer with the same size, amount filled and price is matched across
   up to 4 hours. On Edd's 11–14 Dec records this removes two duplicates (that Teak logs buy and a Swamp tar sale on 11
   Dec): today's profit 1.16m → 0.91m, 11 Dec 1.433m → 1.430m.
+- Dec 14, 2026 (Sam: Edd's in-browser actions on every device). "Not for flipping" (and Clear all To list), Lock and
+  Not filling now save to the receiver's edits file (views-1970-01-01.jsonl, the trade edits' file) for anyone with the
+  trades key: each change posts the whole list as { type: "manual", op: "state", store: dismissed|locked|bumps, value,
+  t }, and the newest copy wins, the file's or the browser's (Trades.applyEdits ignores these lines). The first time a
+  browser shares, its own list is merged with the shared one so no device's list is wiped; a change sent offline is sent
+  again on the next load. Dismissed offers no longer open and over 2 days old are dropped when saving. Without a key
+  they stay in the browser as before. Settings (cash, slots, next check, weights) stay per browser.
