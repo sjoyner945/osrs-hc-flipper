@@ -10,13 +10,13 @@
 "use strict";
 const R = require("./replay.js"), S = require("../sim.js"), T = require("../trades.js");
 const [dir, outFile, ...names] = process.argv.slice(2);
-const VARIANTS = { base: {}, off: { thinHi: "" }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
+const VARIANTS = { base: {}, off: { thinHi: "" }, tod: { tod: true }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
   anchor: { thinHi: "anchor" }, skip: { thinHi: "skip" }, fall10anchor: { fall24: 0.1, thinHi: "anchor" }, fall10skip: { fall24: 0.1, thinHi: "skip" } };
 const ctx = R.load(dir, "hc"), cash = 10e6, d = (s) => Date.parse(s) / 1000;
 const blocks = ctx.own.ts.map((t) => ({ t, d: ctx.own.five[t] }));
 const from = blocks[0].t + 24 * 3600, to = blocks[blocks.length - 1].t + 300;
-const days = [["8-9 Dec", from, d("2026-12-10T00:00Z")], ["10 Dec", d("2026-12-10T00:00Z"), d("2026-12-11T00:00Z")],
-  ["11 Dec", d("2026-12-11T00:00Z"), d("2026-12-12T00:00Z")], ["12 Dec", d("2026-12-12T00:00Z"), to]].filter(([, a, b]) => b > a);
+const days = []; for (let a = from; a < to;) { const b = Math.min(to, (Math.floor(a / 86400) + 1) * 86400);
+  days.push([new Date(a * 1000).toISOString().slice(5, 10), a, b]); a = b; }
 const out = {};
 for (const name of names) {
   out[name] = {};

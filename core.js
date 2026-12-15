@@ -302,7 +302,11 @@ function engine(S, O) {
         return { wb, ws, ibuy, isell, buy: bid, sell: sell >= 100 ? sell - 1 : sell };
       };
       // size: buy limit, cash at the actual buy price, and what your share of volume fills within the max fill time
-      const fillCap = share * Math.min(VL, VH) * maxFill / 4;
+      // test (settings tod, Dec 15, Sam's time-of-day study: Hardcore trades ~30% less in the 4h after 05:00-08:00 than the
+      // 4h before, ~15% more after 12:00-17:00): scale the volume expected to fill by how busy the same hours were
+      // yesterday vs the last 4h (C.rhoL our buy leg, C.rhoH our sell leg; spec measure 1), clamped by NF.TOD_MIN/MAX
+      const tL = O.tod && C.rhoL ? C.rhoL : 1, tH = O.tod && C.rhoH ? C.rhoH : 1, VLf = VL * tL, VHf = VH * tH;
+      const fillCap = share * Math.min(VLf, VHf) * maxFill / 4;
       // Dec 10 (Sam): an offer above the buy limit keeps filling each time the limit resets (every 4h), so a longer
       // horizon allows the limit once per 4 hours started (8h: 2×, overnight 10h: 3×)
       const limitH = (it.l || Infinity) * Math.max(1, Math.ceil(maxFill / 4 - 1e-9));
@@ -318,8 +322,8 @@ function engine(S, O) {
       const anchored = wb < nowLo || ws > nowHi;
       const conv = fee(id, ref), margin = net(sell, id) - conv - buy, roi = (net(isell, id) - conv - ibuy) / ibuy;
       // what fills within the horizon (max fill hours: 4 unless the next check is further off)
-      const fillQ = Math.floor(Math.min(Q, share * VL * maxFill / 4, share * VH * maxFill / 4));
-      const fillH = Q > 0 ? Math.max(Q / (share * VL / 4), Q / (share * VH / 4)) : Infinity;
+      const fillQ = Math.floor(Math.min(Q, share * VLf * maxFill / 4, share * VHf * maxFill / 4));
+      const fillH = Q > 0 ? Math.max(Q / (share * VLf / 4), Q / (share * VHf / 4)) : Infinity;
       const margin24 = sv && lv ? sh / sv - lh / lv : null;
       // a falling price eats the margin while you hold: project the 24h drift over the expected hold (your buy fills,
       // then the stock waits for the next check-in and sells, roughly fill time + 1h, at least 2h). Rising prices add

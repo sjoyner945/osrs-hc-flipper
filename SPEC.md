@@ -735,3 +735,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   browser shares, its own list is merged with the shared one so no device's list is wiped; a change sent offline is sent
   again on the next load. Dismissed offers no longer open and over 2 days old are dropped when saving. Without a key
   they stay in the browser as before. Settings (cash, slots, next check, weights) stay per browser.
+- Dec 15, 2026 (Sam's reminder: time of day). /home/claude/scripts/tod.js on 7-15 Dec (8 days incl. a weekend):
+  Hardcore trading by hour vs the day's average is lowest 07:00-10:00 (0.66-0.70) and highest 19:00-00:00 (1.21-1.28);
+  the next 4h's units ÷ the last 4h's (what the screener assumes is 1) is 0.62-0.74 at 05:00-08:00 and 1.13-1.19 at
+  12:00-17:00. No weekend effect (1.54-1.65bn gp an hour every day). Test option `tod` in core.js (off): scale the
+  volume expected to fill by C.rhoL / C.rhoH (same hours yesterday ÷ last 4h). tools/analysis/fix-test.js, 8-15 Dec,
+  10m, live weights, all trading / 30%: 30 min 13.06m vs 14.79m, 1h 10.14m vs 9.95m, 2h 6.81m vs 8.09m, 4h 4.59m vs
+  4.98m; better on 1-4 of 8 days. Not proposed: the time-of-day pattern is real, but adjusting fill estimates for it
+  made less.
