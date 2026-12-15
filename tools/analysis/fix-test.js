@@ -10,7 +10,7 @@
 "use strict";
 const R = require("./replay.js"), S = require("../sim.js"), T = require("../trades.js");
 const [dir, outFile, ...names] = process.argv.slice(2);
-const VARIANTS = { base: {}, off: { thinHi: "" }, tod: { tod: true }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
+const VARIANTS = { base: {}, off: { thinHi: "" }, tod: { tod: true }, skipLo: { thinLo: "skip" }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
   anchor: { thinHi: "anchor" }, skip: { thinHi: "skip" }, fall10anchor: { fall24: 0.1, thinHi: "anchor" }, fall10skip: { fall24: 0.1, thinHi: "skip" } };
 const ctx = R.load(dir, "hc"), cash = 10e6, d = (s) => Date.parse(s) / 1000;
 const blocks = ctx.own.ts.map((t) => ({ t, d: ctx.own.five[t] }));

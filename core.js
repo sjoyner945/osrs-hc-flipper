@@ -388,6 +388,10 @@ function engine(S, O) {
       // items nobody has bought in the past hour
       if (O.fall24 != null && r.trend != null && r.trend < -O.fall24) fail(15, "Down " + Math.round(-r.trend * 100) + "% over 24h");
       if (THIN_HI === "skip" && thinHi) fail(16, "Hardly anyone bought it in the last hour");
+      // test (settings thinLo "skip", off; Dec 15, Edd: "not buying items a lot of the time"): leave out items whose
+      // sellers' side was thin in the past hour (about half of his bids that got nothing in 30 minutes were on items
+      // where no seller traded at all in that time)
+      if (O.thinLo === "skip" && thinLo) fail(17, "Hardly anyone sold it in the last hour");
       // Dec 13 (Sam's testing plan, step 3), logged only and only when a test asks (settings.logNear): how close the item
       // came to each filter line, as value ÷ line, so the test can see what sits just past it. Over 1 fails checks 7, 8,
       // 11, 12, 13; under 1 fails checks 3, 4, 5, 6, 9, 14 (14: expected margin ÷ margin, fails at 0 or less)

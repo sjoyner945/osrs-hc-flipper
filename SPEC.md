@@ -743,3 +743,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   10m, live weights, all trading / 30%: 30 min 13.06m vs 14.79m, 1h 10.14m vs 9.95m, 2h 6.81m vs 8.09m, 4h 4.59m vs
   4.98m; better on 1-4 of 8 days. Not proposed: the time-of-day pattern is real, but adjusting fill estimates for it
   made less.
+- Dec 15, 2026 (Edd: "seem to be not buying items a lot of the time"). His GE slot history, raised offers chained,
+  cross-checked with Flipping Utilities: buy offers that got nothing were 34-42% on 10-12 Dec and 53% / 31% / 48% on
+  13-15 Dec; gp bought of gp asked 49/27/33% then 20/38/25%. Noisy, no clear break after the 12-13 Dec changes. Of
+  bids that got nothing in their first 30 minutes, about half were on items where sellers never traded down to the
+  bid and half on items where no seller traded at all; bids sat at the past hour's sellers' price (median 0 to −1.2%).
+  Test option `thinLo: "skip"` (check 17, off): fix-test.js 8-15 Dec, all trading / 30%: 30 min 13.65m / 4.76m vs
+  15.54m / 5.62m, 1h 9.68m / 2.77m vs 10.55m / 2.91m, 2h 8.31m / 3.55m vs 9.89m / 2.80m. Not proposed.
