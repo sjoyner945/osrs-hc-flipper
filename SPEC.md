@@ -806,3 +806,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 16, 2026 (Sam): "Next check in" defaults to 30 min (saved settings v10 reset it once), so the page uses the
   fitted weights unless Edd picks another gap. Test option latestUp (off): bid 1 gp above the latest instant-sell when
   it is above the past hour's sellers' average and under 30 minutes old (Raw karambwan: bid 504 under sellers at 509).
+  latestUp, fix-test.js 8-16 Dec on today's live settings, all trading / 30%: 30 min 21.2m / 4.8m vs 19.7m / 5.5m
+  (ahead on 5 of 9 days), 1h 15.9m / 4.5m vs 17.3m / 3.2m (3 of 9). Mixed: not proposed.
