@@ -767,3 +767,18 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     margin holds (0 of 9), margin persistence (1 of 9), sellers' price steady (1 of 9); in use at 1h (cons 10, persist
     30, sellTight 30) and 4h (cons 20, persist 5). No clear effect: 24h trend, flow, buyers active, last buyer recent,
     buyers' prices rising, near alch value (7 of 9, uneven). Page: "Hardcore factors: what each one does to profit".
+- Dec 16, 2026 (Sam: slimmer checks, items up to the 25% cap, checks he dropped become factors, then fit). Test options,
+  all off: settings skipChecks [9, 10, 11, 12, 13, 14, 16] + minVol 3 + afford "cap" (rank items costing up to 25% of
+  cash + GE value; one that costs more than the even share may take up to the cap); new factors at weight 0: jumpF
+  (calm last hour), swingF (steady hourly prices), slideF (not sliding), evF (expected margin kept). Items passing at a
+  30-minute check: median 66 now vs 244 with the slimmer checks (every 2h, 8-16 Dec).
+  - Factor curves on the slimmer set (FILL=strict, every 5 min): sharp moves in the last hour did better (calm last
+    hour 0 of 9), steady hourly prices no effect, expected margin kept 9 of 9, buyers active / last hour / last buyer
+    recent now 9 of 9, not sliding unusable (nearly all ties).
+  - tools/analysis/fit-table.js: weights fitted on 8-14 Dec (ridge, then a nudge search on the top 8 by score),
+    checked on 15-16 Dec: top-8 average profit per trade 53.8k vs live 30-minute weights 23.2k (profit alone 43.7k).
+    Weights in tools/analysis/fit-weights-2026-12-16.json ("searched").
+  - fix-test.js (Edd's play, 10m, all trading / 30%), 8-16 Dec: 30 min today 16.2m / 5.9m, slimmer checks 18.3m / 5.2m
+    (5 of 9 days), + fitted weights 19.0m / 5.4m (7 of 9); 1h 11.4m / 3.2m, 15.1m / 4.6m (8 of 9), 16.5m / 3.0m (7 of 9);
+    2h 9.3m / 2.9m, 12.5m / 3.8m (5 of 9), 12.0m / 1.9m (6 of 9). Held-back days 15-16 Dec, all trading: 30 min 2.12m vs
+    3.28m fitted, 1h 1.89m vs 3.33m, 2h 1.71m vs 2.86m. Proposed to Sam.
