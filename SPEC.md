@@ -808,3 +808,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   it is above the past hour's sellers' average and under 30 minutes old (Raw karambwan: bid 504 under sellers at 509).
   latestUp, fix-test.js 8-16 Dec on today's live settings, all trading / 30%: 30 min 21.2m / 4.8m vs 19.7m / 5.5m
   (ahead on 5 of 9 days), 1h 15.9m / 4.5m vs 17.3m / 3.2m (3 of 9). Mixed: not proposed.
+  latestUp 0.01 (Sam: only when the latest trade is less than 1% above our bid): 30 min 19.8m / 5.7m vs 19.7m / 5.5m
+  (ahead on 4 of 9 days), 1h 17.4m / 3.9m vs 17.3m / 3.2m (4 of 9). About neutral, a little better at 30% share.

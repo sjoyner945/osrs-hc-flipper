@@ -329,7 +329,10 @@ function engine(S, O) {
         // test (settings latestUp, Dec 16, Sam, Raw karambwan: past-hour sellers' average 503 so bid 504, but sellers had
         // just sold at 505-509 into bids above ours): when the latest instant-sell is above the market and under 30
         // minutes old, bid 1 gp above it
-        if (O.latestUp && buy >= 100 && L.low > mkt && now - (L.lowTime || 0) < 1800 && L.low + 1 > bid) bid = L.low + 1;
+        // (latestUp a number, Dec 16, Sam: "just one gp above if the latest is very marginally above, eg less than 1%":
+        // only when it is at most that share above our bid)
+        if (O.latestUp && buy >= 100 && L.low > mkt && now - (L.lowTime || 0) < 1800 && L.low + 1 > bid &&
+          (O.latestUp === true || L.low + 1 - bid <= O.latestUp * bid)) bid = L.low + 1;
         // "not filling": each tap on the page moves the bid a quarter of the way up to what buyers are paying
         // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
         const bump = O.bumps && O.bumps[id];
