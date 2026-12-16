@@ -813,3 +813,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 16, 2026 (Sam: "Yeh add it"): **Hardcore now has latestUp 0.01 on**: bid 1 gp above the latest instant-sell when
   it is above the past hour's sellers' average, under 30 minutes old and less than 1% above our bid (settings latestUp
   false to turn off). Main game unchanged. Golden Hardcore output updated.
+- Dec 16, 2026 (Sam: compare with simply buying the highest-gp items on latest prices). tools/analysis/naive-test.js:
+  no checks or factors, bid latest instant-sell + 1, list latest instant-buy − 1, quantity = min(limit, 25% of cash,
+  quieter side's 4h units), ranked by margin × quantity; Edd's play, 8-16 Dec, all trading / 30%: 30 min 7.7m / 0.4m vs
+  today's live 19.8m / 5.7m; 1h 6.0m / 0.3m vs 17.5m / 3.9m; live ahead on 8-9 of 9 days.
