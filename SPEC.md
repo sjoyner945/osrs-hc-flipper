@@ -822,3 +822,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   10-16 Dec (16th partial), each day fresh: live main 15.6m, no trade of 20m+ (biggest a few m); the Hardcore setup
   (slimmer checks, items up to the 25% cap, latest within 1%, HC_FIT_1216) −4.6m, 137 of 330 trades of 20m+ (up to
   223m) losing 4.7m between them; losing days 10, 13, 14 and 16 Dec. Not proposed for the main game.
+- Dec 16, 2026 (Sam: yes, do the main game the same way). factor-table.js WORLD=main (900m, profit after GE tax, strict
+  fills, slimmer checks), 1,807 moments 10-16 Dec; fit-table.js WORLD=main, train 10-14, test 15-16 Dec. Top bands of
+  gp liquidity (−215k a trade), gp margin (−176k) and predicted profit (−25k) lose: the biggest-ticket items lose after
+  tax. Top-8 per trade, test days: live main weights 10k, fitted 70k (tools/analysis/fit-weights-main-2026-12-16.json;
+  profit 40, current ROI 40, trend 20, gp margin 15, volume vs limit 15, sliding 15, persistence 15, ...).
+  Replay (main-new.js, 30-min checks all day): live 15.6m; liveFit (today's checks, fitted weights) 11.7m; leanFit
+  (slimmer checks, 25% cap, latest within 1%, fitted weights) 19.6m, ahead on 5/7 days and both test days (4.4m v
+  2.8m) but 8.1m of it on 12 Dec and two flat days (10 and 14 Dec); biggest trade 26m. Big tickets still avoided.
+  Not switched: left for Sam.

@@ -63,7 +63,7 @@ const TOP = 8;
   pairs.sort((p, q) => q[4] - p[4]);
   // comparisons
   const W = (o) => keys.map((k) => o[k] || 0);
-  const live30 = Core.defaultWeights("hc", 0.5);
+  const live30 = Core.defaultWeights(process.env.WORLD || "hc", 0.5);
   const sets = { live30: W(live30), profitOnly: W({ profit: 1 }), nineOfNine: W({ profit: 10, nowroi: 10, liq: 10, entry: 10, speed: 10, steady: 10, crash: 10, gpMargin: 10, volLim: 10 }), ridge, searched: best };
   const out = { keys, train: [...new Set(train.map((m) => m.day))], test: [...new Set(test.map((m) => m.day))], sets: {}, pairs: pairs.slice(0, 15), pairsWorst: pairs.slice(-5) };
   for (const [name, w] of Object.entries(sets)) { const tr = value(train, w), te = value(test, w);

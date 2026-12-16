@@ -8,13 +8,14 @@
    buyers' level − 1; level = middle price of the last 6 windows with trades on that side, within 2h).
    Output: gzipped JSON lines, one per moment: { t, keys, rows: [[id, ok, Q, bid, list, ...values,
    todayBought, todaySold, todayProfit, floorBid, floorList, floorBought, floorSold, floorProfit]] }.
+   WORLD=main (Dec 16): the main game, 900m cash, profits after the GE tax (exit stock valued after tax too).
    Usage: node tools/analysis/factor-table.js <data-dir> <out.jsonl.gz> [gap minutes=30] [step minutes=5] */
 "use strict";
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const R = require("./replay.js"), Core = require("../../core.js");
 const CONFIG = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "backtest-config.json"), "utf8"));
-const [dir, outFile, gapArg, stepArg] = process.argv.slice(2), gap = +(gapArg || 30), step = +(stepArg || 5) * 60, STRICT = process.env.FILL === "strict";
-const ctx = R.load(dir, "hc", { hist7Back: true }), ts = ctx.own.ts, N = ts.length, at = new Map(ts.map((t, i) => [t, i]));
+const [dir, outFile, gapArg, stepArg] = process.argv.slice(2), gap = +(gapArg || 30), step = +(stepArg || 5) * 60, STRICT = process.env.FILL === "strict", WORLD = process.env.WORLD || "hc", CASH = WORLD === "main" ? 900e6 : 10e6;
+const ctx = R.load(dir, WORLD, { hist7Back: true }), ts = ctx.own.ts, N = ts.length, at = new Map(ts.map((t, i) => [t, i]));
 // the raw factor values, exactly as core.js score() reads them
 const VAL = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, msig: (r) => r.msig, entry: (r) => r.entry, cons: (r) => r.cons, cheap: (r) => r.z == null ? null : -r.z,
   main: (r) => r.gap == null ? null : -r.gap, speed: (r) => -r.fillH, liq: (r) => r.liq, trend: (r) => r.trend, alch: (r) => r.alchFloor,
@@ -32,7 +33,7 @@ for (let i = 0; i < N; i++) { const d = ctx.own.five[ts[i]]; for (const id in d)
   if (x[0] != null && x[1]) { s.lo[i] = x[0]; s.lv[i] = x[1]; } if (x[2] != null && x[3]) { s.hi[i] = x[2]; s.hv[i] = x[3]; } } }
 const med = (a) => { a = a.slice().sort((p, q) => p - q); return a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2; };
 const level = (arr, vol, i) => { const p = []; for (let k = i; k > i - 24 && k >= 0 && p.length < 6; k--) if (vol[k]) p.push(arr[k]); return p.length >= 3 ? med(p) : null; };
-function play(s, i0, Q, bid, list) {
+function play(s, i0, Q, bid, list, tx) {   // tx: GE tax per unit sold at the listing (main game; 0 on Hardcore)
   let bought = 0, sold = 0; const iBuyEnd = Math.min(N, i0 + 48), iEnd = Math.min(N, i0 + 96);
   for (let i = i0; i < iEnd; i++) {
     const lt = (a, b) => STRICT ? a < b : a <= b;    // FILL=strict: trades at exactly our price went to offers ahead of us
@@ -41,7 +42,7 @@ function play(s, i0, Q, bid, list) {
   }
   let exit = null; for (let i = iEnd - 1; i >= i0 && exit == null; i--) if (s.lv[i]) exit = s.lo[i];
   if (exit == null) exit = bid;
-  return [Math.round(bought), Math.round(sold), Math.round(sold * (list - bid) + (bought - sold) * (exit - bid))];
+  return [Math.round(bought), Math.round(sold), Math.round(sold * (list - (tx || 0) - bid) + (bought - sold) * (exit - (tx || 0) - bid))];
 }
 const r4 = (x) => x == null || !isFinite(x) ? null : Math.round(x * 1e4) / 1e4;
 fs.writeFileSync(outFile, "");   // written as it goes: each moment is its own gzip member (valid .gz when joined)
@@ -49,17 +50,17 @@ const start = ts[0] + 24 * 3600, stop = ts[N - 1] - 8 * 3600; let n = 0;
 for (let t = Math.ceil(start / step) * step; t <= stop; t += step) {
   if (!at.has(t)) continue;
   const i = at.get(t), snap = R.snapAt(ctx, t); if (!snap.five.size) continue;
-  const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gap / 60, maxFill: Math.max(4, gap / 60), now: snap.now }, LEAN);
+  const settings = Object.assign({}, CONFIG.settings[WORLD], { cash: CASH, slots: 8, checkH: gap / 60, maxFill: Math.max(4, gap / 60), now: snap.now }, LEAN);
   const E = Core.engine(snap, settings), rows = E.analyse(), pass = new Set(rows.map((r) => String(r.id))), out_ = [];
   for (const id in E.all) {
     const r = E.all[id], s = S[id]; if (!r || !s || !(r.buy > 0) || !(r.Q > 0) || !(r.sell > r.buy)) continue;
     const vals = keys.map((k) => r4(VAL[k](r)));
-    const td = play(s, i + 1, r.Q, r.buy, r.sell);
+    const td = play(s, i + 1, r.Q, r.buy, r.sell, E.tax(r.sell, id));
     const lb = level(s.lo, s.lv, i), ll = level(s.hi, s.hv, i);
     let fb = r.buy, fl = r.sell;
     if (lb != null) fb = Math.max(fb, Math.round(lb >= 100 ? lb + 1 : lb));
     if (ll != null) fl = Math.min(fl, Math.round(ll >= 100 ? ll - 1 : ll));
-    const fd = fl > fb ? play(s, i + 1, r.Q, fb, fl) : [0, 0, 0];
+    const fd = fl > fb ? play(s, i + 1, r.Q, fb, fl, E.tax(fl, id)) : [0, 0, 0];
     out_.push([String(id), pass.has(String(id)) ? 1 : 0, r.Q, r.buy, r.sell, ...vals, ...td, fb, fl, ...fd]);
   }
   fs.appendFileSync(outFile, zlib.gzipSync(JSON.stringify({ t, keys, rows: out_ }) + "\n"));

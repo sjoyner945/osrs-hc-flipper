@@ -5,6 +5,8 @@
      live   the main game as it is (all checks, the weight table, cash per slot)
      hcNew  the 16 Dec Hardcore setup: checks 9-14 and 16 left out, min 3 traded, items up to the 25% cap, latest-trade
             rule within 1%, and the fitted weights (HC_FIT_1216)
+     liveFit, leanFit (FITW=<fit-table output>): weights fitted on the main game's own table, with today's main checks
+            or with the slimmer Hardcore-style checks and items up to the 25% cap
    Reports profit, average cash in the market, and how much of the profit came from trades of 20m or more.
    Usage: node tools/analysis/main-new.js <data-dir> <out.json> */
 "use strict";
@@ -14,7 +16,9 @@ const ctx = R.load(dir, "main");
 const blocks = ctx.own.ts.map((t) => ({ t, d: ctx.own.five[t] }));
 const from = blocks[0].t + 24 * 3600, to = blocks[blocks.length - 1].t + 300;
 const days = []; for (let a = from; a < to;) { const b = Math.min(to, (Math.floor(a / 86400) + 1) * 86400); days.push([new Date(a * 1000).toISOString().slice(5, 10), a, b]); a = b; }
-const V = { live: {}, hcNew: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", latestUp: 0.01, weights: Object.assign({}, Core.WORLD_W.hc[30]) } };
+const FITW = process.env.FITW ? JSON.parse(require("fs").readFileSync(process.env.FITW, "utf8")) : { searched: {} };
+const LEAN = { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", latestUp: 0.01 };
+const V = { live: {}, liveFit: { weights: FITW.searched }, leanFit: Object.assign({}, LEAN, { weights: FITW.searched }), hcNew: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", latestUp: 0.01, weights: Object.assign({}, Core.WORLD_W.hc[30]) } };
 const out = {};
 for (const [name, set] of Object.entries(V)) {
   const o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin: 30, offsetMin: 0, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: T.RAISE_RULE, fillLog: [] });
