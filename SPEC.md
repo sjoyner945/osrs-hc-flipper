@@ -782,3 +782,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     (5 of 9 days), + fitted weights 19.0m / 5.4m (7 of 9); 1h 11.4m / 3.2m, 15.1m / 4.6m (8 of 9), 16.5m / 3.0m (7 of 9);
     2h 9.3m / 2.9m, 12.5m / 3.8m (5 of 9), 12.0m / 1.9m (6 of 9). Held-back days 15-16 Dec, all trading: 30 min 2.12m vs
     3.28m fitted, 1h 1.89m vs 3.33m, 2h 1.71m vs 2.86m. Proposed to Sam.
+  - Cleaned fitted weights (the searched set without the six small weights on factors with no clear effect alone:
+    liq 40, steady 35, nowroi 30, profit 25, crash 20, gpMargin 15, msig 10, entry 10, volLim 5, buyAct 5), slimmer
+    checks, fix-test.js 8-16 Dec all trading / 30%: 30 min 17.4m / 4.5m (5 of 9 days ahead of today), 1h 15.8m / 2.8m
+    (9 of 9), 2h 12.0m / 3.1m (7 of 9); held-back 15-16 Dec 2.56m / 2.83m / 2.40m vs the full fitted set's 3.28m /
+    3.33m / 2.86m and today's 2.12m / 1.89m / 1.71m.
