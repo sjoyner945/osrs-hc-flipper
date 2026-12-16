@@ -173,6 +173,9 @@ function engine(S, O) {
   // cap, not just cash per slot. settings skipChecks / afford override ([] / "slot" for the old behaviour).
   if (O.skipChecks === undefined && !isMain()) O.skipChecks = [9, 10, 11, 12, 13, 14, 16];
   if (O.afford === undefined && !isMain()) O.afford = "cap";
+  // Dec 16 (Sam: "Yeh add it"): Hardcore bids 1 gp above the latest instant-sell when it is above the market, under 30
+  // minutes old, and less than 1% above our bid (fix-test.js: about even overall, a little better at 30% share)
+  if (O.latestUp === undefined && !isMain()) O.latestUp = 0.01;
   const DEFAULT_W = defaultWeights(S.world || "hc", O.checkH);
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
