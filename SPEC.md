@@ -817,3 +817,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   no checks or factors, bid latest instant-sell + 1, list latest instant-buy − 1, quantity = min(limit, 25% of cash,
   quieter side's 4h units), ranked by margin × quantity; Edd's play, 8-16 Dec, all trading / 30%: 30 min 7.7m / 0.4m vs
   today's live 19.8m / 5.7m; 1h 6.0m / 0.3m vs 17.4m / 3.9m; live ahead on all 9 days at both.
+- Dec 16, 2026 (Sam: does the new screener capture big tickets in the main game?). The 16 Dec setup is Hardcore only.
+  tools/analysis/main-new.js, Edd's play on the main game (900m, 8 slots, every 30 min all day, tax, all trading),
+  10-16 Dec (16th partial), each day fresh: live main 15.6m, no trade of 20m+ (biggest a few m); the Hardcore setup
+  (slimmer checks, items up to the 25% cap, latest within 1%, HC_FIT_1216) −4.6m, 137 of 330 trades of 20m+ (up to
+  223m) losing 4.7m between them; losing days 10, 13, 14 and 16 Dec. Not proposed for the main game.
