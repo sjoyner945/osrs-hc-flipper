@@ -224,11 +224,12 @@ function engine(S, O) {
         return { t: mt, w: Math.max(0, DUMP_FRESH_W * (1 - (C.lastFive - mt) / (4 * 3600))) }; };
       const dL = dumpW("lowPriceVolume"), dH = dumpW("highPriceVolume");
       const wL = (t) => dL && t === dL.t ? dL.w : 1, wH = (t) => dH && t === dH.t ? dH.w : 1;
-      const lo = [], hi = []; let VL = 0, VH = 0;
+      const lo = [], hi = [], loT = [], hiT = []; let VL = 0, VH = 0;
       for (const [t, b] of C.fiveE) { const x = b[id]; if (!x) continue;
         const vl = (x.lowPriceVolume || 0) * wL(t), vh = (x.highPriceVolume || 0) * wH(t);
-        if (x.avgLowPrice && vl > 0) { lo.push([x.avgLowPrice, vl]); VL += vl; }
-        if (x.avgHighPrice && vh > 0) { hi.push([x.avgHighPrice, vh]); VH += vh; } }
+        if (x.avgLowPrice && vl > 0) { lo.push([x.avgLowPrice, vl]); VL += vl; loT.push([t, x.avgLowPrice]); }
+        if (x.avgHighPrice && vh > 0) { hi.push([x.avgHighPrice, vh]); VH += vh; hiT.push([t, x.avgHighPrice]); } }
+      loT.sort((a, b) => a[0] - b[0]); hiT.sort((a, b) => a[0] - b[0]);
       if (!lo.length || !hi.length) return null;
       const mids = [], mids2 = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
       for (const b of hours) { const x = b[id]; hHi.push(x && x.avgHighPrice || null); hLo.push(x && x.avgLowPrice || null); if (!x) continue;
@@ -267,8 +268,19 @@ function engine(S, O) {
       // test (settings mkt: "median"): the middle of the past hour's five-minute prices, each window once, so one dump
       // window can't drag "the market" (Dec 12, Hardcore coal: 32k dumped at ~107 at 09:00 set buyers' VWAP to 175)
       const med_ = O.mkt === "median";
-      const mkt = thinLo ? vw4Lo : med_ ? median(pl) : rl / rlv;
+      let mkt = thinLo ? vw4Lo : med_ ? median(pl) : rl / rlv;
       let mktHi = thinHi ? vw4Hi : med_ ? median(ph) : rh / rhv;
+      // test (settings flipLevel, Dec 16, Sam, Adamantite ore 15 Dec: a flipper held sellers at 650-651 for 45 minutes,
+      // but the past hour's average still held a cheap batch at 558, so the bid was 588): when the last 3 windows with
+      // trades on a side are all in the past 45 minutes and within 1 gp (or 0.2%) of each other, that is the market
+      const flat = (arr) => { const xs = arr.slice(-3); if (xs.length < 3 || xs[0][0] < C.lastFive - 2700) return null;
+        const ps = xs.map((x) => x[1]), lo_ = Math.min(...ps), hi_ = Math.max(...ps); return hi_ - lo_ <= Math.max(1, 0.002 * hi_) ? median(ps) : null; };
+      if (O.flipLevel) { const fl = flat(loT), fh = flat(hiT); if (fl != null) mkt = fl; if (fh != null) mktHi = fh; }
+      // test (settings decay, Dec 16, Sam: "assume buy and sell prices converge to a mid point over a four hour period"):
+      // a side that hasn't traded lately is pulled toward the middle of the two latest prices, all the way after 4 hours
+      if (O.decay) { const lastL = loT.length ? loT[loT.length - 1] : null, lastH = hiT.length ? hiT[hiT.length - 1] : null;
+        if (lastL && lastH) { const mid = (lastL[1] + lastH[1]) / 2, kOf = (t) => Math.min(1, Math.max(0, (C.lastFive - t) / (4 * 3600)));
+          mkt = mkt + (Math.max(mkt, mid) - mkt) * kOf(lastL[0]); mktHi = mktHi - (mktHi - Math.min(mktHi, mid)) * kOf(lastH[0]); } }
       // test (settings thinHi, Dec 12, Hardcore Infinity boots: nobody bought for an hour, so the 4h buyers' VWAP of
       // 820-848k set the listing while sellers were dumping at 750-785k): "last" = the latest buyers' price in the 4h
       // window; "anchor" = no higher than the latest sellers' price plus the 24h average spread
@@ -311,7 +323,9 @@ function engine(S, O) {
         // last trade below the market (Dec 7): when the latest instant-sell is below the past-hour sell VWAP, the bid
         // that sold at the VWAP has gone, so bid 1 gp above that trade instead. Backtested on Dec 6-7's records: better on
         // about 4 in 5, Hardcore 8h +0.0% -> +0.9%, main 4h -1.5% -> -0.7%; buys fill a little less often.
-        if (buy >= 100 && L.low < mkt && L.low + 1 < bid) bid = L.low + 1;
+        // test (settings latestCap, Dec 16: one cheap trade pulled Soft clay's bid from ~135 to 117): the latest trade may
+        // pull the bid at most this far under the market (0.03 = 3%)
+        if (buy >= 100 && L.low < mkt && L.low + 1 < bid) bid = O.latestCap != null ? Math.max(L.low + 1, Math.min(bid, Math.ceil(mkt * (1 - O.latestCap)))) : L.low + 1;
         // "not filling": each tap on the page moves the bid a quarter of the way up to what buyers are paying
         // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
         const bump = O.bumps && O.bumps[id];

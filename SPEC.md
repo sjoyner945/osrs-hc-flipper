@@ -795,3 +795,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   msig 10, cons 10, entry 10, flow 10, main 5, trend 5, buyAct 5, buyDir 5, volLim 5, swingF 5. 4 hours and 8 hours
   unchanged. The replaced sets are HC_PREV (30, 60, 120), tracked nightly as "prev". Tests for checks 9 and 13 now set
   skipChecks [] to test the checks themselves; golden Hardcore output updated. Main game unchanged.
+- Dec 16, 2026 (Sam's comments on the 15 Dec walkthrough, and "decay" for low-volume items). Test options, off:
+  sim o.hold (a stuck bid is raised or switched only if sellers traded within 3% above it since it went in), settings
+  flipLevel (the last 3 windows on a side, all in the past 45 minutes and within 1 gp / 0.2%, set that side's market),
+  latestCap (one cheap trade pulls the bid at most that far under the market), decay (a side that hasn't traded lately
+  is pulled toward the middle of the two latest prices, fully after 4h). fix-test.js on today's live settings, 8-16
+  Dec, all trading / 30%: 30 min live 19.7m / 5.5m, hold 9.7m / 2.1m (1 of 9 days), flipLevel 19.7m / 5.6m (5 of 9),
+  latestCap 0.03 19.7m / 5.4m (5 of 9), decay 20.2m / 5.8m (4 of 9); 1h live 17.3m / 3.2m, hold 11.0m / 2.9m (1 of 9),
+  flipLevel 16.0m / 3.8m (2 of 9), latestCap 14.2m / 2.2m (3 of 9), decay 16.6m / 3.4m (5 of 9). None proposed.

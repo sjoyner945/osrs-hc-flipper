@@ -86,7 +86,16 @@ function simulate(runs, blocks, opts) {
       for (const of of st.offers.slice()) {
         if (of.buy && o.advice !== "full" && o.advice !== "noswitch") continue;   // advice: full | noswitch (raises and cuts) | ladder (cuts only) | none
         const ro = rOf(rec(of.id)); if (ro && o.raiseRule) ro.lo4 = lo4(of.id, now);
-        const a = T.adviseOffer(of, ro, now, free[fi] || null, net, o.raiseRule);
+        let a = T.adviseOffer(of, ro, now, free[fi] || null, net, o.raiseRule);
+        // test (o.hold, Dec 16, Sam, Atlatl dart 15 Dec: "If no trades, I don't think it makes sense to raise"): a stuck
+        // bid is raised or switched only if sellers traded just above it since it went in (within 3%: our bid was
+        // skipped); no sellers, or only odd trades further away, and the bid holds
+        if (o.hold && of.buy && (a.act === "raise" || a.act === "switch" || a.act === "cancel")) {
+          let skipped = false;
+          for (let i = blocks.length - 1; i >= 0; i--) { const b = blocks[i]; if (b.t >= now) continue; if (b.t < of.start) break;
+            const x = b.d[of.id]; if (x && x[1] && x[0] > of.price && x[0] <= of.price * 1.03) { skipped = true; break; } }
+          if (!skipped) a = { act: "hold" };
+        }
         if (a.alt) fi++;
         if (of.buy && a.act === "raise" && a.price && a.price > of.price) {
           // a changed offer is a new one: what was bought is collected, the rest re-placed at the new price

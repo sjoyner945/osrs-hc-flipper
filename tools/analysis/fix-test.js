@@ -16,6 +16,8 @@ const VARIANTS = { base: {}, off: { thinHi: "" }, tod: { tod: true }, skipLo: { 
   lean: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap" },
   leanFit: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.searched },
   leanNine: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.nine },
+  // Dec 16 (Sam): price and stuck-bid fixes on top of the live settings (o.* go to the simulation, the rest to the engine)
+  hold: { sim: { hold: true } }, flipLevel: { flipLevel: true }, latestCap: { latestCap: 0.03 }, decay: { decay: true },
   leanClean: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.clean }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
   anchor: { thinHi: "anchor" }, skip: { thinHi: "skip" }, fall10anchor: { fall24: 0.1, thinHi: "anchor" }, fall10skip: { fall24: 0.1, thinHi: "skip" } };
 const ctx = R.load(dir, "hc"), cash = 10e6, d = (s) => Date.parse(s) / 1000;
@@ -28,11 +30,12 @@ for (const name of names) {
   out[name] = {};
   for (const checkMin of (process.env.GAPS || "30,60,120,240").split(",").map(Number)) {
     const gapH = checkMin / 60, o0 = Object.assign({}, S.DEFAULTS, { cash, grid: true, checkMin, offsetMin: 0, staleMin: 1, dayStart: 0, dayEnd: 24, raiseRule: T.RAISE_RULE });
-    const runs = S.checkTimes(from, to, o0).map((t) => R.runAt(ctx, t, Object.assign({ cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, VARIANTS[name]))).filter(Boolean);
+    const V = Object.assign({}, VARIANTS[name]), simO = V.sim || {}; delete V.sim;
+    const runs = S.checkTimes(from, to, o0).map((t) => R.runAt(ctx, t, Object.assign({ cash, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH) }, V))).filter(Boolean);
     const res = {};
     for (const [day, lo, hi] of days) {
       const rs = runs.filter((r) => r.ts >= lo && r.ts < hi), bl = blocks.filter((b) => b.t >= lo && b.t < hi);
-      res[day] = [1, 0.3].map((share) => Math.round(S.simulate(rs, bl, Object.assign({}, o0, { share })).endWorst));
+      res[day] = [1, 0.3].map((share) => Math.round(S.simulate(rs, bl, Object.assign({}, o0, simO, { share })).endWorst));
     }
     out[name][checkMin] = res;
     console.log(name.padEnd(12), (checkMin + "m").padEnd(5), Object.entries(res).map(([k, v]) => k + " " + (v[0] / 1e6).toFixed(2) + "/" + (v[1] / 1e6).toFixed(2)).join("  "));
