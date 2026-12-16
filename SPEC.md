@@ -750,3 +750,20 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   bid and half on items where no seller traded at all; bids sat at the past hour's sellers' price (median 0 to −1.2%).
   Test option `thinLo: "skip"` (check 17, off): fix-test.js 8-15 Dec, all trading / 30%: 30 min 13.65m / 4.76m vs
   15.54m / 5.62m, 1h 9.68m / 2.77m vs 10.55m / 2.91m, 2h 8.31m / 3.55m vs 9.89m / 2.80m. Not proposed.
+- Dec 16, 2026 (Sam: price off the flipper's level; test every factor every 5 minutes on what happened next). Forward
+  outcomes from the data alone: a bid buys only from trades through its price (a trade at exactly its price went to the
+  offer ahead of it, env FILL=strict) for 4 hours, listed at once, sells to trades through the listing until 8 hours,
+  unsold valued at the sellers' price at 8 hours; Hardcore, page prices and quantity at 30-minute settings, 10m.
+  - tools/analysis/price-test.js, every 5 minutes 8-16 Dec, items passing the checks: today's prices 2.01bn (65%
+    bought) vs "floor" (never bid under the sellers' level + 1 or list over the buyers' level − 1; level = middle price
+    of the last 6 windows with trades, within 2h) 1.71bn (70% bought), behind on all 9 days; "level" pricing alone
+    behind on 9 of 9 days on the items it can price. Over all priced items the floor was ahead on 9 of 9 days. Not
+    proposed.
+  - tools/analysis/factor-table.js (every item, every 5 minutes, raw factor values + outcomes; ~88 MB gz, not kept in
+    the repo) and factor-curves.js (each factor ranked within the moment, 10 bands, average profit per trade, days where
+    the top 3 bands beat the bottom 3). Items passing the checks: higher is better on all 9 days for profit, current
+    ROI, traded volume, now below buy price, fill speed, volume steadiness, crash risk (lower risk), margin in gp, volume
+    vs limit; 8 of 9 for limit ROI (best in band 9), margin ÷ std dev, cheap vs history (weak). Lower is better: 24h
+    margin holds (0 of 9), margin persistence (1 of 9), sellers' price steady (1 of 9); in use at 1h (cons 10, persist
+    30, sellTight 30) and 4h (cons 20, persist 5). No clear effect: 24h trend, flow, buyers active, last buyer recent,
+    buyers' prices rising, near alch value (7 of 9, uneven). Page: "Hardcore factors: what each one does to profit".
