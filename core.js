@@ -326,6 +326,10 @@ function engine(S, O) {
         // test (settings latestCap, Dec 16: one cheap trade pulled Soft clay's bid from ~135 to 117): the latest trade may
         // pull the bid at most this far under the market (0.03 = 3%)
         if (buy >= 100 && L.low < mkt && L.low + 1 < bid) bid = O.latestCap != null ? Math.max(L.low + 1, Math.min(bid, Math.ceil(mkt * (1 - O.latestCap)))) : L.low + 1;
+        // test (settings latestUp, Dec 16, Sam, Raw karambwan: past-hour sellers' average 503 so bid 504, but sellers had
+        // just sold at 505-509 into bids above ours): when the latest instant-sell is above the market and under 30
+        // minutes old, bid 1 gp above it
+        if (O.latestUp && buy >= 100 && L.low > mkt && now - (L.lowTime || 0) < 1800 && L.low + 1 > bid) bid = L.low + 1;
         // "not filling": each tap on the page moves the bid a quarter of the way up to what buyers are paying
         // (O.bumps[id] = taps); the margin shrinks with it, and once it's gone the item drops out of the picks
         const bump = O.bumps && O.bumps[id];

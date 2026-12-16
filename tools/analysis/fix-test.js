@@ -17,7 +17,7 @@ const VARIANTS = { base: {}, off: { thinHi: "" }, tod: { tod: true }, skipLo: { 
   leanFit: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.searched },
   leanNine: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.nine },
   // Dec 16 (Sam): price and stuck-bid fixes on top of the live settings (o.* go to the simulation, the rest to the engine)
-  hold: { sim: { hold: true } }, flipLevel: { flipLevel: true }, latestCap: { latestCap: 0.03 }, decay: { decay: true },
+  hold: { sim: { hold: true } }, flipLevel: { flipLevel: true }, latestCap: { latestCap: 0.03 }, decay: { decay: true }, latestUp: { latestUp: true },
   leanClean: { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap", weights: FITW.clean }, fall05: { fall24: 0.05 }, fall10: { fall24: 0.1 }, fall15: { fall24: 0.15 }, fall20: { fall24: 0.2 },
   anchor: { thinHi: "anchor" }, skip: { thinHi: "skip" }, fall10anchor: { fall24: 0.1, thinHi: "anchor" }, fall10skip: { fall24: 0.1, thinHi: "skip" } };
 const ctx = R.load(dir, "hc"), cash = 10e6, d = (s) => Date.parse(s) / 1000;

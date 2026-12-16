@@ -803,3 +803,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Dec, all trading / 30%: 30 min live 19.7m / 5.5m, hold 9.7m / 2.1m (1 of 9 days), flipLevel 19.7m / 5.6m (5 of 9),
   latestCap 0.03 19.7m / 5.4m (5 of 9), decay 20.2m / 5.8m (4 of 9); 1h live 17.3m / 3.2m, hold 11.0m / 2.9m (1 of 9),
   flipLevel 16.0m / 3.8m (2 of 9), latestCap 14.2m / 2.2m (3 of 9), decay 16.6m / 3.4m (5 of 9). None proposed.
+- Dec 16, 2026 (Sam): "Next check in" defaults to 30 min (saved settings v10 reset it once), so the page uses the
+  fitted weights unless Edd picks another gap. Test option latestUp (off): bid 1 gp above the latest instant-sell when
+  it is above the past hour's sellers' average and under 30 minutes old (Raw karambwan: bid 504 under sellers at 509).

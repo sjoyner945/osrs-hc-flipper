@@ -255,7 +255,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
   <label for="cash">Cash free</label>
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
   <label for="buySlots">Free slots</label><select id="buySlots"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
-  <label for="nextCheck">Next check in</label><select id="nextCheck"><option value="0.5">30 min</option><option value="1">1 hour</option><option value="2" selected>2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="10">Overnight (10h)</option></select>
+  <label for="nextCheck">Next check in</label><select id="nextCheck"><option value="0.5" selected>30 min</option><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="10">Overnight (10h)</option></select>
   <span class="hint" id="slotHint"></span>
 </div>
 
@@ -373,7 +373,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261216d"></script>
+<script src="core.js?v=20261216e"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="tools/trades.js?v=20261214a"></script>
 <script>
@@ -391,7 +391,7 @@ $.stub = {};
 const INPUTS = ["cash", "buySlots", "nextCheck", "share", "minQty", "minVol", "minGp", "members"];
 // Dec 10 (Sam): plan to Edd's next check. Offers may take up to 4 hours to fill (buy limits reset every 4h), longer when
 // the next check is further off (overnight); listings are judged on selling before the next check.
-const nextH = () => +$("nextCheck").value || 2, fillHours = () => Math.max(4, nextH());
+const nextH = () => +$("nextCheck").value || 0.5, fillHours = () => Math.max(4, nextH());
 // Dec 10 (Sam): the 25% limit is of cash free plus what Edd's open offers hold ("Your offers", when his trades load)
 const inGe = () => { try { return RT.open ? Trades.geValue(RT.open) : 0; } catch (e) { return 0; } };   // RT is declared further down
 const offerIds = () => { try { return RT.open ? [...new Set(RT.open.map((o) => String(o.id)))] : []; } catch (e) { return []; } };
@@ -441,11 +441,12 @@ try {
   // weights go; the main game's are kept if they differ from its defaults)
   if ((s.v || 0) < 8) { s.wb = { main: s.w || null }; delete s.w; }
   if ((s.v || 0) < 9) { const m = s.wb && s.wb.main, d = Core.defaultWeights("main"); s.wc = { hc: null, main: m && Object.keys(d).some((k) => m[k] != null && +m[k] !== d[k]) ? m : null }; delete s.wb; }
+  if ((s.v || 0) < 10) delete s.nextCheck;   // Dec 16 (Sam): "Next check in" defaults to 30 min, once, for everyone
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
   for (const m of ["hc", "main"]) { const sw = s.wc && s.wc[m]; if (sw) { WC[m] = Core.defaultWeights(m); Object.keys(WC[m]).forEach((k) => { if (sw[k] != null) WC[m][k] = +sw[k]; }); } }
 } catch (e) {}
 syncW();
-function save() { try { const o = { v: 9, wc: WC }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+function save() { try { const o = { v: 10, wc: WC }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1400); }
