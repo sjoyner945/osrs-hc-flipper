@@ -367,7 +367,8 @@ function engine(S, O) {
       if (f2p && it.m) { r.why = ["Members item (F2P only is on)"]; r.failed = [1]; r.ok = false; return r; }
       const why = r.why = [], failed = r.failed = [];
       // spec check numbers kept with each reason so logged records stay comparable across versions
-      const fail = (n, msg) => { why.push(msg); failed.push(n); };
+      // settings skipChecks (tests, Dec 16): check numbers to leave out
+      const fail = (n, msg) => { if (O.skipChecks && O.skipChecks.includes(n)) return; why.push(msg); failed.push(n); };
       if (budget < buy) fail(2, "One costs more than your cash per slot");
       else if (Q < minQty) fail(3, "Only " + Q + " fit your cash, buy limit and fill time (min " + minQty + ")");
       if (Math.min(VL, VH) * ref < minGp) fail(4, "Only " + gp(Math.min(VL, VH) * ref) + " gp traded on the quieter side in 4h (min " + gp(minGp) + ")");
