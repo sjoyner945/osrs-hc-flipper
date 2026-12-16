@@ -4,17 +4,20 @@
    minutes, the page's advice at each check), and writes the step-by-step record plus every bid item's five-minute
    prices from an hour before its first bid to the end, for the walkthrough page. Fills as in the replay tests: a bid
    fills from sellers' trades at or under it, a listing from buyers' trades at or over it, all of the volume.
+   WORLD=main (900m), SET=<json of engine settings> for a test setup, SHARE=<fill share> (Dec 16).
    Usage: node tools/analysis/day-walk.js <data-dir> <start ISO, London time = UTC in December> <hours> <out.json> */
 "use strict";
 const fs = require("fs");
 const R = require("./replay.js"), S = require("../sim.js"), T = require("../trades.js");
 const [dir, startS, hoursS, outFile] = process.argv.slice(2);
-const ctx = R.load(dir, "hc", { hist7Back: true }), from = Date.parse(startS) / 1000, hours = +hoursS || 8, to = from + hours * 3600;
+const WORLD = process.env.WORLD || "hc", CASH = WORLD === "main" ? 900e6 : 10e6;
+const SET = process.env.SET ? JSON.parse(fs.readFileSync(process.env.SET, "utf8")) : {};   // extra engine settings (test setups)
+const ctx = R.load(dir, WORLD, { hist7Back: true }), from = Date.parse(startS) / 1000, hours = +hoursS || 8, to = from + hours * 3600;
 const meta = ctx.meta, name = (id) => (meta.map[id] && meta.map[id].n) || String(id);
 const startH = new Date(from * 1000).getUTCHours();
-const o = Object.assign({}, S.DEFAULTS, { cash: 10e6, grid: true, checkMin: 30, offsetMin: 0, staleMin: 1, dayStart: startH, dayEnd: startH + hours, tz: "UTC", raiseRule: T.RAISE_RULE, trace: [], fillLog: [] });
+const o = Object.assign({}, S.DEFAULTS, { cash: CASH, grid: true, checkMin: 30, offsetMin: 0, staleMin: 1, dayStart: startH, dayEnd: startH + hours, tz: "UTC", share: process.env.SHARE ? +process.env.SHARE : S.DEFAULTS.share, raiseRule: T.RAISE_RULE, trace: [], fillLog: [] });
 const runs = [];
-for (let t = from; t < to; t += 1800) { const r = R.runAt(ctx, t, { cash: 10e6, slots: 8, checkH: 0.5, maxFill: 4 }); if (r) runs.push(r); }
+for (let t = from; t < to; t += 1800) { const r = R.runAt(ctx, t, Object.assign({ cash: CASH, slots: 8, checkH: 0.5, maxFill: 4 }, SET)); if (r) runs.push(r); }
 const blocks = ctx.own.ts.filter((t) => t >= from && t < to).map((t) => ({ t, d: ctx.own.five[t] }));
 const res = S.simulate(runs, blocks, o);
 // every item bid on: its prices from an hour before its first bid to the end
