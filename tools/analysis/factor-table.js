@@ -21,7 +21,10 @@ const VAL = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, 
   steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash,
   buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
   sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
-  sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null };
+  sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null,
+  jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF };
+// LEAN=1 (Dec 16, Sam): checks 9-14 and 16 left out, min 3 sold and bought, affordable up to the 25% cap
+const LEAN = process.env.LEAN === "1" ? { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap" } : {};
 const keys = Core.FACTORS.map(([k]) => k).filter((k) => VAL[k]);
 const S = {};
 for (let i = 0; i < N; i++) { const d = ctx.own.five[ts[i]]; for (const id in d) { const x = d[id]; if (!x) continue;
@@ -46,7 +49,7 @@ const start = ts[0] + 24 * 3600, stop = ts[N - 1] - 8 * 3600; let n = 0;
 for (let t = Math.ceil(start / step) * step; t <= stop; t += step) {
   if (!at.has(t)) continue;
   const i = at.get(t), snap = R.snapAt(ctx, t); if (!snap.five.size) continue;
-  const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gap / 60, maxFill: Math.max(4, gap / 60), now: snap.now });
+  const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gap / 60, maxFill: Math.max(4, gap / 60), now: snap.now }, LEAN);
   const E = Core.engine(snap, settings), rows = E.analyse(), pass = new Set(rows.map((r) => String(r.id))), out_ = [];
   for (const id in E.all) {
     const r = E.all[id], s = S[id]; if (!r || !s || !(r.buy > 0) || !(r.Q > 0) || !(r.sell > r.buy)) continue;

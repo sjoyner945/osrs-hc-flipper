@@ -40,7 +40,12 @@ const FACTORS = [
   ["gpMargin", "Margin in gp", 0, "Margin per item in gp; tiny gp margins get undercut"],
   ["sizeFit", "Stack vs buyer demand", 0, "Your quantity ÷ buyers' units per hour: hours of buying needed to sell it all; lower is better"],
   // Dec 11 (Sam): items that trade many times their buy limit did much better in the factor test (tools/analysis/sticky-study.js --key vl)
-  ["volLim", "Volume vs limit", 0, "The quieter side's units over the last 4h ÷ the 4h buy limit; higher means a full-limit buy is a small slice of the market"]
+  ["volLim", "Volume vs limit", 0, "The quieter side's units over the last 4h ÷ the 4h buy limit; higher means a full-limit buy is a small slice of the market"],
+  // Dec 16 (Sam): checks turned into factors, weight 0 until fitted; lower is better for each (scored as the negative)
+  ["jumpF", "Calm last hour", 0, "How far the past hour's prices sit from the rest of the 4h window, ÷ price; lower is calmer (was check 10)"],
+  ["swingF", "Steady hourly prices", 0, "Biggest hour-to-hour swing over the last 4h, ÷ price; lower is steadier (was check 12)"],
+  ["slideF", "Not sliding", 0, "Expected fall over the hold ÷ margin; lower means less of the margin lost to a falling price (was check 13)"],
+  ["evF", "Expected margin kept", 0, "Expected margin after the chance the listing doesn't sell and is cut ÷ margin; higher is better (was check 14)"]
 ];
 // Dec 10 (Sam): Hardcore's weights follow the time to Edd's next check, keyed by the gap in minutes; each set changes only
 // the factors it names, the rest keep the table's weight. The main game keeps the table. From the weight search
@@ -266,6 +271,7 @@ function engine(S, O) {
       // has the past hour moved well away from the rest of the 4h window?
       const medLo4 = median(lo.map((x) => x[0])), medHi4 = median(hi.map((x) => x[0])), jumpTol = Math.max(3 * sigma, 0.1 * ref);
       const jump = (rlv && Math.abs(curLo - medLo4) > jumpTol) || (rhv && Math.abs(curHi - medHi4) > jumpTol);
+      const jumpSize = Math.max(rlv ? Math.abs(curLo - medLo4) : 0, rhv ? Math.abs(curHi - medHi4) : 0) / ref;
       // hour-by-hour over the 4h window: a collapse in the selling price, or prices swinging hour to hour
       const bk = [0, 1, 2, 3].map(() => ({ l: 0, lv: 0, h: 0, hv: 0 }));
       for (const [t, b] of C.fiveE) { const x = b[id], k = Math.floor((C.lastFive - t) / 3600); if (!x || k < 0 || k > 3) continue;
@@ -399,6 +405,7 @@ function engine(S, O) {
       if (O.logNear) r.near = { 3: Q / minQty, 4: Math.min(VL, VH) * ref / minGp, 5: Math.min(VL, VH) / minVol, 6: margin / buy / 0.005,
         7: fillH / maxFill, 8: age / 7200, 9: r.cons == null ? null : r.cons / 0.5, 10: jump ? 1 : 0, 11: crash / 0.25, 12: swing / 0.25,
         13: margin > 0 ? drift / (0.5 * margin) : null, 14: margin > 0 ? evMargin / margin : null };
+      r.jumpSize = jumpSize; r.swingF = swing; r.slideF = margin > 0 ? Math.max(0, drift) / margin : null; r.evF = margin > 0 ? evMargin / margin : null;
       r.ok = !why.length;
       return r;
   }
@@ -493,7 +500,9 @@ function engine(S, O) {
   function analyse() {
     if (S.hist7 && cache.index === undefined) cache.index = S.index || marketIndex(S.hist7);
     const C = ctx(), out = []; all = {};
-    for (const id in S.latest) { const r = evalItem(id, C.per, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
+    // settings afford "cap" (test, Dec 16, Sam): rank items costing up to the 25% cap, not just cash per slot
+    const rankBudget = O.afford === "cap" ? Math.max(C.per, (C.capBase || C.cash) * MAX_PICK_SHARE) : C.per;
+    for (const id in S.latest) { const r = evalItem(id, rankBudget, C); if (!r) continue; all[id] = r; if (r.ok) out.push(r); }
     const nat = all[561] ? all[561].buy : S.latest[561] && S.latest[561].high; cache.nat = nat || null;
     // alch floor: what high-alching returns as a share of the buy price, minus 1 (0 = alching gets your money back)
     for (const id in all) { const r = all[id], ha = S.map[id] && S.map[id].ha; r.alchFloor = ha && nat ? (ha - nat) / r.buy - 1 : -1; }
@@ -562,7 +571,9 @@ function engine(S, O) {
       // the per-pick cap (Sam, Dec 9): no pick costs more than 25% of cash, top-ups included
       const budget = Math.min(cap, left / (C.slots - picks.length)); let best = null;
       for (const c of pool) { if (used.has(c.id)) continue;
-        const r = ev(c, budget); if (!r || !r.ok) continue;
+        // afford "cap": an item one of which costs more than the even share may take up to the cap
+        const b = O.afford === "cap" && c.buy > budget ? Math.min(cap, left) : budget;
+        const r = ev(c, b); if (!r || !r.ok) continue;
         const val = r.p4h; if (!best || val > best.val) best = { c, r, val }; }
       if (!best) break;
       used.add(best.c.id); picks.push(carry(best.c, best.r)); left -= best.r.Q * best.r.buy;
@@ -592,7 +603,8 @@ function engine(S, O) {
       steady: (r) => r.steady, persist: (r) => r.persist, flow: (r) => r.flow, crash: (r) => r.crash == null ? null : -r.crash,
       buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
       sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
-      sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null };
+      sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null,
+      jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF };
     const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
     noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);

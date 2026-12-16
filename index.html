@@ -373,7 +373,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } #offLi
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261216a"></script>
+<script src="core.js?v=20261216b"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="tools/trades.js?v=20261214a"></script>
 <script>
@@ -744,7 +744,11 @@ const FVAL = {
   buyDir: (r) => [r.buyDir, r.buyDir == null ? "–" : sgn(r.buyDir * 100, 1) + "% an hour (3h)"],
   gpMargin: (r) => [r.margin, r.margin == null ? "–" : full(r.margin) + " gp each"],
   sizeFit: (r) => [r.sizeH == null ? null : -r.sizeH, r.sizeH == null ? "–" : hrs(r.sizeH) + " of buyers to sell your stack"],
-  volLim: (r) => { const v = r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null; return [v, v == null ? "–" : (v < 10 ? v.toFixed(1) : Math.round(v)) + "× the buy limit traded in 4h"]; }
+  volLim: (r) => { const v = r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null; return [v, v == null ? "–" : (v < 10 ? v.toFixed(1) : Math.round(v)) + "× the buy limit traded in 4h"]; },
+  jumpF: (r) => [r.jumpSize == null ? null : -r.jumpSize, r.jumpSize == null ? "–" : (r.jumpSize * 100).toFixed(1) + "% from the 4h middle in the last hour"],
+  swingF: (r) => [r.swingF == null ? null : -r.swingF, r.swingF == null ? "–" : Math.round(r.swingF * 100) + "% hour-to-hour swing in 4h"],
+  slideF: (r) => [r.slideF == null ? null : -r.slideF, r.slideF == null ? "–" : Math.round(r.slideF * 100) + "% of the margin lost to the slide"],
+  evF: (r) => [r.evF, r.evF == null ? "–" : Math.round(r.evF * 100) + "% of the margin expected to be kept"]
 };
 // a factor without a display entry shows "–" rather than breaking the pop-out (Dec 7: seven new factors broke it)
 const fval = (k, r) => { try { return FVAL[k] ? FVAL[k](r) : [null, "–"]; } catch (e) { return [null, "–"]; } };
