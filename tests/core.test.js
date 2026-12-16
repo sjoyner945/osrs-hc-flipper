@@ -123,7 +123,8 @@ test("sell spike is tagged and kept out of picks, but its score is not halved", 
     1: { low: 1000, high: 1300, hourHigh: (k) => 1100 + (k % 2), name: "Spiky" },
     2: { low: 1000, high: 1100, name: "Calm" }
   });
-  const E = Core.engine(S, Object.assign({}, SETTINGS, { maxFill: 48 }));
+  // the spike check (9) is off for Hardcore since Dec 16; this tests the check itself
+  const E = Core.engine(S, Object.assign({}, SETTINGS, { maxFill: 48, skipChecks: [] }));
   E.analyse();
   const spiky = E.all[1];
   assert.ok(spiky.spike, "expected a sell spike");
@@ -142,7 +143,7 @@ test("theilSen: the median pairwise slope ignores one wild point", () => {
 test("a steady 24h fall that eats over half the margin fails check 13", () => {
   // 2% an hour lower each hour, flat over the last 4h of 5-minute blocks
   const S = market({ 1: { low: 1000, high: 1050, hourLow: (k) => Math.round(1000 * 1.02 ** k), hourHigh: (k) => Math.round(1050 * 1.02 ** k) } });
-  const E = Core.engine(S, SETTINGS); E.analyse(); const r = E.all[1];
+  const E = Core.engine(S, Object.assign({}, SETTINGS, { skipChecks: [] })); E.analyse(); const r = E.all[1];   // check 13 itself (off for Hardcore since Dec 16)
   assert.ok(r.slope < -0.015, "slope " + r.slope);
   assert.ok(r.drift > 0.5 * r.margin);
   assert.ok(r.failed.includes(13));
@@ -234,8 +235,8 @@ test("Hardcore weights follow the next check (Dec 10)", () => {
   assert.equal(C.weightGap("hc", 0.5), 30); assert.equal(C.weightGap("hc", 1), 60); assert.equal(C.weightGap("hc", 2), 120);
   assert.equal(C.weightGap("hc", 4), 240); assert.equal(C.weightGap("hc", 8), 480); assert.equal(C.weightGap("hc", 10), 480);
   assert.equal(C.weightGap("main", 1), null);
-  assert.equal(C.defaultWeights("hc", 0.5).profit, 0); assert.equal(C.defaultWeights("hc", 0.5).alch, 20);   // Dec 13: table + near alch
-  assert.equal(C.defaultWeights("hc", 2).profit, 0); assert.equal(C.defaultWeights("hc", 2).roi, 20);   // Dec 13: the table
-  assert.equal(C.defaultWeights("hc", 4).profit, 30); assert.equal(C.defaultWeights("hc", 1).sellTight, 30);
+  // Dec 16: 30 min, 1 hour and 2 hours use the weights fitted on the 5-minute table
+  for (const h of [0.5, 1, 2]) { const w = C.defaultWeights("hc", h); assert.equal(w.liq, 40); assert.equal(w.steady, 35); assert.equal(w.roi, 0); assert.equal(w.alch, 0); assert.equal(w.sellTight, 0); }
+  assert.equal(C.defaultWeights("hc", 4).profit, 30);
   assert.equal(C.defaultWeights("hc", 8).profit, 0); assert.equal(C.defaultWeights("main", 1).profit, 0);
 });

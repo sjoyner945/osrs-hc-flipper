@@ -34,7 +34,7 @@ function setsFor(mode, g) {
 const T_ = (w) => Object.assign({}, WS.OLD_W, w), LEAN = { roi: 20, nowroi: 15, msig: 30, cheap: 0, speed: 0, steady: 10, crash: 10, sizeFit: 10 };
 const TRACK = {
   30: { prev: T_(Core.HC_PREV[30]), searched: WC.SEARCH30, leaner_alch: T_(Object.assign({}, LEAN, { alch: 20 })) },
-  60: { profit_off_sizefit20: Object.assign({}, Core.defaultWeights("hc", 1), { profit: 0, sizeFit: 20 }) },
+  60: { prev: T_(Core.HC_PREV[60]), profit_off_sizefit20: Object.assign({}, Core.defaultWeights("hc", 1), { profit: 0, sizeFit: 20 }) },
   120: { prev: T_(Core.HC_PREV[120]), c1_alch20: T_({ roi: 30, msig: 30, steady: 10, alch: 20 }) },
   240: { profit_off: Object.assign({}, Core.defaultWeights("hc", 4), { profit: 0 }) }
 };

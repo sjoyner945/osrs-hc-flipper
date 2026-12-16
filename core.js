@@ -66,11 +66,19 @@ const FACTORS = [
 //   2 hours: the table. 20.61m vs the 2-hour search's set 19.47m, ahead on all 5 days, none of them used to choose it.
 // 1 hour, 4 hours, 8 hours and overnight unchanged. The old sets are tracked nightly as "prev" from 14 Dec.
 const HC_FIRST = { profit: 30, cons: 20, persist: 5, crash: 30 };
-const HC_PREV = { 30: HC_FIRST, 120: { profit: 40, roi: 30, msig: 40, cheap: 40, speed: 10, steady: 0, crash: 30, buyFresh: 30 } };
+// Dec 16 (Sam: "switch it on now"): 30 min, 1 hour and 2 hours use weights fitted on every item every 5 minutes, 8-14
+// Dec, with the slimmer checks (tools/analysis/factor-table.js, fit-table.js; fit-weights-2026-12-16.json "searched").
+// Edd's play, 8-16 Dec, 10m: 30 min 19.0m vs 16.2m, 1h 16.5m vs 11.4m, 2h 12.0m vs 9.3m; on the held-back 15-16 Dec
+// 3.28m / 3.33m / 2.86m vs 2.12m / 1.89m / 1.71m. Every factor is set so nothing falls back to the table.
+const HC_FIT_1216 = { profit: 25, roi: 0, nowroi: 30, msig: 10, cons: 10, liq: 40, entry: 10, cheap: 0, main: 5, speed: 0, trend: 5,
+  alch: 0, steady: 35, persist: 0, flow: 10, crash: 20, buyAct: 5, buyAct1: 0, buyFresh: 0, sellTight: 0, buyDir: 5, gpMargin: 15,
+  sizeFit: 0, volLim: 5, jumpF: 0, swingF: 5, slideF: 0, evF: 0 };
+// the sets replaced on 16 Dec (tracked nightly as "prev"): 30 min = the table + near alch 20, 1 hour, 2 hours = the table
+const HC_PREV = { 30: { alch: 20 }, 60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 }, 120: {} };
 const WORLD_W = { hc: {
-  30: { alch: 20 },
-  60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 },
-  120: {},
+  30: HC_FIT_1216,
+  60: HC_FIT_1216,
+  120: HC_FIT_1216,
   240: HC_FIRST,
   480: {}
 } };
@@ -160,6 +168,11 @@ function engine(S, O) {
   // Dec 12 (Sam approved): Hardcore leaves out items whose buyers' side was thin in the past hour (fix-test.js: 20.64m
   // vs 18.74m over 8-12 Dec, more at every check gap). O.thinHi overrides ("" for off, "anchor", "last" for tests).
   const THIN_HI = O.thinHi !== undefined ? O.thinHi : isMain() ? "" : "skip";
+  // Dec 16 (Sam: "switch it on now"): Hardcore leaves out checks 9 (spike), 10 (sharp jump), 11 (crash), 12 (swings),
+  // 13 (sliding), 14 (expected loss) and 16 (thin buyers), now judged by factors, and ranks items costing up to the 25%
+  // cap, not just cash per slot. settings skipChecks / afford override ([] / "slot" for the old behaviour).
+  if (O.skipChecks === undefined && !isMain()) O.skipChecks = [9, 10, 11, 12, 13, 14, 16];
+  if (O.afford === undefined && !isMain()) O.afford = "cap";
   const DEFAULT_W = defaultWeights(S.world || "hc", O.checkH);
   const WT = Object.assign({}, DEFAULT_W, O.weights || {});
   const cache = { byName: null, nat: null };
@@ -178,7 +191,8 @@ function engine(S, O) {
     // the page). Without it, of cash (the backtest and tests).
     const capBase = Math.max(cash, +O.capBase || 0);
     const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100));
-    const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, +O.minVol || 0), minGp = (+O.minGp || 0);
+    // Dec 16 (Sam): Hardcore needs only 3 sold and 3 bought in 4h (settings minVol can still ask for fewer)
+    const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, S.world === "main" ? +O.minVol || 0 : Math.min(3, O.minVol != null && O.minVol !== "" ? +O.minVol : 3)), minGp = (+O.minGp || 0);
     const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
     // Dec 10 (Sam): hours until Edd's next check (the page's "Next check in"); listings are judged on selling before
     // it. Without it, the old 2-hour check-in (the backtest and the tests).

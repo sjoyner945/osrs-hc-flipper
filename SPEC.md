@@ -787,3 +787,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     checks, fix-test.js 8-16 Dec all trading / 30%: 30 min 17.4m / 4.5m (5 of 9 days ahead of today), 1h 15.8m / 2.8m
     (9 of 9), 2h 12.0m / 3.1m (7 of 9); held-back 15-16 Dec 2.56m / 2.83m / 2.40m vs the full fitted set's 3.28m /
     3.33m / 2.86m and today's 2.12m / 1.89m / 1.71m.
+- Dec 16, 2026 (Sam: "Yes switch it on now"). **Hardcore now uses the slimmer checks and the fitted weights.** Checks 9
+  (spike), 10 (sharp jump), 11 (crash), 12 (swings), 13 (sliding), 14 (expected loss) and 16 (thin buyers) are left out
+  (settings skipChecks overrides; [] for all checks); items costing up to the 25% cap are ranked (afford "cap"; "slot"
+  for the old cash-per-slot limit); 3 sold and 3 bought in 4h is enough (minVol capped at 3). The 30-minute, 1-hour and
+  2-hour settings use HC_FIT_1216 (every factor set): liq 40, steady 35, nowroi 30, profit 25, crash 20, gpMargin 15,
+  msig 10, cons 10, entry 10, flow 10, main 5, trend 5, buyAct 5, buyDir 5, volLim 5, swingF 5. 4 hours and 8 hours
+  unchanged. The replaced sets are HC_PREV (30, 60, 120), tracked nightly as "prev". Tests for checks 9 and 13 now set
+  skipChecks [] to test the checks themselves; golden Hardcore output updated. Main game unchanged.
