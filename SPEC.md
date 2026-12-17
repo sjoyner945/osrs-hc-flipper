@@ -881,3 +881,14 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 17, 2026: the page checks every 5 minutes, and when its tab comes back into view, whether a newer version has been
   published (the script versions in index.html differ) and shows "Page updated: tap to reload" (Sam's phone kept an
   hour-old page open, so the screenshot slots didn't show). Refresh now reloads the page first when a newer version is out.
+- Dec 17, 2026 (Sam: reading screenshots should be a button on the page, free): ge-shot.js reads the GE offers screen
+  from a phone screenshot in the browser. Slots are found by their progress bars (two dark lines 8–20% of their length
+  apart, same width, not dark inside); text sits at fixed places relative to the bar (header, stack number on the icon,
+  name, price under the bar); prices, quantities and the inventory's coin stack are read glyph by glyph against shapes
+  from Sam's 17 Dec screenshot (tools/analysis/ge-shot-train.js; the screenshot stays out of the repo), dots and commas
+  by height, a dropped decimal put back on K/M prices; the bar's coloured share gives the filled part (green = done).
+  Item names go through Tesseract and the item-name match. Each account on the board has "Add screenshot": the reading
+  is shown for checking (yellow rows: unsure), Save writes it to mobileSlots (time = the screenshot file's time) and the
+  coins to the account's cash. Scaled copies of the screenshot (0.8–1.3×) read most numbers, the review catches the rest.
+  The last loaded offers are kept in this browser (hcvalue.offersCache) and shown at once when the page opens, with
+  estimated fills worked out from the fresh prices, until the real load replaces them.

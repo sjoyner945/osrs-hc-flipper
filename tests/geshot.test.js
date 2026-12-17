@@ -1,0 +1,27 @@
+const test = require("node:test"), assert = require("node:assert");
+const G = require("../ge-shot.js");
+
+test("ge-shot: numbers as the GE shows them", () => {
+  assert.deepEqual(G.numberOf("17,001"), { n: 17001, approx: false });
+  assert.deepEqual(G.numberOf("464.3K"), { n: 464300, approx: true });
+  assert.deepEqual(G.numberOf("12M"), { n: 12000000, approx: true });
+  assert.equal(G.numberOf("1,0x3"), null);
+});
+
+test("ge-shot: finds slot progress bars and skips solid dark areas", () => {
+  const w = 600, h = 300, px = new Uint8ClampedArray(w * h * 4);
+  const set = (x, y, r, g, b) => { const i = (y * w + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, 70, 62, 50);   // slot brown
+  const bar = (x0, y0, L, fill) => { const H = Math.round(0.14 * L);
+    for (let x = x0; x <= x0 + L; x++) for (const y of [y0, y0 + 1, y0 + H, y0 + H + 1]) set(x, y, 20, 18, 14);
+    for (let y = y0 + 2; y < y0 + H; y++) for (let x = x0 + 1; x < x0 + L; x++) set(x, y, ...(x - x0 < fill * L ? [230, 140, 30] : [55, 48, 38])); };
+  bar(20, 200, 220, 0.5); bar(270, 200, 220, 0);
+  for (let y = 20; y < 80; y++) for (let x = 20; x < 400; x++) set(x, y, 10, 10, 10);   // a dark block, not a bar
+  const bars = G.findBars(px, w, h);
+  assert.equal(bars.length, 2);
+  const r = G.read(px, w, h);
+  assert.equal(r.slots.length, 2);
+  assert.ok(Math.abs(r.slots[0].fill - 0.5) < 0.06); assert.equal(r.slots[0].colour, "orange");
+  assert.equal(r.slots[1].fill, 0);
+  assert.deepEqual(r.slots.map((s) => s.slot), [0, 1]);
+});
