@@ -851,7 +851,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   8 slots per account (by slot number), green bar = filled, blue = estimated since that account's sync, yellow border =
   change the price, red = switch/cancel/sell, faded = not for flipping; tap a slot for the reason, new price and Not for
   flipping. Empty slots show the next picks, each given to the account with a free slot and the most cash left, at the
-  quantity it can afford (cash per account in the board; with all set, Cash free = their total; otherwise Cash free is
+  quantity it can afford, leaving out picks already offered as a switch (cash per account in the board; with all set, Cash free = their total; otherwise Cash free is
   split by free slots). Bought-not-listed stock stays as a table under the board, per account. Free slots go to 16.
   Edd's PC: tools/ge-slots.sh now sends every RuneLite profile file with slots (needed only if the accounts use
   different RuneLite profiles; today both are in one file), tools/trades-sync.sh posts every account's Flipping Utilities

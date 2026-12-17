@@ -408,7 +408,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261216g"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261217c"></script>
+<script src="tools/trades.js?v=20261217d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1598,7 +1598,8 @@ function renderOffers() {
   const totalEmpty = accts.reduce((s, a) => s + emptyBy[a], 0);
   const left = accts.map((a) => ({ a, slots: emptyBy[a], cash: accts.length > 1 && cashBy[a] != null ? cashBy[a] : totalEmpty ? cashVal() * emptyBy[a] / totalEmpty : 0 }));
   const nextBy = {}; for (const a of accts) nextBy[a] = [];
-  for (const p of (plan || []).filter((p) => !p.kind && !mine.has(String(p.id)))) {
+  const switching = new Set(offs.filter((x) => x.alt).map((x) => String(x.alt.id)));   // picks already offered as a switch
+  for (const p of (plan || []).filter((p) => !p.kind && !mine.has(String(p.id)) && !switching.has(String(p.id)))) {
     const c = left.filter((x) => x.slots > 0 && x.cash >= p.buy).sort((x, y) => y.cash - x.cash)[0]; if (!c) continue;
     const q = Math.min(p.Q, Math.floor(c.cash / p.buy)); if (q < 1) continue;
     nextBy[c.a].push({ id: String(p.id), name: p.name, buy: p.buy, sell: p.sell, q, p4h: p.p4h * q / p.Q }); c.slots--; c.cash -= q * p.buy;
