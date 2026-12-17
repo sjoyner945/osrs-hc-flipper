@@ -878,3 +878,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   trade file and its known offers, its open slots replace that account's open offers (acct, slot, start = screenshot
   time); the board says "from screenshot … ago", estimated fills count from the screenshot time, and the tap-open text
   says the offer came from the screenshot (prices shown in the game as 464.3K are approximate).
+- Dec 17, 2026: the page checks every 5 minutes, and when its tab comes back into view, whether a newer version has been
+  published (the script versions in index.html differ) and shows "Page updated: tap to reload" (Sam's phone kept an
+  hour-old page open, so the screenshot slots didn't show).

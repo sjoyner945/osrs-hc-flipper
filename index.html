@@ -51,6 +51,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .chip { display: inline-block; font-size: .68rem; font-weight: 600; padding: 2px 7px; border-radius: 4px; white-space: nowrap; }
 .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.bad { background: var(--hc-soft); color: var(--hc); } .chip.ok { background: var(--good-soft); color: var(--good); }
 .pos { color: var(--good); } .neg { color: var(--hc); }
+.updbtn { position: fixed; z-index: 50; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; border: 0; background: #e3b445; color: #1d1405; font: 700 .95rem var(--body); box-shadow: 0 2px 10px rgba(0,0,0,.35); cursor: pointer; }
 .toast { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 6px 12px; border-radius: 6px; font-size: .8rem; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.on { opacity: 1; }
 </style>
@@ -2000,6 +2001,24 @@ if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
 }
+// Dec 17 (Sam's phone kept running an hour-old page): every 5 minutes, and when the tab comes back into view, check
+// whether a newer version of the page has been published (its script versions differ) and offer a one-tap reload.
+(function () {
+  const build = (html) => [...html.matchAll(/<script src="([^"]+\?v=[^"]+)"/g)].map((m) => m[1]).join("|");
+  const mine = build(document.documentElement.outerHTML);
+  let shown = false;
+  async function check() {
+    if (shown || !mine) return;
+    try {
+      const t = await fetch(location.pathname + "?build=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.text() : "");
+      const b = t && build(t);
+      if (b && b !== mine) { shown = true; const btn = document.createElement("button"); btn.type = "button"; btn.className = "updbtn"; btn.textContent = "Page updated: tap to reload";
+        btn.addEventListener("click", () => location.reload()); document.body.appendChild(btn); }
+    } catch (e) { /* offline: try again later */ }
+  }
+  setInterval(check, 300000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+})();
 </script>
 </body>
 </html>
