@@ -250,6 +250,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .gehead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 2px 8px; font-size: .9rem; }
 .gehead b { color: #ff981f; font-size: 1rem; } .gemeta { color: #d8c8a8; font-size: .78rem; }
 .gecashl { margin-left: auto; color: #d8c8a8; font-size: .78rem; display: flex; align-items: center; gap: 4px; }
+.gecash.need { border-color: #e3b445; box-shadow: 0 0 0 2px rgba(227,180,69,.5); }
 .gecash { width: 84px; font: 16px var(--body); padding: 3px 6px; border-radius: 4px; border: 1px solid #1f1a12; background: #2a241b; color: #fff; }
 .gegrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .geslot { position: relative; display: grid; grid-template-rows: auto auto auto auto; gap: 3px; min-height: 92px; padding: 6px 6px 5px; text-align: left; font: inherit; cursor: pointer;
@@ -766,7 +767,9 @@ function renderPicks() {
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
       RT.planBy = {}; const all = [];
       for (const a of accts) {
-        const cash = cashBy[a] != null ? cashBy[a] : totalEmpty ? cashVal() * empty[a] / totalEmpty : 0;
+        // Dec 17 (Sam: Belle's folly on Hal Raiser): with two accounts, an account plans only on the cash in its own box
+        // (no box: no picks, its empty slots ask for it); with one account, Cash free as before
+        const cash = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal();
         const ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
         const p = empty[a] && cash >= 1 ? makePlan({ cash, slots: empty[a], capBase: cash + ge, locks: [...taken] }).picks : [];
         for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
@@ -1615,7 +1618,7 @@ function renderOffers() {
   const nSlots = 8 * accts.length;
   const cashSet = acctCash(), missing = accts.length > 1 ? accts.filter((a) => cashSet[a] == null) : [];
   $("slotHint").textContent = RT.open.length + " offers open" + (accts.length > 1 ? " on " + accts.length + " accounts" : "") + ", so " + Math.max(0, nSlots - RT.open.length) + " free (set automatically)"
-    + (missing.length ? " · enter each account's cash in its box below: Cash free is being split between them" : "");
+    + (missing.length ? " · enter " + missing.join(" and ") + "'s cash in the box below to get picks for " + (missing.length > 1 ? "them" : "it") : "");
   $("offNote").textContent = (slotsM != null ? "GE slots from RuneLite " + (slotsM < 1 ? "just now" : hrs(slotsM / 60) + " ago") : "GE slots from RuneLite: none yet")
     + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")
     + (RT.dinkLast ? " · Dink " + (Date.now() / 1000 - RT.dinkLast < 90 ? "just now" : hrs((Date.now() / 1000 - RT.dinkLast) / 3600) + " ago") : "")
@@ -1677,7 +1680,8 @@ function renderOffers() {
     const shot = RT.shotAt && RT.shotAt[a];
     head.appendChild(mk("span", "gemeta", mineA.length + "/8 · " + (shot ? "from screenshot " + hrs((now - shot) / 3600) + " ago" : syncedM == null ? (location.hash === "#offers-demo" ? "demo" : "no RuneLite trades yet") : "synced " + (syncedM < 1 ? "just now" : hrs(syncedM / 60) + " ago"))));
     if (accts.length > 1) {
-      const lab = mk("label", "gecashl", "Cash "), inp = mk("input", "gecash"); inp.inputMode = "decimal"; inp.placeholder = "e.g. 10m"; inp.value = (acctCashRaw()[a] || "");
+      const lab = mk("label", "gecashl", "Cash "), inp = mk("input", "gecash"); inp.inputMode = "decimal"; inp.placeholder = "enter cash";
+      if (acctCash()[a] == null) inp.classList.add("need"); inp.value = (acctCashRaw()[a] || "");
       inp.setAttribute("aria-label", "Cash free on " + a);
       inp.addEventListener("change", () => { const raw = acctCashRaw(); raw[a] = inp.value.trim(); if (!raw[a]) delete raw[a]; setAcctCash(raw); });
       lab.appendChild(inp); head.appendChild(lab);
@@ -1705,6 +1709,7 @@ function renderOffers() {
         b.classList.add("st-empty");
         if (n) { b.appendChild(mk("span", "gside", "Empty: buy")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(mk("span", "gact gnext", "Bid " + full(n.buy) + " × " + n.q.toLocaleString("en-GB"))); b._next = n;
           b.setAttribute("aria-label", "Empty slot. Next: buy " + n.q + " " + n.name + " at " + n.buy); }
+        else if (accts.length > 1 && acctCash()[a] == null) { b.appendChild(mk("span", "gempty", "Enter " + a + "'s cash above for a pick")); b.setAttribute("aria-label", "Empty slot: enter this account's cash for a pick"); }
         else { b.appendChild(mk("span", "gempty", "Empty")); b.setAttribute("aria-label", "Empty slot"); }
       }
       if (RT.slotOpen === k) b.classList.add("sel");

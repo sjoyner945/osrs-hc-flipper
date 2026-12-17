@@ -892,3 +892,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   coins to the account's cash. Scaled copies of the screenshot (0.8–1.3×) read most numbers, the review catches the rest.
   The last loaded offers are kept in this browser (hcvalue.offersCache) and shown at once when the page opens, with
   estimated fills worked out from the fresh prices, until the real load replaces them.
+- Dec 17, 2026 (Sam: why Belle's folly on Hal Raiser, more than its cash?): Hal Raiser's cash box was empty, so it was
+  planned on Cash free (10m), where 1.5m is under the 25% limit. With two accounts, an account now plans only on the cash
+  in its own box; with none, its empty slots say "Enter …'s cash above for a pick" and the box is highlighted. One
+  account: Cash free as before. The 25% limit is of the account's cash plus its own offers.
