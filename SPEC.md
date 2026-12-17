@@ -831,3 +831,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (slimmer checks, 25% cap, latest within 1%, fitted weights) 19.6m, ahead on 5/7 days and both test days (4.4m v
   2.8m) but 8.1m of it on 12 Dec and two flat days (10 and 14 Dec); biggest trade 26m. Big tickets still avoided.
   Not switched: left for Sam.
+- Dec 17, 2026 (Sam: how did Hardcore do today vs before?). fix-test.js base on data to 17 Dec 18:05, today's code vs
+  the code before the 16 Dec switch (9edf998^). 30-min checks, all trading: 17 Dec (part day) 1.27m v 1.49m; 16 Dec
+  2.48 v 1.20; 15 Dec 2.13 v 1.69; 8-17 Dec 21.3m v 18.5m (behind on 10, 11, 12 and 17 Dec). Hourly checks: 17 Dec
+  1.46 v 1.10; 8-17 Dec 19.8m v 13.3m (ahead every day but 11 Dec, level). Factor table rebuilt to 17 Dec (LEAN,
+  strict, 2,497 moments) and refitted on 8-15 Dec: on 16-17 Dec the live weights 62.7k a trade (top 8), refit 60.1k,
+  profit alone 48.8k; the refit is close to the live set. No change.
