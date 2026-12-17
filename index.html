@@ -1443,6 +1443,8 @@ $("rtRefresh").addEventListener("click", () => rtLoad(true));
 // next 1-minute (offers) or 5-minute (prices) check. RuneLite itself saves offer prices only about every 5 minutes,
 // so a brand-new offer can still show "new" for a few minutes.
 $("offRefresh").addEventListener("click", async () => { const b = $("offRefresh"); b.disabled = true; b.textContent = "Refreshing…";
+  // Dec 17 (Sam): Refresh now also picks up a newer version of the page
+  try { if (window.pageUpdated && await window.pageUpdated()) { location.reload(); return; } } catch (e) { /* carry on with the data */ }
   try { await Promise.all([rtLoad(true), load(false)]); } finally { b.disabled = false; b.textContent = "Refresh now"; } });
 document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventListener("click", () => {
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
@@ -2007,6 +2009,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && D.
   const build = (html) => [...html.matchAll(/<script src="([^"]+\?v=[^"]+)"/g)].map((m) => m[1]).join("|");
   const mine = build(document.documentElement.outerHTML);
   let shown = false;
+  async function newer() {
+    const t = await fetch(location.pathname + "?build=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.text() : "");
+    const b = t && build(t); return !!(b && mine && b !== mine);
+  }
+  window.pageUpdated = newer;
   async function check() {
     if (shown || !mine) return;
     try {

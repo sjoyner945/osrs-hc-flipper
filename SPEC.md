@@ -880,4 +880,4 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   says the offer came from the screenshot (prices shown in the game as 464.3K are approximate).
 - Dec 17, 2026: the page checks every 5 minutes, and when its tab comes back into view, whether a newer version has been
   published (the script versions in index.html differ) and shows "Page updated: tap to reload" (Sam's phone kept an
-  hour-old page open, so the screenshot slots didn't show).
+  hour-old page open, so the screenshot slots didn't show). Refresh now reloads the page first when a newer version is out.
