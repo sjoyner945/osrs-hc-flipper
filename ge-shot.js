@@ -133,7 +133,7 @@
       const check = !PRICE_OK.test(priceText) || (qtyText !== "" && !QTY_OK.test(qtyText));   // something unreadable: the page asks to check it
       return { slot: row * 4 + col, side: nHead >= 4 ? "sell" : "buy", headGlyphs: nHead, qtyText, asked: q ? q.n : 1, qtyApprox: q ? q.approx : false,
         priceText, price: p && PRICE_OK.test(priceText) ? p.n : null, approx: p ? p.approx : false, fill: frac, colour, check,
-        nameBox: [b.s + 0.36 * L, b.y - 0.47 * L, b.e, b.y - 0.12 * L] };
+        nameBox: [b.s + 0.39 * L, b.y - 0.47 * L, b.e, b.y - 0.12 * L] };
     });
     // coins: the first yellow/white/green number right of the GE window and below its top (the inventory's coin stack)
     let coins = null;

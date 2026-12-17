@@ -422,7 +422,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261217a"></script>
+<script src="ge-shot.js?v=20261217b"></script>
 <script src="tools/trades.js?v=20261217h"></script>
 <script>
 {
@@ -1793,13 +1793,27 @@ function shotInput() { let f = document.getElementById("shotFile");
     f.addEventListener("change", () => { const file = f.files && f.files[0], acct = f.dataset.acct; f.value = ""; if (file && acct) shotRead(acct, file); }); }
   return f; }
 function shotNameCanvas(px, w, h, box) {
-  const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 3, c = document.createElement("canvas"), pad = 12;
+  const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 4, c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
   const sg = small.getContext("2d"), im = sg.createImageData(ink.W, ink.H);
-  for (let i = 0; i < ink.v.length; i++) { const on = ink.v[i] > 0.35 ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = on; im.data[i * 4 + 3] = 255; }
+  for (let i = 0; i < ink.v.length; i++) { const on = ink.v[i] > 0.25 ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = on; im.data[i * 4 + 3] = 255; }
   sg.putImageData(im, 0, 0);
   c.width = ink.W * k + 2 * pad; c.height = ink.H * k + 2 * pad; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingEnabled = true; g.drawImage(small, pad, pad, ink.W * k, ink.H * k); return c;
+}
+// the item for a slot's name: the whole name's letter triples (a slot holds only its name), times how plausible the
+// offer's price is for the item (about its latest price: full weight within ×1.65, less beyond). Sure from 0.6.
+function shotMatch(text, price) {
+  if (!D.map) return null;
+  if (!nameIdx) { const ids = Object.keys(D.map); nameIdx = { ids, names: ids.map((id) => D.map[id].n) }; nameIdx.tris = nameIdx.names.map(History.trigrams); }
+  const q = History.trigrams(text); if (q.size < 3) return null;
+  let best = null, second = 0;
+  nameIdx.ids.forEach((id, i) => { const t = nameIdx.tris[i]; let c = 0; for (const x of q) if (t.has(x)) c++;
+    const dice = 2 * c / (q.size + t.size), L = D.latest[id], ref = L && (L.low || L.high);
+    const pl = price && ref ? (() => { const r = Math.abs(Math.log(price / ref)); return r < 0.5 ? 1 : Math.exp(-(r - 0.5) * 2); })() : price ? 0.5 : 1, sc = dice * pl;
+    if (!best || sc > best.sc) { if (best && !nameIdx.names[i].startsWith(best.n)) second = Math.max(second, best.sc); best = { id, n: nameIdx.names[i], sc }; }
+    else if (sc > second && !nameIdx.names[i].startsWith(best.n)) second = sc; });
+  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 } : null;
 }
 async function shotRead(acct, file) {
   RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers();
@@ -1811,8 +1825,8 @@ async function shotRead(acct, file) {
     RT.shot.msg = "Reading the item names…"; renderOffers();
     const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "6" });
     for (const sl of r.slots) {
-      const { data } = await worker.recognize(shotNameCanvas(px, c.width, c.height, sl.nameBox)), text = data.text.replace(/\s+/g, " ").trim(), m = matchItem(text);
-      sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m) sl.check = true;
+      const { data } = await worker.recognize(shotNameCanvas(px, c.width, c.height, sl.nameBox)), text = data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, sl.price);
+      sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
     }
     await worker.terminate();
     const at = Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000);
