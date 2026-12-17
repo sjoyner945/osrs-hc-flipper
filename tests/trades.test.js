@@ -407,3 +407,17 @@ test("Dec 14: a filled buy left in its slot is not counted twice (Teak logs)", (
   const other = T.mergeSlotTrades(file, [Object.assign({}, slots[0], { qty: 500 })]);
   assert.equal(other.added, 1);
 });
+
+test("estFill: a trade past our price after the sync means filled; at our price, maybe", () => {
+  const o = { id: "1", buy: true, qty: 20, asked: 100, price: 100 }, since = 1000;
+  const blk = (ts, lo, lv, hi, hv) => [ts, { 1: { avgLowPrice: lo, lowPriceVolume: lv, avgHighPrice: hi, highPriceVolume: hv } }];
+  assert.equal(T.estFill(o, [blk(1200, 99, 5, 110, 3)], {}, since).est, "full");
+  assert.equal(T.estFill(o, [blk(900, 99, 5, 110, 3)], {}, since).est, "none");            // before the sync: not counted
+  const m = T.estFill(o, [blk(1200, 100, 30, 110, 3), blk(1500, 100, 70, null, 0)], {}, since);
+  assert.equal(m.est, "maybe"); assert.equal(m.upTo, 80); assert.equal(m.qty, 100);         // capped at what is left
+  assert.equal(T.estFill(o, [], { 1: { low: 98, lowTime: 1100, high: 120, highTime: 900 } }, since).est, "full");
+  const s = { id: "1", buy: false, qty: 0, asked: 50, price: 200 };
+  assert.equal(T.estFill(s, [blk(1200, 190, 4, 201, 2)], {}, since).est, "full");
+  assert.equal(T.estFill(s, [blk(1200, 190, 4, 199, 2)], {}, since).est, "none");
+  assert.equal(T.estFill(Object.assign({}, s, { qty: 50 }), [], {}, since), null);         // nothing left to fill
+});

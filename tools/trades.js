@@ -570,7 +570,29 @@ function summarise(offers, flips, records, views) {
   };
 }
 
+// Dec 17 (Sam): an estimated fill for an open offer from the market's trades since its fill was last known (the last
+// sync). A trade on the far side of our price after that means our offer must have been used up first: a seller who
+// sold under our bid, or a buyer who paid under it, would have filled us at our price; for a listing, the same above
+// it. So any such trade means "filled" (a five-minute average past our price needs at least one trade past it). Trades
+// at exactly our price may be ours or an offer ahead of us at the same price: "maybe", up to that many units.
+// five: [[block start (unix s), { id: { avgHighPrice, highPriceVolume, avgLowPrice, lowPriceVolume } }], ...] (whole
+// blocks starting at or after since count); latest: { id: { high, highTime, low, lowTime } }.
+function estFill(o, five, latest, since) {
+  const left = Math.max(0, (o.asked || 0) - (o.qty || 0)), P = o.price, id = String(o.id);
+  if (!left || !P) return null;
+  const past = (x) => o.buy ? x < P : x > P;
+  let beyond = null, atVol = 0, atSeen = false, blocks = 0;
+  const see = (p, v) => { if (p == null || !v) return; if (past(p)) { if (beyond == null || (o.buy ? p < beyond : p > beyond)) beyond = p; } else if (p === P) { atVol += v; atSeen = true; } };
+  for (const [ts, d] of five || []) { if (ts < since) continue; blocks++; const x = d && d[id]; if (!x) continue;
+    see(x.avgLowPrice, x.lowPriceVolume); see(x.avgHighPrice, x.highPriceVolume); }
+  const L = latest && latest[id];
+  if (L) { if (L.lowTime >= since) see(L.low, 1e-9); if (L.highTime >= since) see(L.high, 1e-9); }
+  if (beyond != null) return { est: "full", qty: o.asked, beyond, since, blocks };
+  if (atSeen) { const up = Math.min(left, Math.max(1, Math.round(atVol))); return { est: "maybe", qty: (o.qty || 0) + up, upTo: up, since, blocks }; }
+  return { est: "none", qty: o.qty || 0, since, blocks };
+}
+
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

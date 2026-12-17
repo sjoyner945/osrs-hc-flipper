@@ -837,3 +837,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   1.46 v 1.10; 8-17 Dec 19.8m v 13.3m (ahead every day but 11 Dec, level). Factor table rebuilt to 17 Dec (LEAN,
   strict, 2,497 moments) and refitted on 8-15 Dec: on 16-17 Dec the live weights 62.7k a trade (top 8), refit 60.1k,
   profit alone 48.8k; the refit is close to the live set. No change.
+- Dec 17, 2026 (Sam): estimated fills on Your offers. `Trades.estFill(offer, five, latest, since)`: since = the later
+  of the offers' last sync (trade file or GE slots) and the offer's start. A trade past our price after that (a five-minute
+  average under a bid or over a listing, or the latest trade there) means the offer was used up first: "est. all
+  bought / sold", and the action becomes "Probably bought / sold: check" (the advice assumed it was still waiting).
+  Trades at exactly our price: "est. up to N more" (ours or an offer ahead of us at the same price). Shown under the
+  quantity, with the reason in the tap-open row. The demo (#offers-demo) is synced an hour ago so it shows them.
