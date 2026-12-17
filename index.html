@@ -1620,7 +1620,7 @@ function renderOffers() {
     + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")
     + (RT.dinkLast ? " · Dink " + (Date.now() / 1000 - RT.dinkLast < 90 ? "just now" : hrs((Date.now() / 1000 - RT.dinkLast) / 3600) + " ago") : "")
     + " · green: filled, blue: estimated since the sync · tap a slot" + (location.hash === "#offers-demo" ? " · demo" : "")
-    + (RT.fromCache ? " · showing the offers saved at " + new Date(RT.fromCache).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " while the latest load" : "");
+    + (RT.fromCache ? " · showing the offers saved at " + new Date(RT.fromCache).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ", until the latest loads" : "");
   const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
   const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
   const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48, RT.ended).map((x) => Object.assign(x, { acct: a }))) : [];
