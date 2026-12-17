@@ -240,3 +240,14 @@ test("Hardcore weights follow the next check (Dec 10)", () => {
   assert.equal(C.defaultWeights("hc", 4).profit, 30);
   assert.equal(C.defaultWeights("hc", 8).profit, 0); assert.equal(C.defaultWeights("main", 1).profit, 0);
 });
+
+test("makePlan(ov): one account's cash, slots and extra locks", () => {
+  const S = market({ 1: { low: 1000, high: 1100, name: "A" }, 2: { low: 2000, high: 2200, name: "B" }, 3: { low: 500, high: 560, name: "C" } });
+  const E = Core.engine(S, Object.assign({}, SETTINGS, { maxFill: 48 }));
+  E.analyse();
+  const full = E.makePlan().picks;
+  const one = E.makePlan({ cash: 50000, slots: 1, capBase: 50000, locks: full.length ? [String(full[0].id)] : [] }).picks;
+  assert.ok(one.length <= 1);
+  assert.ok(one.reduce((s, p) => s + p.Q * p.buy, 0) <= 50000);
+  if (full.length) assert.ok(!one.some((p) => String(p.id) === String(full[0].id)), "a locked item is not picked");
+});

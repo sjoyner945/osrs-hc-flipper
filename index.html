@@ -410,9 +410,9 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261216g"></script>
+<script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261217f"></script>
+<script src="tools/trades.js?v=20261217g"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -437,7 +437,7 @@ const offerIds = () => { try { return RT.open ? [...new Set(RT.open.map((o) => S
 const { FACTORS, BOND, gp, full, pct, sgn, hrs, mean, sd, median } = Core;
 let E = null, combos = [];
 const tax = (p, id) => E ? E.tax(p, id) : 0, net = (p, id) => p - tax(p, id), fee = (id, ref) => E ? E.fee(id, ref) : 0;
-const ctx = () => E.ctx(), evalItem = (id, budget, C, forceQ) => E.evalItem(id, budget, C, forceQ), makePlan = () => E.makePlan();
+const ctx = () => E.ctx(), evalItem = (id, budget, C, forceQ) => E.evalItem(id, budget, C, forceQ), makePlan = (ov) => E.makePlan(ov);
 function makeEngine() {
   // Dec 10 (Edd): items he already has an offer in (buying or selling, from "Your offers") are not suggested again
   // (Dec 8 cleanup: the old Lock and Not filling buttons are gone, so saved locks and bumps are ignored)
@@ -744,7 +744,26 @@ function renderPicks() {
   // appear here when they make the picks
   const g = $("picks"); g.innerHTML = "";
   if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
-  const mp = makePlan(); plan = mp.picks;
+  const mp = makePlan(); plan = mp.picks; RT.planBy = null;
+  // Dec 17 (Sam): with Edd's accounts loaded, each account gets its own plan: its own cash (its box, or Cash free split by
+  // empty slots) and its own empty slots, leaving out every item in any account's offers or already picked for another
+  // account. Those picks are the ★ rows here and fill the empty slots on the board.
+  try {
+    if (WORLD === "hc" && RT.open && RT.accounts && RT.accounts.length) {
+      const accts = RT.accounts, acctOf = (o) => o.acct || accts[0], cashBy = acctCash(), taken = new Set(RT.open.map((o) => String(o.id)));
+      const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
+      const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
+      RT.planBy = {}; const all = [];
+      for (const a of accts) {
+        const cash = cashBy[a] != null ? cashBy[a] : totalEmpty ? cashVal() * empty[a] / totalEmpty : 0;
+        const ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
+        const p = empty[a] && cash >= 1 ? makePlan({ cash, slots: empty[a], capBase: cash + ge, locks: [...taken] }).picks : [];
+        for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
+        RT.planBy[a] = p; all.push(...p);
+      }
+      plan = all;
+    }
+  } catch (e) { RT.planBy = null; }
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
   $("pickNote").textContent = plan.length ? "Top 25 by ranking · ★ planned for your free slots: ≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH())
     + " · max " + gp(Core.MAX_PICK_SHARE * (cash + inGe())) + " per item (25% of cash" + (inGe() ? " + " + gp(inGe()) + " in the GE" : "") + ")" + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
@@ -1614,19 +1633,10 @@ function renderOffers() {
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
-  // the next picks for the empty slots, account by account: each pick goes to the account with a free slot and the most
-  // cash left, at the quantity that account can afford. Cash per account from the boxes above the slots; without them,
-  // Cash free is split by free slots.
-  const cashBy = acctCash(), emptyBy = {}; for (const a of accts) emptyBy[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
-  const totalEmpty = accts.reduce((s, a) => s + emptyBy[a], 0);
-  const left = accts.map((a) => ({ a, slots: emptyBy[a], cash: accts.length > 1 && cashBy[a] != null ? cashBy[a] : totalEmpty ? cashVal() * emptyBy[a] / totalEmpty : 0 }));
-  const nextBy = {}; for (const a of accts) nextBy[a] = [];
-  const switching = new Set(offs.filter((x) => x.alt).map((x) => String(x.alt.id)));   // picks already offered as a switch
-  for (const p of (plan || []).filter((p) => !p.kind && !mine.has(String(p.id)) && !switching.has(String(p.id)))) {
-    const c = left.filter((x) => x.slots > 0 && x.cash >= p.buy).sort((x, y) => y.cash - x.cash)[0]; if (!c) continue;
-    const q = Math.min(p.Q, Math.floor(c.cash / p.buy)); if (q < 1) continue;
-    nextBy[c.a].push({ id: String(p.id), name: p.name, buy: p.buy, sell: p.sell, q, p4h: p.p4h * q / p.Q }); c.slots--; c.cash -= q * p.buy;
-  }
+  // the next picks for the empty slots: each account's own plan (renderPicks, Dec 17), less picks already offered as a switch
+  const switching = new Set(offs.filter((x) => x.alt).map((x) => String(x.alt.id)));
+  const nextBy = {}; for (const a of accts) nextBy[a] = ((RT.planBy && RT.planBy[a]) || []).filter((p) => !p.kind && !switching.has(String(p.id)))
+    .map((p) => ({ id: String(p.id), name: p.name, buy: p.buy, sell: p.sell, q: p.Q, p4h: p.p4h }));
   // the board
   const board = $("geBoard"); board.innerHTML = "";
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };

@@ -867,3 +867,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 17, 2026 (Sam: why not eight picks for Flipping Hal?): on Hardcore, Free slots now sets itself from the empty GE
   slots on the tracked accounts (8 each, less the open offers) whenever Edd's offers load, so every empty slot gets a pick.
   The hint says when an account's cash box is empty (Cash free is then split between the accounts by free slots).
+- Dec 17, 2026 (Sam: still only 5 picks for Flipping Hal): `makePlan(ov)` plans for one account (ov: cash, slots,
+  capBase, extra locks; no ov = unchanged). With Edd's accounts loaded on Hardcore, Buy now plans each account in turn
+  with its own cash (its box, else Cash free split by empty slots) and its own empty slots, leaving out items in any
+  offer or picked for an earlier account; those are the ★ rows and fill that account's empty slots (they were one plan
+  on Cash free, cut down to each account's cash, so 2m on Flipping Hal ran out after 5 picks). Ranking unchanged.
