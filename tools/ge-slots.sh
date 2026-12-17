@@ -11,15 +11,18 @@
 # "* * * * * sh ~/ge-slots.sh").
 set -e
 URL=$(head -n 1 "$HOME/.ge-screener-url" | tr -d '\r')
-# the settings file that holds the GE slots: RuneLite keeps game-profile data in its own profile file
-# ($rsprofile--1.properties), not the default one; if several have slots, the most recently written
-F=""
+# the settings files that hold the GE slots: RuneLite keeps game-profile data in its own profile file
+# ($rsprofile--1.properties), not the default one. Dec 17: every file with slots is read, so two accounts played in
+# different RuneLite profiles (Hal Raiser, Flipping Hal) are both sent; each line names its game profile, and the page
+# picks each account's slots by its display name.
+FILES=""
 for f in "$HOME"/.runelite/profiles2/*.properties; do
   grep -q '^geoffer\.rsprofile\.' "$f" 2>/dev/null || continue
-  if [ -z "$F" ] || [ "$f" -nt "$F" ]; then F="$f"; fi
+  FILES="$FILES
+$f"
 done
-[ -n "$F" ] || exit 0
-OUT=$(grep -E '^(geoffer\.rsprofile\.|rsprofile\.rsprofile\.[^.=:]+\.displayName[=:])' "$F" || true)
+[ -n "$FILES" ] || exit 0
+OUT=$(printf '%s\n' "$FILES" | sed '/^$/d' | while IFS= read -r f; do grep -E '^(geoffer\.rsprofile\.|rsprofile\.rsprofile\.[^.=:]+\.displayName[=:])' "$f" || true; done | sort -u)
 STATE="$HOME/.cache/ge-slots.last"; mkdir -p "$HOME/.cache"
 if [ -f "$STATE" ] && [ "$(cat "$STATE")" = "$OUT" ]; then exit 0; fi
 printf '%s\n' "$OUT" | python3 -c 'import sys, json, time; print(json.dumps({"at": int(time.time()), "lines": [l for l in sys.stdin.read().splitlines() if l]}))' \

@@ -49,7 +49,7 @@ function slotOffersOf(file) {
 // Flipping Utilities file names), or the only profile with slots when the file names none; {} marked .none when his
 // profile has no slots saved; null (unknown) when his profile can't be told apart.
 function unescapeProp(v) { return v.replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, "$1"); }
-function geSlotsOf(file, accounts) {
+function geSlotsOf(file, accounts, fallback) {   // fallback (default true): a file with no names may be read as this account's
   const names = {}, byProf = {};
   for (const line of (file && file.lines) || []) {
     const m = line.match(/^([^=:\s]+)\s*[=:]\s*(.*)$/); if (!m) continue;
@@ -68,7 +68,7 @@ function geSlotsOf(file, accounts) {
   // unknown; the slot history counts it only if the next snapshot within 15 minutes is empty too, see knownSlots)
   if (mine.length && !mine.some((p) => byProf[p])) { const e = {}; Object.defineProperty(e, "none", { value: true }); return e; }
   // no profile of his can be told apart (none named his, or several unnamed): unknown, so nothing is dropped
-  const pick = mine.length ? mine.find((p) => byProf[p]) : !Object.keys(names).length && profs.length === 1 ? profs[0] : null;
+  const pick = mine.length ? mine.find((p) => byProf[p]) : fallback !== false && !Object.keys(names).length && profs.length === 1 ? profs[0] : null;
   if (!pick) return null;
   const out = {};
   for (const slot in byProf[pick]) { const o = byProf[pick][slot];
@@ -570,6 +570,19 @@ function summarise(offers, flips, records, views) {
   };
 }
 
+// Dec 17 (Sam): the accounts to track, in order (the first is the main one, which takes Dink lines with no player and
+// slot files with no names): each Flipping Utilities file's account, then the ones listed as tracked (TRACKED). Other
+// game profiles on Edd's PC (old accounts) are left out.
+const TRACKED = ["Hal Raiser", "Flipping Hal"];
+function accountsOf(fileNames, tracked) {
+  const out = [], seen = new Set();
+  const add = (n) => { const k = String(n || "").trim(); if (k && !seen.has(k.toLowerCase())) { seen.add(k.toLowerCase()); out.push(k); } };
+  const t = tracked || TRACKED;
+  for (const n of t) if ((fileNames || []).some((f) => f.toLowerCase() === n.toLowerCase())) add((fileNames || []).find((f) => f.toLowerCase() === n.toLowerCase()));
+  for (const n of fileNames || []) add(n);
+  for (const n of t) add(n);
+  return out;
+}
 // Dec 17 (Sam): an estimated fill for an open offer from the market's trades since its fill was last known (the last
 // sync). A trade on the far side of our price after that means our offer must have been used up first: a seller who
 // sold under our bid, or a buyer who paid under it, would have filled us at our price; for a listing, the same above
@@ -593,6 +606,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

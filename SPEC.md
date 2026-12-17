@@ -843,3 +843,16 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   bought / sold", and the action becomes "Probably bought / sold: check" (the advice assumed it was still waiting).
   Trades at exactly our price: "est. up to N more" (ours or an offer ahead of us at the same price). Shown under the
   quantity, with the reason in the tap-open row. The demo (#offers-demo) is synced an hour ago so it shows them.
+- Dec 17, 2026 (Sam): two accounts, Hal Raiser and Flipping Hal, both Hardcore. The trades load per account
+  (`Trades.accountsOf`: Flipping Utilities files, then `TRACKED`), each from its own file, its own RuneLite slots (by
+  display name; `geSlotsOf(file, [acct], fallback)` lets only the first account read an unnamed file) and its own Dink
+  lines (by player; lines with no player go to the first account); every offer carries `acct`. Items in either account's
+  offers are locked out of the picks, so the accounts never bid on the same item. Your offers is now a GE-style board:
+  8 slots per account (by slot number), green bar = filled, blue = estimated since that account's sync, yellow border =
+  change the price, red = switch/cancel/sell, faded = not for flipping; tap a slot for the reason, new price and Not for
+  flipping. Empty slots show the next picks, each given to the account with a free slot and the most cash left, at the
+  quantity it can afford (cash per account in the board; with all set, Cash free = their total; otherwise Cash free is
+  split by free slots). Bought-not-listed stock stays as a table under the board, per account. Free slots go to 16.
+  Edd's PC: tools/ge-slots.sh now sends every RuneLite profile file with slots (needed only if the accounts use
+  different RuneLite profiles; today both are in one file), tools/trades-sync.sh posts every account's Flipping Utilities
+  file. Dink already sends every account logged in.

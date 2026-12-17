@@ -421,3 +421,19 @@ test("estFill: a trade past our price after the sync means filled; at our price,
   assert.equal(T.estFill(s, [blk(1200, 190, 4, 199, 2)], {}, since).est, "none");
   assert.equal(T.estFill(Object.assign({}, s, { qty: 50 }), [], {}, since), null);         // nothing left to fill
 });
+
+test("accountsOf: tracked accounts first, file accounts kept, no duplicates", () => {
+  assert.deepEqual(T.accountsOf(["Hal Raiser"]), ["Hal Raiser", "Flipping Hal"]);
+  assert.deepEqual(T.accountsOf(["flipping hal", "Hal Raiser", "Other"]), ["Hal Raiser", "flipping hal", "Other"]);
+  assert.deepEqual(T.accountsOf([]), ["Hal Raiser", "Flipping Hal"]);
+});
+test("geSlotsOf: a named account only reads its own profile; no fallback when asked", () => {
+  const f = { lines: ['rsprofile.rsprofile.A.displayName=Hal Raiser', 'rsprofile.rsprofile.B.displayName=Flipping Hal',
+    'geoffer.rsprofile.A.0={"itemId":5,"quantitySold":1,"totalQuantity":2,"price":10,"spent":10,"state":"BUYING"}',
+    'geoffer.rsprofile.B.0={"itemId":7,"quantitySold":0,"totalQuantity":3,"price":20,"spent":0,"state":"BUYING"}'] };
+  assert.equal(T.geSlotsOf(f, ["Hal Raiser"])[0].id, "5");
+  assert.equal(T.geSlotsOf(f, ["Flipping Hal"])[0].id, "7");
+  const unnamed = { lines: ['geoffer.rsprofile.A.0={"itemId":5,"quantitySold":1,"totalQuantity":2,"price":10,"spent":10,"state":"BUYING"}'] };
+  assert.equal(T.geSlotsOf(unnamed, ["Flipping Hal"], false), null);
+  assert.equal(T.geSlotsOf(unnamed, ["Hal Raiser"])[0].id, "5");
+});
