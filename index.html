@@ -1683,7 +1683,7 @@ function renderOffers() {
       lab.appendChild(inp); head.appendChild(lab);
     }
     const sb = mk("button", "geshotbtn", "Add screenshot"); sb.type = "button"; sb.title = "Read " + a + "'s Grand Exchange slots from a screenshot of the game";
-    sb.addEventListener("click", () => { const f = shotInput(); f.onchange = () => { const file = f.files && f.files[0]; f.value = ""; if (file) shotRead(a, file); }; f.click(); });
+    sb.addEventListener("click", () => { const f = shotInput(); f.dataset.acct = a; f.click(); });
     head.appendChild(sb);
     wrap.appendChild(head);
     if (RT.shot && RT.shot.acct === a) wrap.appendChild(shotReview(a));
@@ -1789,7 +1789,9 @@ function acctCash() { const r = acctCashRaw(), out = {}; for (const k of Object.
 // names go through the text reader and are matched to the item list. The reading is shown for checking, then saved to
 // the shared store mobileSlots (and the coins to the account's cash), so every browser shows it.
 function shotInput() { let f = document.getElementById("shotFile");
-  if (!f) { f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.id = "shotFile"; f.hidden = true; document.body.appendChild(f); } return f; }
+  if (!f) { f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.id = "shotFile"; f.hidden = true; document.body.appendChild(f);
+    f.addEventListener("change", () => { const file = f.files && f.files[0], acct = f.dataset.acct; f.value = ""; if (file && acct) shotRead(acct, file); }); }
+  return f; }
 function shotNameCanvas(px, w, h, box) {
   const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 3, c = document.createElement("canvas"), pad = 12;
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
