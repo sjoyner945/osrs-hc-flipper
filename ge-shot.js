@@ -140,8 +140,9 @@
         if (c > n / 2) { filled++; rs += r0; gs += g0; } }
       const frac = cols ? filled / cols : 0, colour = !filled ? null : gs > rs * 1.1 ? "green" : rs > gs * 2.2 ? "red" : "orange";
       const check = !PRICE_OK.test(priceText) || (qtyText !== "" && !QTY_OK.test(qtyText));   // something unreadable: the page asks to check it
+      const raw = { qty: qtyG.words[0] || [], price: pw };
       return { slot: row * 4 + col, side: nHead >= 4 ? "sell" : "buy", headGlyphs: nHead, qtyText, asked: q ? q.n : 1, qtyApprox: q ? q.approx : false,
-        priceText, price: p && PRICE_OK.test(priceText) ? p.n : null, approx: p ? p.approx : false, fill: frac, colour, check,
+        priceText, price: p && PRICE_OK.test(priceText) ? p.n : null, approx: p ? p.approx : false, fill: frac, colour, check, raw,
         nameBox: [b.s + 0.39 * L, b.y - 0.47 * L, b.e, b.y - 0.12 * L] };
     });
     // coins: the first yellow/white/green number right of the GE window and below its top (the inventory's coin stack)
@@ -155,7 +156,7 @@
       for (let k = 0; k < 4 && !coins; k++) {
         const inv = glyphs(box, 0.11 * L, k); if (!inv.band) break; if (!inv.words.length || inv.words[0].length < 2 && kind !== "yellow") continue;
         const t = readWord(inv.words[0], T.stack), n = QTY_OK.test(t) && numberOf(t);
-        if (n && (kind === "yellow" ? n.n < 100000 : kind === "white" ? /K$/.test(t) : /M$/.test(t))) coins = { text: t, n: n.n, approx: n.approx };
+        if (n && (kind === "yellow" ? n.n < 100000 : kind === "white" ? /K$/.test(t) : /M$/.test(t))) coins = { text: t, n: n.n, approx: n.approx, raw: inv.words[0] };
       }
       if (coins) break;
     }
@@ -192,8 +193,8 @@
         if (g > 150 && g > r + 12 && bl < 100) gC++; else if (r > 170 && r > g + 50 && g > 70 && bl < 60) oC++; }
       // money: two lines, the total and "= each"
       const mBox = inkBox(px, w, h, [X(0.62), yc - rh, X(0.94), yc + rh], "orange"), ml = lines(mBox, th);
-      const lineText = (box, [l0, l1]) => { const g = glyphs(inkBox(px, w, h, [box.x0, box.y0 + l0 - 2, box.x0 + box.W - 1, box.y0 + l1 + 2], "orange"));
-        return g.words.map((wd) => readWord(wd, T.price)); };
+      const lineWords = (box, [l0, l1]) => glyphs(inkBox(px, w, h, [box.x0, box.y0 + l0 - 2, box.x0 + box.W - 1, box.y0 + l1 + 2], "orange")).words;
+      const lineText = (box, l) => lineWords(box, l).map((wd) => readWord(wd, T.price));
       const nums = (words) => words.map((t) => t.replace(/[^\d,.KM]/g, "")).filter((t) => /^\d{1,3}(,\d{3})*$/.test(t));
       const totalW = ml[0] ? nums(lineText(mBox, ml[0])) : [], eachW = ml[1] ? nums(lineText(mBox, ml[1])) : [];
       // name and quantity: two lines in the middle
@@ -203,8 +204,11 @@
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
       if (total && each && total % each === 0 && qty !== total / each) qty = total / each;   // the total and price each agree: trust them over a misread quantity
       const check = !(qty && each && total === qty * each);
+      // the name's line; when the name and "x N" lines touch, its top half
+      const n0 = nl[0] ? (nl[0][1] - nl[0][0] > 2 * 0.03 * win.H ? [nl[0][0], Math.round(nl[0][0] + 0.5 * (nl[0][1] - nl[0][0]))] : nl[0]) : null;
       rows.push({ side: gC > 10 && gC > oC / 3 ? "buy" : "sell", qty, each, total, check: check || gC + oC < 10,
-        nameBox: nl[0] ? [X(0.2), nBox.y0 + nl[0][0] - 3, X(0.55), nBox.y0 + nl[0][1] + 3] : [X(0.2), yc - rh, X(0.55), yc] });
+        nameBox: n0 ? [X(0.2), nBox.y0 + n0[0] - 3, X(0.55), nBox.y0 + n0[1] + 3] : [X(0.2), yc - rh, X(0.55), yc],
+        raw: { total: ml[0] ? lineWords(mBox, ml[0]) : [], each: ml[1] ? lineWords(mBox, ml[1]) : [], qty: nl[1] ? lineWords(nBox, nl[1]) : [] } });
     }
     return { rows, win };
   }
