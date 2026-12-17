@@ -424,7 +424,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261217b"></script>
+<script src="ge-shot.js?v=20261217c"></script>
 <script src="tools/trades.js?v=20261217h"></script>
 <script>
 {
@@ -1619,7 +1619,8 @@ function renderOffers() {
   // each other), sized to the account's cash. Tap a slot for the reason, the new price and Not for flipping. Stock bought
   // but not listed is in the table under the slots (Dec 8 rules). Replaces the Dec 8 one-table view.
   const box = $("offersBox"); if (!box) return;
-  if (document.activeElement && document.activeElement.closest && document.activeElement.closest(".shotrev")) return;   // editing a screenshot's reading
+  const ae = document.activeElement;   // typing in a screenshot's reading: don't redraw under the cursor (a tapped button is fine)
+  if (ae && ae.closest && ae.closest(".shotrev") && /^(INPUT|SELECT)$/.test(ae.tagName) && ae.type !== "checkbox") return;
   if (location.hash === "#offers-demo" && E && !RT.open) {
     const ids = (rows || []).slice(0, 9), now0 = Date.now() / 1000;
     RT.open = ids.map((r, i) => ({ uuid: "d" + i, id: String(r.id), name: r.name, acct: i < 6 ? "Hal Raiser" : "Flipping Hal", slot: i < 6 ? i : i - 6, buy: i % 3 !== 2, qty: i % 2 ? 40 : 0, asked: 200,
@@ -1880,7 +1881,7 @@ async function shotRead(acct, file) {
 function shotReview(acct) {
   const sh = RT.shot, box = document.createElement("div"); box.className = "shotrev";
   const p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
-  const close = () => { RT.shot = null; renderOffers(); };
+  const close = () => { RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); };
   if (sh.msg && !sh.slots) { box.appendChild(p(sh.msg)); return box; }
   if (sh.err) { box.appendChild(p("Couldn't read that screenshot: " + sh.err, "err")); const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Close"; b.addEventListener("click", close); box.appendChild(b); return box; }
   if (!$("trItems") && D.map) { const dl = document.createElement("datalist"); dl.id = "trItems"; dl.innerHTML = Object.values(D.map).map((x) => '<option value="' + x.n.replace(/"/g, "&quot;") + '">').join(""); document.body.appendChild(dl); }
@@ -1910,7 +1911,8 @@ function shotReview(acct) {
     if (sh.coins != null) { const c = Object.assign({}, acctCashRaw()); c[acct] = String(sh.coins); sharedSet("acctCash", c); }
     // show it now; the next load applies it the same way
     try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
-    RT.shot = null; renderAll(); rtLoad(true);
+    RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderAll(); rtLoad(true);
+    toast("Saved " + st[acct].slots.length + " offers to " + acct + (sh.coins != null ? ", cash " + full(sh.coins) : ""));
   });
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "lockbtn"; cancel.textContent = "Cancel"; cancel.addEventListener("click", close);
   bs.append(save, cancel); box.appendChild(bs);

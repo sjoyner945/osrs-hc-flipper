@@ -905,3 +905,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 17, 2026 (Sam: tapping a proposed item should say how many and at what price): the item pop-out starts with the
   planned pick's instruction when the item is in the plan ("Buy 46 at 6,070 (279k) on Flipping Hal, then list at 9,994 ·
   ≈138k profit / 4h") and its Qty/Buy/List boxes show the planned quantity and prices, not the ranking's.
+- Dec 17, 2026 (Sam: Save didn't work, coins misread on his second screenshot): the board skipped redrawing while
+  anything in the review had focus, including the Save button just tapped; now only while typing in a box, and Save
+  shows a "Saved N offers" message. Coins: each stack colour is read on its own (white from 100K reads greyish on a
+  phone; the gold coin picture under a yellow number no longer joins it) and each line of it in turn; "290K" now reads.
+  Glyphs: a run of several joined digits is split again (35509). Shapes now from both screenshots (real 6 and K);
+  both read fully right (8 slots, a Sell slot 77% filled, coins 8,919 and 290K).
