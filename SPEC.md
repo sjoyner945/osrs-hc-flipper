@@ -872,3 +872,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   with its own cash (its box, else Cash free split by empty slots) and its own empty slots, leaving out items in any
   offer or picked for an earlier account; those are the ★ rows and fill that account's empty slots (they were one plan
   on Cash free, cut down to each account's cash, so 2m on Flipping Hal ran out after 5 picks). Ranking unchanged.
+- Dec 17, 2026 (Sam: Flipping Hal is played on mobile, screenshots of its GE): shared store `mobileSlots`
+  ({ account: { at, slots: [{ slot, id, name, buy, qty, asked, price, approx }] } }), written by Claude after reading a
+  screenshot (in Sam's browser, so it syncs). `Trades.applyMobileSlots`: when the screenshot is newer than the account's
+  trade file and its known offers, its open slots replace that account's open offers (acct, slot, start = screenshot
+  time); the board says "from screenshot … ago", estimated fills count from the screenshot time, and the tap-open text
+  says the offer came from the screenshot (prices shown in the game as 464.3K are approximate).

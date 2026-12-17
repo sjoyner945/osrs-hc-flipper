@@ -578,6 +578,24 @@ function accountsOf(fileNames, tracked) {
   const files = fileNames || [];
   return (tracked || TRACKED).map((n) => files.find((f) => f.toLowerCase() === n.toLowerCase()) || n);
 }
+// Dec 17 (Sam): GE slots read from a screenshot of an account played on mobile (no RuneLite there). store: { account:
+// { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.
+// When a screenshot is newer than the file and than every open offer known for the account, its open slots (qty < asked)
+// replace the account's open offers. Returns { open, used: { account: at } }.
+function applyMobileSlots(open, store, syncBy) {
+  let out = open || []; const used = {};
+  for (const a of Object.keys(store || {})) {
+    const m = store[a]; if (!m || !(m.at > 0) || !Array.isArray(m.slots)) continue;
+    const mine = out.filter((o) => (o.acct || "") === a);
+    const known = Math.max(((syncBy || {})[a] || 0) / 1000, ...mine.map((o) => o.at || o.start || 0));
+    if (m.at <= known) continue;
+    const add = m.slots.filter((x) => x && x.id != null && +x.asked > (+x.qty || 0)).map((x) => ({ uuid: "shot-" + a + "-" + x.slot + "-" + x.id + "-" + x.price + "-" + (x.buy ? "b" : "s"),
+      id: String(x.id), name: x.name || null, acct: a, slot: x.slot != null ? +x.slot : null, buy: !!x.buy, qty: +x.qty || 0, asked: +x.asked, price: +x.price || 0,
+      start: m.at, at: m.at, state: x.buy ? "BUYING" : "SELLING", listed: true, fromShot: true, approx: !!x.approx }));
+    out = out.filter((o) => (o.acct || "") !== a).concat(add); used[a] = m.at;
+  }
+  return { open: out, used };
+}
 // Dec 17 (Sam): an estimated fill for an open offer from the market's trades since its fill was last known (the last
 // sync). A trade on the far side of our price after that means our offer must have been used up first: a seller who
 // sold under our bid, or a buyer who paid under it, would have filled us at our price; for a listing, the same above
@@ -601,6 +619,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

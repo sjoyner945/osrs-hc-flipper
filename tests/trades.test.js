@@ -437,3 +437,14 @@ test("geSlotsOf: a named account only reads its own profile; no fallback when as
   assert.equal(T.geSlotsOf(unnamed, ["Flipping Hal"], false), null);
   assert.equal(T.geSlotsOf(unnamed, ["Hal Raiser"])[0].id, "5");
 });
+
+test("applyMobileSlots: a newer screenshot replaces that account's open offers only", () => {
+  const open = [{ uuid: "a", id: "1", acct: "Hal Raiser", buy: true, qty: 0, asked: 5, price: 10, start: 100, at: 100 },
+    { uuid: "b", id: "2", acct: "Flipping Hal", buy: true, qty: 0, asked: 5, price: 10, start: 100, at: 100 }];
+  const store = { "Flipping Hal": { at: 500, slots: [{ slot: 0, id: 7, buy: true, qty: 0, asked: 4, price: 17001 }, { slot: 1, id: 8, buy: true, qty: 3, asked: 3, price: 5 }] } };
+  const r = T.applyMobileSlots(open, store, { "Flipping Hal": 400e3 });
+  assert.deepEqual(r.open.map((o) => o.id).sort(), ["1", "7"]);
+  assert.equal(r.used["Flipping Hal"], 500);
+  const old = T.applyMobileSlots(open, store, { "Flipping Hal": 600e3 });   // the trade file is newer: screenshot ignored
+  assert.deepEqual(old.open.map((o) => o.id).sort(), ["1", "2"]);
+});

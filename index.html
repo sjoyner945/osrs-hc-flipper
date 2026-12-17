@@ -412,7 +412,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261217g"></script>
+<script src="tools/trades.js?v=20261217h"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -594,7 +594,7 @@ const BUMP_MS = 12 * 3600e3;
 // (the trade edits' views-1970-01-01.jsonl), for anyone with the trades key; without a key they stay in this browser.
 // Each change saves the whole list as one line { type: "manual", op: "state", store, value, t }, and the newest copy wins,
 // the file's or this browser's (Trades.applyEdits ignores these lines).
-const SHARED = { dismissed: "hcvalue.dismissed", locked: "hcvalue.locked", bumps: "hcvalue.bumps", acctCash: "hcvalue.acctCash" };
+const SHARED = { dismissed: "hcvalue.dismissed", locked: "hcvalue.locked", bumps: "hcvalue.bumps", acctCash: "hcvalue.acctCash", mobileSlots: "hcvalue.mobileSlots" };
 const sharedAt = () => { try { return JSON.parse(localStorage.getItem("hcvalue.sharedAt") || "{}"); } catch (e) { return {}; } };
 function sharedFile(store) {   // the newest copy in the edits file (and this page's own unconfirmed ones), or null
   let best = null;
@@ -1534,11 +1534,18 @@ async function rtLoad(force) {
     await Promise.all([rtEditsLoad(key), rtGapSeries(RT.vanished)]);
     try { sharedSync(); } catch (e) { /* sharing is optional */ }
     offers = rtCombine();
+    // Dec 17 (Sam): an account played on mobile has no RuneLite data; its GE slots can come from a screenshot Claude
+    // reads (shared store mobileSlots: { account: { at, slots: [{ slot, id, name, buy, qty, asked, price }] } }). When a
+    // screenshot is newer than everything else known for the account, its open offers replace that account's.
+    const fileSync = {}; for (const f of list.files) if (f.name !== "ge-slots.json") fileSync[f.name.replace(/\.json$/, "")] = Date.parse(f.updated);
+    RT.shotAt = {};
+    try { const ms = Trades.applyMobileSlots(open, sharedGet("mobileSlots", {}), fileSync); open = ms.open; RT.shotAt = ms.used; } catch (e) { /* optional */ }
     open = Trades.withHeldSince(open, offers);
     RT.openRaw = open;
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
     const upd = Math.max(...RT.files.map((f) => Date.parse(f.updated))); RT.upd = upd;
     RT.updBy = {}; for (const f of RT.files) RT.updBy[f.name.replace(/\.json$/, "")] = Date.parse(f.updated);   // each account's last sync
+    for (const a of Object.keys(RT.shotAt)) RT.updBy[a] = Math.max(RT.updBy[a] || 0, RT.shotAt[a] * 1000);   // or its screenshot
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago." + (RT.slotAdded ? " " + RT.slotAdded + " offer" + (RT.slotAdded === 1 ? "" : "s") + " added from RuneLite's GE slots (missed by Flipping Utilities, e.g. on mobile)." : "") + (RT.assumed ? " " + RT.assumed + " sale" + (RT.assumed === 1 ? "" : "s") + " not recorded but counted (see Trade history)." : "") + " Checks again every minute while this tab is open.";
     rtRender();
     // Dec 17 (Sam): Free slots follows the empty GE slots on all tracked accounts (8 each), so every empty slot gets a pick
@@ -1629,7 +1636,8 @@ function renderOffers() {
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
       : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
       : adv.act === "cancel" ? (bought ? "Cancel, list " + bought : "Cancel") : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: efWhy + adv.text, dis: isDisO(o),
+    const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
@@ -1648,7 +1656,8 @@ function renderOffers() {
     const wrap = mk("div", "geacct"), head = mk("div", "gehead");
     head.appendChild(mk("b", "", a));
     const syncedM = RT.updBy && RT.updBy[a] ? Math.round((Date.now() - RT.updBy[a]) / 60000) : null;
-    head.appendChild(mk("span", "gemeta", mineA.length + "/8 · " + (syncedM == null ? (location.hash === "#offers-demo" ? "demo" : "no RuneLite trades yet") : "synced " + (syncedM < 1 ? "just now" : hrs(syncedM / 60) + " ago"))));
+    const shot = RT.shotAt && RT.shotAt[a];
+    head.appendChild(mk("span", "gemeta", mineA.length + "/8 · " + (shot ? "from screenshot " + hrs((now - shot) / 3600) + " ago" : syncedM == null ? (location.hash === "#offers-demo" ? "demo" : "no RuneLite trades yet") : "synced " + (syncedM < 1 ? "just now" : hrs(syncedM / 60) + " ago"))));
     if (accts.length > 1) {
       const lab = mk("label", "gecashl", "Cash "), inp = mk("input", "gecash"); inp.inputMode = "decimal"; inp.placeholder = "e.g. 10m"; inp.value = (acctCashRaw()[a] || "");
       inp.setAttribute("aria-label", "Cash free on " + a);
