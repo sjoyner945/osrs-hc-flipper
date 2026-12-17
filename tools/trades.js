@@ -296,7 +296,7 @@ function applyEdits(lines) {
   for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
     if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
       if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
-        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null }); }
+        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null, acct: x.acct || undefined, fromShot: !!x.shot }); }
     else if (e.op === "remove" && e.mid) adds.delete(e.mid);
     else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
     else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));

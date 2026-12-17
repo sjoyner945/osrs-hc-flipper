@@ -911,3 +911,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   phone; the gold coin picture under a yellow number no longer joins it) and each line of it in turn; "290K" now reads.
   Glyphs: a run of several joined digits is split again (35509). Shapes now from both screenshots (real 6 and K);
   both read fully right (8 slots, a Sell slot 77% filled, coins 8,919 and 290K).
+- Dec 17, 2026 (Sam: where do I upload GE history? and Buy now showed 435k of Soaked page he couldn't afford):
+  `GEShot.readHistory`: the GE window from its top and bottom borders (long dark lines, same ends); each row from its
+  side word's line on the left; Bought/Sold by the icon's arrow colour (green down / orange up); quantity, total and
+  price each read with the price glyphs (the total and each win over a misread quantity when they divide exactly);
+  names by Tesseract, matched with the price each. "Add screenshot" reads the slots if it finds bars, else the History
+  tab: a check list, then the ticked rows are saved as the account's trades (manual trades with acct, timed at the
+  screenshot, newest last); rows already recorded (same item, side, quantity and price within 3 days) start unticked.
+  Both of Sam's History screenshots read right (9 rows). With two accounts, Cash free is now the total of the cash
+  entered in the accounts' boxes, so the unstarred Buy now rows are sized to real cash.
