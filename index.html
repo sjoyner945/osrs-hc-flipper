@@ -770,12 +770,14 @@ function renderPicks() {
       // nothing bought, or a switch): those go into that account's plan, so the replacement is sized with that cash
       const dis = dismissed(), disO = (dis && dis.offers) || {}, nowS = Date.now() / 1000;
       const free0 = plan.filter((p) => !p.kind && !taken.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
-      const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; }
+      const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; } RT.freedIds = new Set();
       let fi0 = 0;
       for (const o of RT.open.slice().sort((x, y) => (x.buy === y.buy ? 0 : x.buy ? -1 : 1) || x.start - y.start)) {
         if (disO[o.uuid] || !o.buy) continue;
-        const adv = Trades.adviseOffer(o, E.all[o.id] || null, nowS, free0[fi0] || null, (p, id) => net(p, id), Trades.ruleFor(WORLD)); if (adv.alt) fi0++;
-        if (adv.act === "switch" || adv.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty) freedSlots[a]++; }
+        // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
+        const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
+        const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
+        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty) freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
       }
       RT.freed = { cash: freedCash, slots: freedSlots };
       for (const a of accts) {
@@ -1657,7 +1659,9 @@ function renderOffers() {
     // switch frees); a cancel with a pick left becomes a switch to it
     const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && q && q.length ? q[0] : null) : free[fi] || null;
     let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
-    if (queue && o.buy && cand && adv.act === "cancel") adv = Object.assign({}, adv, { act: "switch", alt: cand, text: adv.text + ". Then buy " + cand.name + " with the cash" });
+    if (queue && o.buy && cand && (adv.act === "cancel" || (adv.act === "raise" && RT.freedIds && RT.freedIds.has(o.uuid)))) {
+      const a0 = Trades.adviseOffer(o, E.all[o.id] || null, now, null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+      adv = Object.assign({}, a0.act === "cancel" ? a0 : adv, { act: "switch", alt: cand, text: (a0.act === "cancel" ? a0.text : adv.text) + ". Then buy " + cand.name + " with the cash" }); }
     if (adv.alt) { if (queue) { q.shift(); adv = Object.assign({}, adv, { price: adv.alt.buy || adv.price }); } else fi++; }
     const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
