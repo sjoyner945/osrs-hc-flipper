@@ -1823,9 +1823,20 @@ async function shotRead(acct, file) {
     const r = GEShot.read(px, c.width, c.height);
     if (!r.slots.length) throw new Error("couldn't find the GE offer slots in it. Screenshot the Grand Exchange window with its slots showing (not the History tab).");
     RT.shot.msg = "Reading the item names…"; renderOffers();
-    const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "6" });
+    const T = await tesseract(), worker = await T.createWorker("eng");
     for (const sl of r.slots) {
-      const { data } = await worker.recognize(shotNameCanvas(px, c.width, c.height, sl.nameBox)), text = data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, sl.price);
+      // the name box read whole, and line by line (a name over two lines, "Amulet of / fire", reads better a line at a
+      // time; lines that touch, "Moonlight moth mix (2)", read better whole): keep the better match
+      await worker.setParameters({ tessedit_pageseg_mode: "6" });
+      const whole = (await worker.recognize(shotNameCanvas(px, c.width, c.height, sl.nameBox))).data.text.replace(/\s+/g, " ").trim();
+      const ink = GEShot.inkBox(px, c.width, c.height, sl.nameBox, "orange"), minH = 0.06 * r.scale, bands = []; let st = -1;
+      for (let y = 0; y <= ink.H; y++) { let on = false; if (y < ink.H) for (let x = 0; x < ink.W; x++) if (ink.v[y * ink.W + x] > 0.3) { on = true; break; }
+        if (on && st < 0) st = y; if (!on && st >= 0) { if (y - st >= minH) bands.push([st, y - 1]); st = -1; } }
+      let byLine = "";
+      if (bands.length > 1) { await worker.setParameters({ tessedit_pageseg_mode: "7" });
+        for (const [b0, b1] of bands) byLine += " " + (await worker.recognize(shotNameCanvas(px, c.width, c.height, [sl.nameBox[0], ink.y0 + b0 - 3, sl.nameBox[2], ink.y0 + b1 + 3]))).data.text.replace(/\s+/g, " ").trim(); }
+      const mW = shotMatch(whole, sl.price), mL = byLine ? shotMatch(byLine.trim(), sl.price) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
+      const text = m === mL ? byLine.trim() : whole;
       sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
     }
     await worker.terminate();

@@ -887,7 +887,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   name, price under the bar); prices, quantities and the inventory's coin stack are read glyph by glyph against shapes
   from Sam's 17 Dec screenshot (tools/analysis/ge-shot-train.js; the screenshot stays out of the repo), dots and commas
   by height, a dropped decimal put back on K/M prices; the bar's coloured share gives the filled part (green = done).
-  Item names go through Tesseract and the item-name match. Each account on the board has "Add screenshot": the reading
+  Item names go through Tesseract (the box whole, and line by line when it has two lines; the better match is kept) and are matched by whole name weighed by the offer's price. Each account on the board has "Add screenshot": the reading
   is shown for checking (yellow rows: unsure), Save writes it to mobileSlots (time = the screenshot file's time) and the
   coins to the account's cash. Scaled copies of the screenshot (0.8–1.3×) read most numbers, the review catches the rest.
   The last loaded offers are kept in this browser (hcvalue.offersCache) and shown at once when the page opens, with
