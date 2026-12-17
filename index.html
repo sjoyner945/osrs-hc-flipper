@@ -774,7 +774,11 @@ function renderPicks() {
       const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; } RT.freedIds = new Set();
       let fi0 = 0;
       for (const o of RT.open.slice().sort((x, y) => (x.buy === y.buy ? 0 : x.buy ? -1 : 1) || x.start - y.start)) {
-        if (disO[o.uuid] || !o.buy) continue;
+        if (disO[o.uuid]) continue;
+        const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
+        const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
+        if (e0 && e0.est === "full") { if (!o.buy) { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; } continue; }
+        if (!o.buy) continue;
         // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
         const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
         const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
@@ -1666,8 +1670,13 @@ function renderOffers() {
   for (const o of RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
     // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
     // switch frees); a cancel with a pick left becomes a switch to it
-    const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && q && q.length ? q[0] : null) : free[fi] || null;
-    let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+    const ef = isDisO(o) ? null : estOf(o), done = ef && ef.est === "full";
+    const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && !done && q && q.length ? q[0] : null) : done ? null : free[fi] || null;
+    let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : done ? { act: "keep", text: "" } : Trades.adviseOffer(o, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+    // Dec 17 (Sam): a probably-finished offer says what's next: list what was bought (at the screenshot's list price), or
+    // buy the account's next pick with what was sold
+    let nextUp = null;
+    if (done && !o.buy && q && q.length) nextUp = q.shift();
     if (queue && o.buy && cand && (adv.act === "cancel" || (adv.act === "raise" && RT.freedIds && RT.freedIds.has(o.uuid)))) {
       const a0 = Trades.adviseOffer(o, E.all[o.id] || null, now, null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
       adv = Object.assign({}, a0.act === "cancel" ? a0 : adv, { act: "switch", alt: cand, text: (a0.act === "cancel" ? a0.text : adv.text) + ". Then buy " + cand.name + " with the cash" }); }
@@ -1676,13 +1685,14 @@ function renderOffers() {
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
       : adv.act === "switch" ? (partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + ", switch" : "Switch") : partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") : "Cancel";
     let cls = isDisO(o) ? "dis" : adv.act === "keep" ? "ok" : adv.act === "switch" || adv.act === "cancel" || adv.exit ? "bad" : "adj", newP = adv.price, alt = adv.alt;
-    const ef = isDisO(o) ? null : estOf(o);
-    if (ef && ef.est === "full") { label = o.buy ? "Probably bought: check" : "Probably sold: check"; cls = "ok"; newP = null; alt = null; }   // the advice assumed it was still waiting
-    const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE. "
+    const listAt = (E.all[o.id] && E.all[o.id].sell) || null;
+    if (done) { label = o.buy ? "Probably bought: list " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : "Probably sold" + (nextUp ? ": buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : ": collect");
+      cls = "ok"; newP = o.buy ? listAt : nextUp ? nextUp.buy : null; alt = nextUp; }
+    const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE" + (o.buy ? (listAt ? ", collect and list them at " + full(listAt) + ". " : ", collect and list them. ") : nextUp ? ", collect the coins and buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) + ". " : " and collect the coins. ")
       : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
     // Dec 17 (Sam): the slot says exactly what to do, with the price
     const at = (v) => v ? " " + full(v) : "", bought = o.buy && o.qty > 0 ? o.qty.toLocaleString("en-GB") : "";
-    const short = isDisO(o) ? "" : ef && ef.est === "full" ? (o.buy ? "Probably bought: check GE" : "Probably sold: check GE")
+    const short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : "Sold? Collect")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
       : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))

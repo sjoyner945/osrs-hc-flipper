@@ -923,3 +923,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 17, 2026: ge-shot glyph shapes now also from Chrome's decoding of the four screenshots (it blurs a little
   differently: 828,000 read 823,000 and 4,000 read 4,333 in the page before); history numbers trained too. A name line
   that runs into the "x N" line under it is cut to its top half. All four screenshots read fully right in Node.
+- Dec 17, 2026 (Sam: a suspected completed order should say what to list at or buy next): a bid the market says has
+  filled now reads "Bought? List N at P" (P: the screener's list price) and skips the raise/switch advice; a listing
+  the market says has sold reads "Sold? Buy Q X at P" with the account's next pick (else "Sold? Collect"), and its
+  unsold cash and slot are added to that account's plan, like a cancelled bid. The tap-open text says the same.
