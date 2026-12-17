@@ -408,7 +408,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261216g"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261217b"></script>
+<script src="tools/trades.js?v=20261217c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1585,7 +1585,9 @@ function renderOffers() {
     if (ef && ef.est === "full") { label = o.buy ? "Probably bought: check" : "Probably sold: check"; cls = "ok"; newP = null; alt = null; }   // the advice assumed it was still waiting
     const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE. "
       : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, cls, price: newP, alt, ef, why: efWhy + adv.text, dis: isDisO(o),
+    const short = isDisO(o) ? "" : ef && ef.est === "full" ? (o.buy ? "Bought?" : "Sold?") : adv.act === "raise" ? (o.buy ? (o.price ? "Raise" : "Check") : "Relist") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
+      : adv.act === "switch" ? "Switch" : adv.act === "cancel" ? "Cancel" : "";
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
@@ -1631,7 +1633,7 @@ function renderOffers() {
         const bar = mk("span", "gbar"), f1 = mk("i", "gfill"), f2 = mk("i", "gest"); f1.style.width = (100 * pf).toFixed(1) + "%"; f2.style.width = (100 * pe).toFixed(1) + "%"; bar.append(f1, f2); b.appendChild(bar);
         b.appendChild(mk("span", "gqty", o.qty.toLocaleString("en-GB") + "/" + o.asked.toLocaleString("en-GB")));
         b.appendChild(mk("span", "gprice", o.price ? full(o.price) : "?"));
-        if (x.cls !== "ok" && x.cls !== "dis" || (x.ef && x.ef.est === "full")) b.appendChild(mk("span", "gact", x.label));
+        if (x.short) b.appendChild(mk("span", "gact", x.short));
         b.setAttribute("aria-label", (o.buy ? "Buy " : "Sell ") + x.name + ", " + o.qty + " of " + o.asked + ", " + x.label);
       } else {
         const n = nexts.shift();
