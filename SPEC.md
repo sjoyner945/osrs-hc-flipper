@@ -861,3 +861,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the price ("Raise bid to …", "Relist at …", "Sell now at …", "Cancel, list N, buy X", "Probably bought: check GE");
   empty slots say "Bid … × N". Cash per account is shared between browsers (SHARED.acctCash), so it can be set once.
   Bigger slot text on phones.
+- Dec 17, 2026 (Sam): Buy now lists the top 25 items by ranking (score), with a rank column; the picks planned for the
+  free slots (sized to the cash) are marked ★ and bold, and kept even when outside the 25. Decants and set unpacks in the
+  plan stay at the top. The plan and the slot board are unchanged.

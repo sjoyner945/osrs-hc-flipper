@@ -268,6 +268,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 #offList[hidden] { display: none; }
 @media (max-width: 480px) { .geacct { padding: 6px; } .geslot { min-height: 96px; padding: 5px 5px 4px; } .geslot .gname { font-size: .78rem; } .geslot .gside { font-size: .66rem; } .geslot .gact { font-size: .7rem; } .gegrid { gap: 4px; }
   .gehead { margin-bottom: 6px; } .gecashl { margin-left: 0; } }
+#picks tr.inplan td { font-weight: 700; } #picks td.rk { color: var(--muted); white-space: nowrap; } #picks tr.inplan td.rk { color: var(--gold, #e3b445); }
 tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf { display: block; font-size: .7rem; color: var(--muted); white-space: nowrap; } #offList tbody tr:not(.why) { cursor: pointer; }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
 </style>
@@ -744,13 +745,22 @@ function renderPicks() {
   if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
   const mp = makePlan(); plan = mp.picks;
   const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
-  $("pickNote").textContent = plan.length ? "≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH())
+  $("pickNote").textContent = plan.length ? "Top 25 by ranking · ★ planned for your free slots: ≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH())
     + " · max " + gp(Core.MAX_PICK_SHARE * (cash + inGe())) + " per item (25% of cash" + (inGe() ? " + " + gp(inGe()) + " in the GE" : "") + ")" + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
-  if (!plan.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
+  if (!plan.length && !rows.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
+  // Dec 17 (Sam): the top 25 items by ranking, not just the planned picks; ★ marks the picks planned for the free slots
+  // (sized to the cash), decants and set unpacks in the plan first. Items in an open offer aren't ranked.
+  const planned = new Map(plan.filter((r) => !r.kind).map((r) => [String(r.id), r]));
+  const top = rows.slice().sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25).map((r) => planned.get(String(r.id)) || r);
+  for (const r of plan) if (!r.kind && !top.includes(r)) top.push(r);
+  const list = plan.filter((r) => r.kind).concat(top);
   const t = document.createElement("table"), tb = document.createElement("tbody");
-  t.innerHTML = "<thead><tr><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / " + fillHours() + "h</th><th>ROI</th></tr></thead>";
-  for (const r of plan) {
-    const tr = document.createElement("tr"), td0 = document.createElement("td"), value = r.Q * r.buy;
+  t.innerHTML = "<thead><tr><th>#</th><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / " + fillHours() + "h</th><th>ROI</th></tr></thead>";
+  let rank = 0;
+  for (const r of list) {
+    const tr = document.createElement("tr"), td0 = document.createElement("td"), value = r.Q * r.buy, isPick = r.kind || planned.get(String(r.id)) === r;
+    if (isPick) tr.className = "inplan";
+    const tdr = document.createElement("td"); tdr.className = "rk"; tdr.textContent = (r.kind ? "" : ++rank) + (isPick ? " ★" : ""); tr.appendChild(tdr);
     td0.appendChild(nameBtn({ id: r.kind ? r.legId : r.id, name: r.name }, "tname"));
     if (r.kind) { const c = document.createElement("div"); c.className = "meta"; c.textContent = r.meta; td0.appendChild(c); }
     tr.appendChild(td0);
