@@ -920,3 +920,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   screenshot, newest last); rows already recorded (same item, side, quantity and price within 3 days) start unticked.
   Both of Sam's History screenshots read right (9 rows). With two accounts, Cash free is now the total of the cash
   entered in the accounts' boxes, so the unstarred Buy now rows are sized to real cash.
+- Dec 17, 2026: ge-shot glyph shapes now also from Chrome's decoding of the four screenshots (it blurs a little
+  differently: 828,000 read 823,000 and 4,000 read 4,333 in the page before); history numbers trained too. A name line
+  that runs into the "x N" line under it is cut to its top half. All four screenshots read fully right in Node.
