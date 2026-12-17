@@ -902,3 +902,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   switch on the board then takes that account's next pick (shown with quantity and bid: "Cancel, buy 78 Summer pie at
   6,070"), a cancel with a pick left becomes a switch to it, and what's left fills the empty slots. The 25% limit stays
   on the account's own cash plus its offers.
+- Dec 17, 2026 (Sam: tapping a proposed item should say how many and at what price): the item pop-out starts with the
+  planned pick's instruction when the item is in the plan ("Buy 46 at 6,070 (279k) on Flipping Hal, then list at 9,994 ·
+  ≈138k profit / 4h") and its Qty/Buy/List boxes show the planned quantity and prices, not the ranking's.
