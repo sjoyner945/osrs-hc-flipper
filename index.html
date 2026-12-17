@@ -766,12 +766,24 @@ function renderPicks() {
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
       RT.planBy = {}; const all = [];
+      // Dec 17 (Sam): a bid the board says to switch or cancel gives back its unfilled cash, and its slot (a cancel with
+      // nothing bought, or a switch): those go into that account's plan, so the replacement is sized with that cash
+      const dis = dismissed(), disO = (dis && dis.offers) || {}, nowS = Date.now() / 1000;
+      const free0 = plan.filter((p) => !p.kind && !taken.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
+      const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; }
+      let fi0 = 0;
+      for (const o of RT.open.slice().sort((x, y) => (x.buy === y.buy ? 0 : x.buy ? -1 : 1) || x.start - y.start)) {
+        if (disO[o.uuid] || !o.buy) continue;
+        const adv = Trades.adviseOffer(o, E.all[o.id] || null, nowS, free0[fi0] || null, (p, id) => net(p, id), Trades.ruleFor(WORLD)); if (adv.alt) fi0++;
+        if (adv.act === "switch" || adv.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty) freedSlots[a]++; }
+      }
+      RT.freed = { cash: freedCash, slots: freedSlots };
       for (const a of accts) {
         // Dec 17 (Sam: Belle's folly on Hal Raiser): with two accounts, an account plans only on the cash in its own box
         // (no box: no picks, its empty slots ask for it); with one account, Cash free as before
-        const cash = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal();
+        const own = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal(), cash = own + freedCash[a], slots = empty[a] + freedSlots[a];
         const ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
-        const p = empty[a] && cash >= 1 ? makePlan({ cash, slots: empty[a], capBase: cash + ge, locks: [...taken] }).picks : [];
+        const p = slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken] }).picks : [];
         for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
         RT.planBy[a] = p; all.push(...p);
       }
@@ -1614,6 +1626,7 @@ function renderOffers() {
   const now = Date.now() / 1000, mine = new Set(RT.open.map((o) => String(o.id)));
   const accts = RT.accounts && RT.accounts.length ? RT.accounts : [Trades.TRACKED[0]], acctOf = (o) => o.acct || accts[0];
   const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
+  const queue = RT.planBy ? Object.fromEntries(Object.entries(RT.planBy).map(([k, v]) => [k, v.filter((p) => !p.kind).map((p) => ({ id: String(p.id), name: p.name, buy: p.buy, sell: p.sell, q: p.Q, p4h: p.p4h }))])) : null;
   const slotsM = RT.slotsAt ? Math.round((Date.now() - RT.slotsAt) / 60000) : null, rc = RT.recon;
   const nSlots = 8 * accts.length;
   const cashSet = acctCash(), missing = accts.length > 1 ? accts.filter((a) => cashSet[a] == null) : [];
@@ -1640,8 +1653,12 @@ function renderOffers() {
   const offs = [];
   let fi = 0;
   for (const o of RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
-    const r = E.all[o.id] || null, adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, r, now, free[fi] || null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
-    if (adv.alt) fi++;
+    // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
+    // switch frees); a cancel with a pick left becomes a switch to it
+    const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && q && q.length ? q[0] : null) : free[fi] || null;
+    let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : Trades.adviseOffer(o, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+    if (queue && o.buy && cand && adv.act === "cancel") adv = Object.assign({}, adv, { act: "switch", alt: cand, text: adv.text + ". Then buy " + cand.name + " with the cash" });
+    if (adv.alt) { if (queue) { q.shift(); adv = Object.assign({}, adv, { price: adv.alt.buy || adv.price }); } else fi++; }
     const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
       : adv.act === "switch" ? (partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + ", switch" : "Switch") : partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") : "Cancel";
@@ -1655,17 +1672,15 @@ function renderOffers() {
     const short = isDisO(o) ? "" : ef && ef.est === "full" ? (o.buy ? "Probably bought: check GE" : "Probably sold: check GE")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
-      : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
+      : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
       : adv.act === "cancel" ? (bought ? "Cancel, list " + bought : "Cancel") : "";
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
     offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
-  // the next picks for the empty slots: each account's own plan (renderPicks, Dec 17), less picks already offered as a switch
-  const switching = new Set(offs.filter((x) => x.alt).map((x) => String(x.alt.id)));
-  const nextBy = {}; for (const a of accts) nextBy[a] = ((RT.planBy && RT.planBy[a]) || []).filter((p) => !p.kind && !switching.has(String(p.id)))
-    .map((p) => ({ id: String(p.id), name: p.name, buy: p.buy, sell: p.sell, q: p.Q, p4h: p.p4h }));
+  // the next picks for the empty slots: what's left of each account's plan after the switches took theirs
+  const nextBy = {}; for (const a of accts) nextBy[a] = queue ? (queue[a] || []).slice() : [];
   // the board
   const board = $("geBoard"); board.innerHTML = "";
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };

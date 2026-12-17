@@ -896,3 +896,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   planned on Cash free (10m), where 1.5m is under the 25% limit. With two accounts, an account now plans only on the cash
   in its own box; with none, its empty slots say "Enter …'s cash above for a pick" and the box is highlighted. One
   account: Cash free as before. The 25% limit is of the account's cash plus its own offers.
+- Dec 17, 2026 (Sam: switching frees cash, use it): before planning each account, the page works out which of its bids
+  the board will say to switch or cancel (Trades.adviseOffer against the overall plan) and adds their unfilled cash
+  ((asked − filled) × price) to the account's cash, and a slot for each switch or each cancel with nothing bought. Each
+  switch on the board then takes that account's next pick (shown with quantity and bid: "Cancel, buy 78 Summer pie at
+  6,070"), a cancel with a pick left becomes a switch to it, and what's left fills the empty slots. The 25% limit stays
+  on the account's own cash plus its offers.
