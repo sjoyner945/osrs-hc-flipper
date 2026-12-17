@@ -571,17 +571,12 @@ function summarise(offers, flips, records, views) {
 }
 
 // Dec 17 (Sam): the accounts to track, in order (the first is the main one, which takes Dink lines with no player and
-// slot files with no names): each Flipping Utilities file's account, then the ones listed as tracked (TRACKED). Other
-// game profiles on Edd's PC (old accounts) are left out.
+// slot files with no names): only the ones listed in TRACKED, spelt as their Flipping Utilities file is when there is
+// one. Other accounts on Edd's PC (W Oz and older ones) are left out, so their offers neither show nor block picks.
 const TRACKED = ["Hal Raiser", "Flipping Hal"];
 function accountsOf(fileNames, tracked) {
-  const out = [], seen = new Set();
-  const add = (n) => { const k = String(n || "").trim(); if (k && !seen.has(k.toLowerCase())) { seen.add(k.toLowerCase()); out.push(k); } };
-  const t = tracked || TRACKED;
-  for (const n of t) if ((fileNames || []).some((f) => f.toLowerCase() === n.toLowerCase())) add((fileNames || []).find((f) => f.toLowerCase() === n.toLowerCase()));
-  for (const n of fileNames || []) add(n);
-  for (const n of t) add(n);
-  return out;
+  const files = fileNames || [];
+  return (tracked || TRACKED).map((n) => files.find((f) => f.toLowerCase() === n.toLowerCase()) || n);
 }
 // Dec 17 (Sam): an estimated fill for an open offer from the market's trades since its fill was last known (the last
 // sync). A trade on the far side of our price after that means our offer must have been used up first: a seller who

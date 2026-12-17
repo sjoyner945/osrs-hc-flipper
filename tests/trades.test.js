@@ -422,9 +422,9 @@ test("estFill: a trade past our price after the sync means filled; at our price,
   assert.equal(T.estFill(Object.assign({}, s, { qty: 50 }), [], {}, since), null);         // nothing left to fill
 });
 
-test("accountsOf: tracked accounts first, file accounts kept, no duplicates", () => {
+test("accountsOf: only the tracked accounts, spelt as their files", () => {
   assert.deepEqual(T.accountsOf(["Hal Raiser"]), ["Hal Raiser", "Flipping Hal"]);
-  assert.deepEqual(T.accountsOf(["flipping hal", "Hal Raiser", "Other"]), ["Hal Raiser", "flipping hal", "Other"]);
+  assert.deepEqual(T.accountsOf(["flipping hal", "Hal Raiser", "W Oz"]), ["Hal Raiser", "flipping hal"]);
   assert.deepEqual(T.accountsOf([]), ["Hal Raiser", "Flipping Hal"]);
 });
 test("geSlotsOf: a named account only reads its own profile; no fallback when asked", () => {

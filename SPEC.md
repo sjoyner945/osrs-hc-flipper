@@ -856,3 +856,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Edd's PC: tools/ge-slots.sh now sends every RuneLite profile file with slots (needed only if the accounts use
   different RuneLite profiles; today both are in one file), tools/trades-sync.sh posts every account's Flipping Utilities
   file. Dink already sends every account logged in.
+- Dec 17, 2026 (Sam): only the tracked accounts show (`accountsOf` returns TRACKED, spelt as the files): W Oz and other
+  accounts on Edd's PC are left out, so their offers neither show nor block picks. Each slot now says what to do with
+  the price ("Raise bid to …", "Relist at …", "Sell now at …", "Cancel, list N, buy X", "Probably bought: check GE");
+  empty slots say "Bid … × N". Cash per account is shared between browsers (SHARED.acctCash), so it can be set once.
+  Bigger slot text on phones.

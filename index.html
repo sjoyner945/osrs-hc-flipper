@@ -247,12 +247,13 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .geslot.sel { outline: 2px solid #fff; outline-offset: 1px; }
 .geslot .gside { font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: #d8c8a8; }
 .geslot.is-sell .gside { color: #9fd3ff; }
-.geslot .gname { font-size: .76rem; line-height: 1.15; color: #ff981f; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.3em; }
+.geslot .gname { font-size: .82rem; line-height: 1.15; color: #ff981f; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.3em; max-height: 2.3em; word-break: break-word; }
 .geslot .gbar { display: flex; height: 9px; background: #0d0b08; border: 1px solid #000; border-radius: 2px; overflow: hidden; }
 .geslot .gfill { background: #24a83a; } .geslot .gest { background: #3a86e0; }
-.geslot .gqty, .geslot .gprice { font-size: .7rem; color: #fff; font-variant-numeric: tabular-nums; }
+.geslot .gqty, .geslot .gprice { font-size: .78rem; color: #fff; font-variant-numeric: tabular-nums; }
 .geslot .gprice { color: #ffff00; }
-.geslot .gact { font-size: .66rem; font-weight: 700; color: #1d1405; background: #e3b445; border-radius: 3px; padding: 1px 4px; justify-self: start; line-height: 1.3; }
+.geslot .gact { font-size: .72rem; font-weight: 700; color: #1d1405; background: #e3b445; border-radius: 3px; padding: 2px 4px; line-height: 1.25; white-space: normal; word-break: break-word; }
+.geslot .gact.gnext { background: #4d4232; color: #fff; font-weight: 600; }
 .geslot.st-adj { border-color: #e3b445; box-shadow: inset 0 0 0 1px #e3b445, 0 0 6px rgba(227,180,69,.45); }
 .geslot.st-bad { border-color: #e05050; box-shadow: inset 0 0 0 1px #e05050, 0 0 6px rgba(224,80,80,.45); }
 .geslot.st-bad .gact { background: #e05050; color: #fff; }
@@ -265,7 +266,8 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
 #offList[hidden] { display: none; }
-@media (max-width: 420px) { .geslot { min-height: 88px; padding: 5px 4px 4px; } .geslot .gname { font-size: .7rem; } .gegrid { gap: 4px; } }
+@media (max-width: 480px) { .geacct { padding: 6px; } .geslot { min-height: 96px; padding: 5px 5px 4px; } .geslot .gname { font-size: .78rem; } .geslot .gside { font-size: .66rem; } .geslot .gact { font-size: .7rem; } .gegrid { gap: 4px; }
+  .gehead { margin-bottom: 6px; } .gecashl { margin-left: 0; } }
 tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf { display: block; font-size: .7rem; color: var(--muted); white-space: nowrap; } #offList tbody tr:not(.why) { cursor: pointer; }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
 </style>
@@ -408,7 +410,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261216g"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="tools/trades.js?v=20261217d"></script>
+<script src="tools/trades.js?v=20261217f"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -590,7 +592,7 @@ const BUMP_MS = 12 * 3600e3;
 // (the trade edits' views-1970-01-01.jsonl), for anyone with the trades key; without a key they stay in this browser.
 // Each change saves the whole list as one line { type: "manual", op: "state", store, value, t }, and the newest copy wins,
 // the file's or this browser's (Trades.applyEdits ignores these lines).
-const SHARED = { dismissed: "hcvalue.dismissed", locked: "hcvalue.locked", bumps: "hcvalue.bumps" };
+const SHARED = { dismissed: "hcvalue.dismissed", locked: "hcvalue.locked", bumps: "hcvalue.bumps", acctCash: "hcvalue.acctCash" };
 const sharedAt = () => { try { return JSON.parse(localStorage.getItem("hcvalue.sharedAt") || "{}"); } catch (e) { return {}; } };
 function sharedFile(store) {   // the newest copy in the edits file (and this page's own unconfirmed ones), or null
   let best = null;
@@ -1585,8 +1587,13 @@ function renderOffers() {
     if (ef && ef.est === "full") { label = o.buy ? "Probably bought: check" : "Probably sold: check"; cls = "ok"; newP = null; alt = null; }   // the advice assumed it was still waiting
     const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE. "
       : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
-    const short = isDisO(o) ? "" : ef && ef.est === "full" ? (o.buy ? "Bought?" : "Sold?") : adv.act === "raise" ? (o.buy ? (o.price ? "Raise" : "Check") : "Relist") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
-      : adv.act === "switch" ? "Switch" : adv.act === "cancel" ? "Cancel" : "";
+    // Dec 17 (Sam): the slot says exactly what to do, with the price
+    const at = (v) => v ? " " + full(v) : "", bought = o.buy && o.qty > 0 ? o.qty.toLocaleString("en-GB") : "";
+    const short = isDisO(o) ? "" : ef && ef.est === "full" ? (o.buy ? "Probably bought: check GE" : "Probably sold: check GE")
+      : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
+      : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
+      : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
+      : adv.act === "cancel" ? (bought ? "Cancel, list " + bought : "Cancel") : "";
     offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
@@ -1639,7 +1646,7 @@ function renderOffers() {
       } else {
         const n = nexts.shift();
         b.classList.add("st-empty");
-        if (n) { b.appendChild(mk("span", "gside", "Next")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(mk("span", "gqty", "×" + n.q.toLocaleString("en-GB"))); b.appendChild(mk("span", "gprice", full(n.buy))); b._next = n;
+        if (n) { b.appendChild(mk("span", "gside", "Empty: buy")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(mk("span", "gact gnext", "Bid " + full(n.buy) + " × " + n.q.toLocaleString("en-GB"))); b._next = n;
           b.setAttribute("aria-label", "Empty slot. Next: buy " + n.q + " " + n.name + " at " + n.buy); }
         else { b.appendChild(mk("span", "gempty", "Empty")); b.setAttribute("aria-label", "Empty slot"); }
       }
@@ -1716,12 +1723,12 @@ function renderOffers() {
     g.appendChild(f);
   }
 }
-// Dec 17: cash free per account (as typed, e.g. "10m"), kept in this browser. With every account's cash set, Cash free
-// becomes their total, so the picks are planned on all of it.
-function acctCashRaw() { try { const o = JSON.parse(localStorage.getItem("hcvalue.acctCash") || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+// Dec 17: cash free per account (as typed, e.g. "10m"), shared between Sam's and Edd's browsers like Not for flipping.
+// With every account's cash set, Cash free becomes their total, so the picks are planned on all of it.
+function acctCashRaw() { const o = sharedGet("acctCash", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; }
 function acctCash() { const r = acctCashRaw(), out = {}; for (const k of Object.keys(r)) { const v = amount(r[k]); if (v > 0) out[k] = v; } return out; }
 function setAcctCash(raw) {
-  try { localStorage.setItem("hcvalue.acctCash", JSON.stringify(raw)); } catch (e) {}
+  sharedSet("acctCash", raw);
   const accts = RT.accounts || [], c = acctCash();
   if (accts.length > 1 && accts.every((a) => c[a] != null)) { $("cash").value = String(accts.reduce((s, a) => s + c[a], 0)); save(); }
   renderAll();
