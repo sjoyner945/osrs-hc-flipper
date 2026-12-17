@@ -1522,8 +1522,11 @@ async function rtLoad(force) {
     RT.updBy = {}; for (const f of RT.files) RT.updBy[f.name.replace(/\.json$/, "")] = Date.parse(f.updated);   // each account's last sync
     $("rtNote").textContent = "Edd's file last updated " + hrs((Date.now() - upd) / 36e5) + " ago." + (RT.slotAdded ? " " + RT.slotAdded + " offer" + (RT.slotAdded === 1 ? "" : "s") + " added from RuneLite's GE slots (missed by Flipping Utilities, e.g. on mobile)." : "") + (RT.assumed ? " " + RT.assumed + " sale" + (RT.assumed === 1 ? "" : "s") + " not recorded but counted (see Trade history)." : "") + " Checks again every minute while this tab is open.";
     rtRender();
+    // Dec 17 (Sam): Free slots follows the empty GE slots on all tracked accounts (8 each), so every empty slot gets a pick
+    if (WORLD === "hc") { const nFree = Math.max(1, Math.min(8 * RT.accounts.length, 8 * RT.accounts.length - open.length));
+      if (String(nFree) !== $("buySlots").value) { $("buySlots").value = String(nFree); save(); } }
     // re-rank when what his offers hold or which items they're in changes (the 25% limit and the items not suggested)
-    const g = Trades.geValue(open) + "|" + offerIds().sort().join(",") + "|" + sharedSig(); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
+    const g = $("buySlots").value + "|" + Trades.geValue(open) + "|" + offerIds().sort().join(",") + "|" + sharedSig(); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
   } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
 }
@@ -1567,7 +1570,9 @@ function renderOffers() {
   const free = (plan || []).filter((p) => !p.kind && !mine.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
   const slotsM = RT.slotsAt ? Math.round((Date.now() - RT.slotsAt) / 60000) : null, rc = RT.recon;
   const nSlots = 8 * accts.length;
-  $("slotHint").textContent = RT.open.length + " offers open" + (accts.length > 1 ? " on " + accts.length + " accounts" : "") + ", so " + Math.max(0, nSlots - RT.open.length) + " free";
+  const cashSet = acctCash(), missing = accts.length > 1 ? accts.filter((a) => cashSet[a] == null) : [];
+  $("slotHint").textContent = RT.open.length + " offers open" + (accts.length > 1 ? " on " + accts.length + " accounts" : "") + ", so " + Math.max(0, nSlots - RT.open.length) + " free (set automatically)"
+    + (missing.length ? " · enter each account's cash in its box below: Cash free is being split between them" : "");
   $("offNote").textContent = (slotsM != null ? "GE slots from RuneLite " + (slotsM < 1 ? "just now" : hrs(slotsM / 60) + " ago") : "GE slots from RuneLite: none yet")
     + (rc && rc.dropped ? " · " + rc.dropped + " closed outside RuneLite removed" : "") + (rc && rc.added ? " · " + rc.added + " placed on mobile added" : "")
     + (RT.dinkLast ? " · Dink " + (Date.now() / 1000 - RT.dinkLast < 90 ? "just now" : hrs((Date.now() / 1000 - RT.dinkLast) / 3600) + " ago") : "")

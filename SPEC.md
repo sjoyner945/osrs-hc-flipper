@@ -864,3 +864,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 17, 2026 (Sam): Buy now lists the top 25 items by ranking (score), with a rank column; the picks planned for the
   free slots (sized to the cash) are marked ★ and bold, and kept even when outside the 25. Decants and set unpacks in the
   plan stay at the top. The plan and the slot board are unchanged.
+- Dec 17, 2026 (Sam: why not eight picks for Flipping Hal?): on Hardcore, Free slots now sets itself from the empty GE
+  slots on the tracked accounts (8 each, less the open offers) whenever Edd's offers load, so every empty slot gets a pick.
+  The hint says when an account's cash box is empty (Cash free is then split between the accounts by free slots).
