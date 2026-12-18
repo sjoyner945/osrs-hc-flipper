@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218h"></script>
+<script src="ge-shot.js?v=20261218i"></script>
 <script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
@@ -556,7 +556,7 @@ async function loadWindows(first) {
   for (let k = 1; k < 48; k++) { const ts = f0.timestamp - k * 300; if (!D.five.has(ts)) jobs.push(async () => D.five.set(ts, (await get(API() + "5m?timestamp=" + ts)).data)); }
   for (let k = 1; k < 24; k++) { const ts = h0.timestamp - k * 3600; if (!D.hour.has(ts)) jobs.push(async () => D.hour.set(ts, (await get(API() + "1h?timestamp=" + ts)).data)); }
   if (!isMain() && Date.now() - D.main24At > 3600e3) jobs.push(async () => { D.main24 = (await get(MAIN + "24h")).data; D.main24At = Date.now(); });
-  await pool(jobs, 8, (d, n) => { if (first) status("Loading trades " + d + "/" + n); });
+  await pool(jobs, 8, (d, n) => { if (first) status("Loading market prices " + d + "/" + n); });
   for (const ts of D.five.keys()) if (ts <= f0.timestamp - 48 * 300) D.five.delete(ts);
   for (const ts of D.hour.keys()) if (ts <= h0.timestamp - 24 * 3600) D.hour.delete(ts);
   D.asOf = Math.max(f0.timestamp + 300, ...Object.values(D.latest).slice(0, 50).map((x) => x.highTime || 0));
