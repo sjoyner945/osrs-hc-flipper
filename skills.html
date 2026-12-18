@@ -192,7 +192,20 @@ const BONES = [["Bones", 4.5], ["Wolf bones", 4.5], ["Monkey bones", 5], ["Bat b
   ["Shaikahan bones", 25], ["Babydragon bones", 30], ["Wyrm bones", 50], ["Wyvern bones", 72], ["Dragon bones", 72], ["Drake bones", 80], ["Fayrg bones", 84],
   ["Lava dragon bones", 85], ["Raurg bones", 96], ["Hydra bones", 110], ["Dagannoth bones", 125], ["Ourg bones", 140], ["Superior dragon bones", 150, 70]];
 const ASHES = [["Fiendish ashes", 10], ["Vile ashes", 25], ["Malicious ashes", 65], ["Abyssal ashes", 85], ["Infernal ashes", 110]];
-const PRAYER = [].concat(
+// Varlamore (Dec 18, Sam: "Have you factored in varlamore prayer training?"): bless the bones (and a jug of wine) at
+// the exposed altar south of the Teomat, break them into blessed bone shards with a chisel, and sacrifice the shards at
+// the libation bowl (30 Prayer; superior dragon bones need 70 to bless): 5 XP a shard with blessed wine, 6 with blessed
+// sunfire wine (a jug of wine + 2 sunfire splinters); a jug does 400 shards. Shards per bone from the OSRS Wiki.
+const SHARDS = [["Bones", 4], ["Bat bones", 5], ["Big bones", 12], ["Zogre bones", 18], ["Wyrmling bones", 21], ["Babydragon bones", 24],
+  ["Strykewyrm bones", 37], ["Wyrm bones", 42], ["Wyvern bones", 58], ["Dragon bones", 58], ["Drake bones", 67], ["Fayrg bones", 67],
+  ["Lava dragon bones", 68], ["Raurg bones", 77], ["Frost dragon bones", 84], ["Hydra bones", 93], ["Dagannoth bones", 100], ["Ourg bones", 112],
+  ["Superior dragon bones", 121, 70]];
+const libation = (sunfire) => SHARDS.map(([b, n, lvl]) => ({ method: sunfire ? "sunfire" : "libation", lvl: lvl || 30, name: b + " (libation bowl" + (sunfire ? ", sunfire wine)" : ")"),
+  xp: n * (sunfire ? 6 : 5), secs: 3.5, out: [],
+  ins: [[way([[b, 1]])], [way([["Jug of wine", n / 400]].concat(sunfire ? [["Sunfire splinters", 2 * n / 400]] : []),
+    { how: "bless the bones and " + (sunfire ? "the sunfire wine (a jug of wine + 2 sunfire splinters, with a pestle and mortar)" : "the wine") + " at the exposed altar, break the bones into shards with a chisel, sacrifice them at the libation bowl (a jug does 400 shards; top up prayer at the Shrine of Ralos)" })]],
+  tools: ["Chisel"].concat(sunfire ? ["Pestle and mortar"] : []) }));
+const PRAYER = [].concat(libation(true), libation(false),
   BONES.map(([b, xp, lvl]) => ({ method: "gilded", lvl: lvl || 1, name: b + " (gilded altar)", xp: xp * 3.5, secs: 2.5, out: [],
     ins: [[way([[b, 1]])], [way([["Marrentill", 1 / 24]], { how: "keep both burners lit (about 1 marrentill a minute)" })]],
     tools: ["a gilded altar (your house at 75 Construction, or a host's)", "Tinderbox"] })),
@@ -216,7 +229,8 @@ const FARMING = TREES.map(([lvl, t, plant, check, pay]) => ({ lvl, name: t + " t
     cap: (L) => L >= 85 ? 6 : 5, ins: [[way([[t + " sapling", 1]])], [way(pay, Object.assign({ how: "pay the farmer to protect each tree, and 200 gp to clear it (or chop it yourself)" }, PAY200))]],
     out: [[[fruit, 6]]], sell: "Pick the 6 fruit before clearing the tree (a little extra XP) and sell them", tools: ["Spade", "Rake"] })));
 const SKILLS = { herblore: { name: "Herblore", recipes: HERBLORE }, crafting: { name: "Crafting", recipes: CRAFTING },
-  prayer: { name: "Prayer", recipes: PRAYER, choose: [["gilded", "Gilded altar (3.5× XP)"], ["ecto", "Ectofuntus (4× XP, slower)"], ["bury", "Bury or scatter (1× XP)"]] },
+  prayer: { name: "Prayer", recipes: PRAYER, choose: [["sunfire", "Libation bowl, sunfire wine (about 5.3× XP, from 30)"], ["libation", "Libation bowl, blessed wine (about 4.4× XP, from 30)"],
+    ["gilded", "Gilded altar (3.5× XP)"], ["ecto", "Ectofuntus (4× XP, slower)"], ["bury", "Bury or scatter (1× XP)"]] },
   farming: { name: "Farming", recipes: FARMING, timeLabel: "Time on runs", runs: true } };
 
 // ---------- costing ----------
@@ -262,18 +276,20 @@ function plan() {
   const target = Math.min(99, Math.max(2, +$("target").value || 70)), days = Math.max(1, +$("days").value || 7);
   const curL = levelOf(cur), goal = xpFor(target);
   try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), days, cash: $("cash").value, method: $("method").value })); } catch (e) {}
-  const recipes = sk.choose ? sk.recipes.filter((r) => r.method === $("method").value) : sk.recipes;
+  // (the libation bowl needs 30 Prayer: below that those choices use a gilded altar)
+  const m = $("method").value, recipes = !sk.choose ? sk.recipes : sk.recipes.filter((r) => r.method === m).concat(m === "sunfire" || m === "libation"
+    ? sk.recipes.filter((r) => r.method === "gilded" && r.lvl < 30).map((r) => Object.assign({}, r, { maxLvl: 29 })) : []);
   // a day's room: a quarter of the market, and no more than the cash buys in one go (bought, made and sold once a day)
   const cash = amount($("cash").value) || 2e6;
   // (Farming: also no more trees a day than patches, one run a day; trees of one kind of patch share them)
   const perDayOf = (c) => Math.min(c.perDay * SHARE, c.spend > 0 ? cash / c.spend : Infinity, c.cap);
   const room = (c) => Math.floor(perDayOf(c) * days), key = (r) => r.pool || r;
-  const all = recipes.map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
+  const all = recipes.filter((r) => !r.maxLvl).map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
   if (sk.runs) return planRuns(sk, cur, curL, target, goal, recipes, all, room);
   const stages = [], usedN = new Map(); let xp = cur, guard = 0;
   while (xp < goal && guard++ < 500) {
     const L = levelOf(xp), lvlEnd = Math.min(goal, xpFor(L + 1));
-    const ok = recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && room(c) - (usedN.get(key(c.r)) || 0) >= (c.r.minActs || MIN_ACTS));
+    const ok = recipes.filter((r) => r.lvl <= L && !(r.maxLvl < L)).map((r) => cost(r, L)).filter((c) => c && room(c) - (usedN.get(key(c.r)) || 0) >= (c.r.minActs || MIN_ACTS));
     if (!ok.length) { const last = stages[stages.length - 1]; if (last && last.none) last.L2 = L + 1; else stages.push({ L, L2: L + 1, none: true }); xp = lvlEnd; continue; }
     const c = ok.reduce((a, b) => b.per < a.per ? b : a), left = room(c) - (usedN.get(key(c.r)) || 0);
     const n = Math.min(left, Math.ceil((lvlEnd - xp) / c.xp)), gain = Math.min(lvlEnd - xp, n * c.xp);

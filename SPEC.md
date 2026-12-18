@@ -1011,3 +1011,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   each tree = sapling + the farmer's protection payment + 200 gp to clear it; XP = planting + checking health; fruit
   trees also sell their 6 fruit. Shows days of runs instead of using "Days to train over". Herblore and Crafting plans
   are unchanged (checked on the same prices).
+- Dec 18, 2026 (Sam: "Have you factored in varlamore prayer training?"). Prayer now has the libation bowl at the Teomat
+  (Varlamore): bless the bones at the exposed altar, chisel them into blessed bone shards (shards per bone from the OSRS
+  Wiki, e.g. bones 4, big bones 12, dragon bones 58, superior dragon bones 121), sacrifice at the libation bowl for 5 XP
+  a shard with blessed wine or 6 with blessed sunfire wine (jug of wine + 2 sunfire splinters); a jug does 400 shards;
+  ~3.5 s a bone; from 30 Prayer (superior dragon bones 70), a gilded altar below 30. Sunfire is the default choice: on
+  18 Dec prices 50 → 70 costs about 4.9m, against 5.9m (blessed wine), 6.0m (Ectofuntus), 7.3m (gilded altar).
