@@ -275,7 +275,7 @@ function render(sk, cur, curL, target, goal, stages, all, used, room) {
         + (extra.length || c.tools.length ? '<p class="note">' + esc([...new Set(extra)].join("; ")) + (c.tools.length ? (extra.length ? ". " : "") + "Have: " + esc(c.tools.join(", ")) : "") + '</p>' : "")
         + (c.r.sell ? '<p class="note">' + esc(c.r.sell) + '</p>' : "") + '</div>';
     }
-    const prof = all.filter((c) => c.per < 0 && c.r.lvl < target && !used.has(c.r)).sort((a, b) => a.per - b.per).slice(0, 4);
+    const prof = all.filter((c) => c.per < 0 && c.r.lvl < target && !used.has(c.r) && c.perDay >= 20).sort((a, b) => a.per - b.per).slice(0, 4);
     if (prof.length) h += '<p class="note"><b>Also profitable</b> (small markets, so side batches only): ' + prof.map((c) => esc(c.r.name) + " (level " + c.r.lvl + ", " + gp(-c.net) + " profit each, " + fmt(c.perDay) + " a day)").join("; ") + "</p>";
     $("plan").innerHTML = h;
   }
