@@ -962,3 +962,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   estimated fill counts trades from seen. Before, Done on one slot restarted every slot and dropped the trades between.
 - Dec 18, 2026 (ge-shot): a History row for a single item (only a total, no "x N" or "= each" line) reads as 1 at the
   total (Willow logs sold for 202).
+- Dec 18, 2026 (`dropShotDupes`): a screenshot trade saved twice counts once (Dust rune sold 35,509 at 13, saved at 08:38
+  and 08:45), a recorded offer still open counts as recorded (Yew seed bought 3 of 15), and a screenshot trade that
+  finishes an offer RuneLite saw only part of counts just the rest (Cake sold 545 at 842 with 225 recorded: 320). The
+  History review shows such a row as "(225 recorded)" and ticks it.

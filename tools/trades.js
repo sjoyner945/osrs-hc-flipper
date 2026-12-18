@@ -590,9 +590,22 @@ function accountsOf(fileNames, tracked) {
 // Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same
 // account (same item, side and quantity, price within 1 gp, within 6 hours), so it isn't counted twice
 function dropShotDupes(offers) {
-  const real = (offers || []).filter((o) => !o.manual && o.closed && o.qty > 0);
-  return (offers || []).filter((o) => !(o.manual && o.fromShot && real.some((r) => String(r.id) === String(o.id) && r.buy === o.buy && r.qty === o.qty
-    && Math.abs((r.price || 0) - (o.price || 0)) <= 1 && (!r.acct || !o.acct || r.acct === o.acct) && Math.abs((r.at || r.start || 0) - (o.at || o.start || 0)) <= 6 * 3600)));
+  // Dec 18 (Sam's Flipping Hal checks): also a screenshot trade saved twice (Dust rune sold 35,509 at 13, at 08:38 and
+  // 08:45), and one that finishes an offer RuneLite saw only part of (Cake sold 545 at 842; RuneLite had 225 of 545):
+  // only the part RuneLite didn't see is counted
+  const list = offers || [], real = list.filter((o) => !o.manual && o.qty > 0);
+  const tOf = (o) => o.at || o.start || 0, sameAcct = (a, b) => !a.acct || !b.acct || a.acct === b.acct;
+  const like = (a, b) => String(a.id) === String(b.id) && a.buy === b.buy && Math.abs((a.price || 0) - (b.price || 0)) <= 1 && sameAcct(a, b);
+  const kept = [], out = [];
+  for (const o of list) {
+    if (!(o.manual && o.fromShot)) { out.push(o); continue; }
+    if (real.some((r) => like(r, o) && r.qty === o.qty && Math.abs(tOf(r) - tOf(o)) <= 6 * 3600)) continue;
+    if (kept.some((k) => like(k, o) && k.qty === o.qty && Math.abs(tOf(k) - tOf(o)) <= 6 * 3600)) continue;
+    kept.push(o);
+    const part = real.find((r) => like(r, o) && r.qty < o.qty && (r.asked || 0) >= o.qty && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600);
+    out.push(part ? Object.assign({}, o, { qty: o.qty - part.qty, asked: o.qty - part.qty, shotPart: part.qty }) : o);
+  }
+  return out;
 }
 // Dec 17 (Sam): GE slots read from a screenshot of an account played on mobile (no RuneLite there). store: { account:
 // { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.

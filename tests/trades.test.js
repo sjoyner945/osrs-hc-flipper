@@ -477,3 +477,15 @@ test("applyMobileSlots: a slot keeps its placed, last-fill and seen times", () =
   assert.deepEqual([r[0].start, r[0].at, r[0].seen], [1000, 1000, 4000]);
   assert.deepEqual([r[1].start, r[1].at, r[1].seen], [5000, 5000, 5000]);
 });
+
+test("dropShotDupes: a screenshot trade saved twice counts once; one finishing a partial counts the rest", () => {
+  const a = { uuid: "m1", id: "7", buy: false, qty: 100, price: 13, at: 1000, manual: true, fromShot: true, closed: true, acct: "FH" };
+  const b = Object.assign({}, a, { uuid: "m2", at: 1400 });
+  assert.deepEqual(T.dropShotDupes([a, b]).map((o) => o.uuid), ["m1"]);
+  const part = { uuid: "r", id: "9", buy: false, qty: 225, asked: 545, price: 842, at: 1000, acct: "FH" };
+  const shot = { uuid: "m3", id: "9", buy: false, qty: 545, asked: 545, price: 842, at: 9000, manual: true, fromShot: true, closed: true, acct: "FH" };
+  const r = T.dropShotDupes([part, shot]);
+  assert.equal(r.find((o) => o.uuid === "m3").qty, 320);
+  const open = { uuid: "y", id: "5", buy: true, qty: 3, asked: 15, price: 33002, at: 1000, acct: "FH" };
+  assert.equal(T.dropShotDupes([open, Object.assign({}, shot, { uuid: "m4", id: "5", buy: true, qty: 3, price: 33002, at: 5000 })]).length, 1);
+});
