@@ -984,3 +984,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   backtest Action's cache (backtest-data cache/blocks-hc.json.gz via raw.githubusercontent.com, one ~1.7 MB file,
   [avgLow, lowVol, avgHigh, highVol] per item; checked identical to the Wiki's blocks) and fetches only the blocks it
   lacks from the Wiki. On any failure it fetches them all from the Wiki as before. The main game still uses the Wiki.
+- Dec 18, 2026: the receiver's files (Flipping Utilities files, RuneLite slot days, Dink days, the edits file) are kept
+  on the device in IndexedDB with Drive's updated time (`rxList`, `rxText`). A load asks for each kind's list (one small
+  request each) and downloads, in parallel, only files whose updated time changed. On opening, the page first builds
+  the board and Real trades from the kept copies with no network (RT.offline), then checks the receiver for changes.

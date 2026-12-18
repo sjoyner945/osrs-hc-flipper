@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218j"></script>
+<script src="ge-shot.js?v=20261218k"></script>
 <script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
@@ -1514,21 +1514,37 @@ document.querySelectorAll("#viewTrades .seg button").forEach((b) => b.addEventLi
   RT.period = b.dataset.p; document.querySelectorAll("#viewTrades .seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); rtRender(); }));
 // Dec 12: Dink's message files (dink-<UTC day>.jsonl), the newest two days, cached until they change. RT.dinkSeen is
 // the newest file's update time, for the 15-second check below.
+// Dec 18 (Sam: "the real trades tab should have access to the underlying database and just request updates; it is
+// always blank when I open it"): every file read from the receiver is kept in this browser (IndexedDB "hcvalue", with
+// Drive's updated time), and a load downloads only files whose updated time changed; the lists are one small request
+// per kind. On opening, the page first builds everything from the kept copies (RT.offline: no network), then checks.
+const IDB = {};
+function idb() { return IDB.db || (IDB.db = new Promise((res, rej) => { const r = indexedDB.open("hcvalue", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("rx"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); }
+async function idbGet(k) { try { const d = await idb(); return await new Promise((res) => { const q = d.transaction("rx").objectStore("rx").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); } catch (e) { return undefined; } }
+async function idbSet(k, v) { try { const d = await idb(); d.transaction("rx", "readwrite").objectStore("rx").put(v, k); } catch (e) { /* kept copies are optional */ } }
+RT.mem = {};
+async function rxList(key, kind) {
+  if (RT.offline) { const m = await idbGet("list:" + kind); if (m) return m; throw new Error("nothing kept yet"); }
+  const r = await fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=" + kind, { cache: "no-store" }).then((x) => x.json());
+  if (r && r.ok) idbSet("list:" + kind, r);
+  return r;
+}
+async function rxText(key, kind, f) {
+  const k = "file:" + kind + "/" + f.name; let m = RT.mem[k]; if (!m) { m = await idbGet(k); if (m) RT.mem[k] = m; }
+  if (m && (RT.offline || m.updated === f.updated)) return m.text;
+  if (RT.offline) throw new Error("not kept");
+  const text = await fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=" + kind + "&name=" + encodeURIComponent(f.name), { cache: "no-store" }).then((x) => x.text());
+  RT.mem[k] = { updated: f.updated, text }; idbSet(k, RT.mem[k]);
+  return text;
+}
+const jsonLines = (txt) => { const out = []; for (const line of String(txt || "").split("\n")) { if (line.trim()) { try { out.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } } } return out; };
 async function rtDinkLines(key) {
-  const dq = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=dink" + extra, { cache: "no-store" });
-  const dl = await dq("").then((r) => r.json());
+  const dl = await rxList(key, "dink");
   const files = ((dl && dl.ok && dl.files) || []).filter((f) => /^dink-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name)).sort((a, b) => a.name < b.name ? 1 : -1).slice(0, 2);
-  RT.dinkCache = RT.dinkCache || {}; RT.dinkSeen = files.length ? files[0].updated : null;
+  RT.dinkSeen = files.length ? files[0].updated : null;
   const out = [];
-  for (const f of files) {
-    let c = RT.dinkCache[f.name];
-    if (!c || c.updated !== f.updated) {
-      const txt = await dq("&name=" + encodeURIComponent(f.name)).then((r) => r.text()), lines = [];
-      for (const line of txt.split("\n")) { if (line.trim()) { try { lines.push(JSON.parse(line)); } catch (e) { /* skip */ } } }
-      c = RT.dinkCache[f.name] = { updated: f.updated, lines };
-    }
-    for (const x of c.lines) out.push(x);
-  }
+  for (const lines of await Promise.all(files.map(async (f) => jsonLines(await rxText(key, "dink", f))))) for (const x of lines) out.push(x);
   RT.dinkLast = out.reduce((m, x) => Math.max(m, x.at || 0), 0) || null;
   return out;
 }
@@ -1544,17 +1560,17 @@ async function rtDinkCheck() {
 async function rtLoad(force) {
   const key = rtKey(); $("rtKeyBox").hidden = !!key; rtShareShow(); if (!key) { $("rtStats").innerHTML = ""; return; }
   if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 50000)) { rtRender(); return; }
-  RT.busy = true; $("rtNote").textContent = "Loading Edd's trades…";
+  RT.busy = true; if (!RT.offers) $("rtNote").textContent = RT.offline ? "Showing the trades kept on this device…" : "Loading Edd's trades…";
   try {
-    const q = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=flipping" + extra, { cache: "no-store" }).then((r) => r.json());
-    const list = await q("");
+    const list = await rxList(key, "flipping");
     if (!list.ok) { if (list.error === "bad key") { try { localStorage.removeItem("hcvalue.tradesKey"); } catch (e) {} $("rtKeyBox").hidden = false; }
       throw new Error(list.error || "no answer"); }
     // Dec 17 (Sam): two accounts (Hal Raiser, Flipping Hal) on the same market. Each account's offers come from its own
     // Flipping Utilities file, its own RuneLite slots (by display name) and its own Dink messages (by player), and are
     // tagged with acct, so the slot board shows each account's 8 slots and nothing is matched across accounts.
     const bodies = {}; let slotsFile = null;
-    for (const f of list.files) { const body = await q("&name=" + encodeURIComponent(f.name));
+    const got = await Promise.all(list.files.map(async (f) => { try { return [f, JSON.parse(await rxText(key, "flipping", f))]; } catch (e) { return [f, null]; } }));
+    for (const [f, body] of got) {
       if (f.name === "ge-slots.json") { slotsFile = body; continue; }   // RuneLite's saved slots: real offer prices (tools/ge-slots.sh)
       if (body && body.trades) bodies[f.name.replace(/\.json$/, "")] = body; }
     // Dec 9: trades rebuilt from the history of RuneLite's GE slots, for offers Flipping Utilities missed (placed or
@@ -1562,19 +1578,12 @@ async function rtLoad(force) {
     RT.slotAdded = 0;
     const snaps = [];
     try {
-      const sq = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=slots" + extra, { cache: "no-store" });
-      const sl = await sq("").then((r) => r.json());
+      const sl = await rxList(key, "slots"), sf = ((sl && sl.ok && sl.files) || []).filter((f) => /^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name));
       RT.slotCache = RT.slotCache || {};
-      for (const f of (sl && sl.ok && sl.files) || []) {
-        if (!/^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name)) continue;
-        let c = RT.slotCache[f.name];
-        if (!c || c.updated !== f.updated) {
-          const txt = await sq("&name=" + encodeURIComponent(f.name)).then((r) => r.text()), lines = [];
-          for (const line of txt.split("\n")) { if (line.trim()) { try { lines.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } } }
-          c = RT.slotCache[f.name] = { updated: f.updated, snaps: lines };
-        }
-        for (const x of c.snaps) snaps.push(x);
-      }
+      const parsed = await Promise.all(sf.map(async (f) => { let c = RT.slotCache[f.name];
+        if (!c || c.updated !== f.updated) c = RT.slotCache[f.name] = { updated: f.updated, snaps: jsonLines(await rxText(key, "slots", f)) };
+        return c.snaps; }));
+      for (const c of parsed) for (const x of c) snaps.push(x);
     } catch (e) { /* the slot history is optional */ }
     // Dec 12: Dink's GE messages (finished, part-filled and cancelled offers within seconds), today's and yesterday's
     let dLines = [];
@@ -1598,7 +1607,7 @@ async function rtLoad(force) {
     }
     // Dec 11: listings that went while nothing was recording (Edd's ruby bolts), and the trade tape's edits
     RT.base = offers; RT.vanished = vanished;
-    await Promise.all([rtEditsLoad(key), rtGapSeries(RT.vanished)]);
+    await Promise.all([rtEditsLoad(key), RT.offline ? null : rtGapSeries(RT.vanished)]);
     try { sharedSync(); } catch (e) { /* sharing is optional */ }
     offers = rtCombine();
     // Dec 17 (Sam): an account played on mobile has no RuneLite data; its GE slots can come from a screenshot Claude
@@ -1624,7 +1633,7 @@ async function rtLoad(force) {
       if (String(nFree) !== $("buySlots").value) { $("buySlots").value = String(nFree); save(); } }
     // re-rank when what his offers hold or which items they're in changes (the 25% limit and the items not suggested)
     const g = $("buySlots").value + "|" + Trades.geValue(open) + "|" + offerIds().sort().join(",") + "|" + sharedSig(); if (g !== RT.geKey) { RT.geKey = g; renderAll(); } else renderOffers();
-  } catch (e) { $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
+  } catch (e) { if (!RT.offline) $("rtNote").textContent = "Couldn't load the trades: " + e.message; }
   RT.busy = false;
 }
 // ---- Edd's offers (Dec 8): his open GE offers from the synced RuneLite file, each with advice against the screener's
@@ -2118,13 +2127,8 @@ function setAcctCash(raw) {
 RT.pending = []; RT.gapSeries = {}; RT.gapAt = {}; RT.tapeN = 50;
 async function rtEditsLoad(key) {
   try {
-    const vq = (extra) => fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=views" + extra, { cache: "no-store" });
-    const vl = await vq("").then((r) => r.json()), f = ((vl && vl.ok && vl.files) || []).find((x) => x.name === Trades.MANUAL_FILE);
-    if (f && (!RT.editFile || RT.editFile.updated !== f.updated)) {
-      const txt = await vq("&name=" + encodeURIComponent(f.name)).then((r) => r.text()), lines = [];
-      for (const line of txt.split("\n")) { if (line.trim()) { try { lines.push(JSON.parse(line)); } catch (e) { /* skip a bad line */ } } }
-      RT.editFile = { updated: f.updated, lines };
-    }
+    const vl = await rxList(key, "views"), f = ((vl && vl.ok && vl.files) || []).find((x) => x.name === Trades.MANUAL_FILE);
+    if (f && (!RT.editFile || RT.editFile.updated !== f.updated)) RT.editFile = { updated: f.updated, lines: jsonLines(await rxText(key, "views", f)) };
   } catch (e) { /* edits are optional */ }
 }
 const rtEditLines = () => { const file = (RT.editFile && RT.editFile.lines) || [], have = new Set(file.map((e) => e.eid));
@@ -2354,7 +2358,8 @@ setInterval(() => { if (!document.hidden) rtDinkCheck(); }, 15000);   // Dec 12:
 // Dec 17 (Sam): the last saved offers first (estimated fills are worked out afresh from the latest prices), then the real load
 try { const c = JSON.parse(localStorage.getItem("hcvalue.offersCache") || "null");
   if (c && rtKey() && !RT.open && Date.now() - c.at < 2 * 86400e3) Object.assign(RT, { open: c.open, openRaw: c.open, accounts: c.accounts, updBy: c.updBy || {}, shotAt: c.shotAt || {}, slotsAt: c.slotsAt, upd: c.upd, fromCache: c.at }); } catch (e) { /* none */ }
-if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
+// Dec 18: first from the copies kept on this device (instant), then check the receiver for what changed
+if (rtKey() && location.hash !== "#trades-demo") (async () => { RT.offline = true; try { await rtLoad(true); } catch (e) {} RT.offline = false; RT.at = 0; rtLoad(true); })();
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
