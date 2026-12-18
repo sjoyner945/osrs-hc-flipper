@@ -939,3 +939,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 18, 2026: Flipping Hal now syncs from RuneLite too (its trades and slots arrive; newer RuneLite data wins over a
   screenshot). `Trades.dropShotDupes` (in rtCombine): a History-screenshot trade is dropped once a recorded trade has the
   same item, side and quantity, price within 1 gp, same account, within 6 hours, so it isn't counted twice.
+- Dec 18, 2026 (ge-shot): a glyph that matches no shape well is tried as two glyphs run together (Runite bolts 1153 read
+  as 53: the two 1s touch); the coins are the leftmost stack in the inventory across colours (80 coins read as 18K from
+  the white cake picture beside them), and a mark after the coin number (a bit of the coin picture) is dropped.

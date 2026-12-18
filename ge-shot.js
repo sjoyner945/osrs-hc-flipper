@@ -81,7 +81,7 @@
       return m > a ? [[a, m - 1]].concat(split([m + 1, b])) : [[a, b]]; };
     cols = cols.flatMap(split);
     const gl = cols.map(([a, b]) => { let t = b1, bt = b0; for (let y = b0; y <= b1; y++) for (let x = a; x <= b; x++) if (on(x, y)) { if (y < t) t = y; if (y > bt) bt = y; }
-      return { a, b, t, bt, f: feat(box, a, b, t, bt, bh, b0) }; }).filter((g) => (g.b - g.a + 1) * (g.bt - g.t + 1) >= 3);
+      return { a, b, t, bt, f: feat(box, a, b, t, bt, bh, b0), box, bh, b0, colInk }; }).filter((g) => (g.b - g.a + 1) * (g.bt - g.t + 1) >= 3);
     const words = []; let cur = [];
     for (const g of gl) { if (cur.length && g.a - cur[cur.length - 1].b - 1 >= Math.max(5, 0.4 * bh)) { words.push(cur); cur = []; } cur.push(g); }
     if (cur.length) words.push(cur);
@@ -106,7 +106,20 @@
     return best;
   }
   // small marks by their height: a dot is about two font pixels tall, a comma about six
-  function readWord(word, set) { return word.map((g) => { const hr = g.f[g.f.length - 2] / 2; return hr < 0.22 ? "." : hr < 0.5 ? "," : classify(g.f, set).ch; }).join(""); }
+  function readWord(word, set) { return word.map((g) => { const hr = g.f[g.f.length - 2] / 2; if (hr < 0.22) return "."; if (hr < 0.5) return ",";
+    const best = classify(g.f, set); return best.d > 2.5 ? splitRead(g, set, best) : best.ch; }).join(""); }
+  // Dec 18 (Sam: Runite bolts 1153 read as 53): a glyph that matches no shape well may be two run together with no gap
+  // (two 1s): split it at its faintest column and keep the two halves if each matches far better
+  function splitRead(g, set, best) {
+    if (!g.box || g.b - g.a + 1 < 0.5 * g.bh) return best.ch;
+    const { box, bh, b0 } = g, on = (x, y) => box.v[y * box.W + x] > 0.3, w = g.b - g.a + 1;
+    let m = -1, mv = Infinity; for (let x = g.a + Math.round(0.3 * w); x <= g.b - Math.round(0.3 * w); x++) { const c = g.colInk(x); if (c < mv) { mv = c; m = x; } }
+    if (m < 0) return best.ch;
+    const part = (a, b) => { let t = g.bt, bt = g.t; for (let y = g.t; y <= g.bt; y++) for (let x = a; x <= b; x++) if (on(x, y)) { if (y < t) t = y; if (y > bt) bt = y; }
+      return bt < t ? null : classify(feat(box, a, b, t, bt, bh, b0), set); };
+    const l = part(g.a, m - 1), r = part(m + 1, g.b) || part(m, g.b);
+    return l && r && Math.max(l.d, r.d) < best.d / 2 ? l.ch + r.ch : best.ch;
+  }
   const PRICE_OK = /^(\d{1,3}(,\d{3})*|\d+(\.\d+)?[KM])$/, QTY_OK = /^(\d+|\d+[KM])$/;
   // "464.3K" -> 464300 (approximate), "17,001" -> 17001, "8M" -> 8000000
   function numberOf(t) {
@@ -157,15 +170,20 @@
     // each stack colour on its own (white from 100K, green from 10M, else yellow), so the gold coin picture under a
     // number doesn't join it; the first colour that gives a number wins
     // (and each line of that colour in turn, as panel edges can read as a faint line above it)
+    // Dec 18 (Sam: 80 coins read as 18K from the white cake picture next to them): the coins are the leftmost stack, so
+    // each colour's first number is a candidate and the one furthest left wins
     for (const kind of ["white", "green", "yellow"]) {
       const box = inkBox(px, w, h, [geRight + 0.2 * L, geTop + 0.5 * L, Math.min(w - 1, geRight + 3 * L), geTop + 1.2 * L], kind);
-      for (let k = 0; k < 4 && !coins; k++) {
+      let found = null;
+      for (let k = 0; k < 4 && !found; k++) {
         const inv = glyphs(box, 0.11 * L, k); if (!inv.band) break; if (!inv.words.length || inv.words[0].length < 2 && kind !== "yellow") continue;
-        const t = readWord(inv.words[0], T.stack), n = QTY_OK.test(t) && numberOf(t);
-        if (n && (kind === "yellow" ? n.n < 100000 : kind === "white" ? /K$/.test(t) : /M$/.test(t))) coins = { text: t, n: n.n, approx: n.approx, raw: inv.words[0] };
+        // a bit of the coin picture can sit just after the number and read as a comma: drop trailing marks
+        const t = readWord(inv.words[0], T.stack).replace(/[.,]+$/, ""), n = QTY_OK.test(t) && numberOf(t);
+        if (n && (kind === "yellow" ? n.n < 100000 : kind === "white" ? /K$/.test(t) : /M$/.test(t))) found = { text: t, n: n.n, approx: n.approx, raw: inv.words[0], x: inv.words[0][0].a };
       }
-      if (coins) break;
+      if (found && (!coins || found.x < coins.x - 0.05 * L)) coins = found;
     }
+    if (coins) delete coins.x;
     return { slots: slots.sort((a, b) => a.slot - b.slot), coins, scale: L };
   }
   // ---- the History tab (Dec 17): rows of "Bought:/Sold:", item and "x N", "TOTAL coins / = EACH each" ----
