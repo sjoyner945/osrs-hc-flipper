@@ -1033,3 +1033,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   their dot back like thousands ("15M" → "1.5M", fixPrice; the 10× price made the name match fail, as matching weighs
   the read price against the market's), and a quantity that reads as starting with a comma or dot (",7", marks from the
   item's picture where the GE shows no number for one item) is one (cleanQty).
+- Dec 18, 2026 (Sam: "Fix magic logs too", 56 read as 58; and Cosmic rune 1621 read as 1633 in the same screenshot).
+  ge-shot.js glyphs(): the digits of a stack number share one bottom, so where the item's picture touches some of them
+  from below (the cosmic rune under "21"), the line is cut at the highest bottom of the full-height glyphs and read
+  again (which also splits the touching "16"); and the "6" of Sam's "56" is added to the stack shapes (4 sixes now).
+  His 18 Dec 21:58 screenshot now reads every slot right (56, 869, 9284, 309, 1280, 1123, 1621, 1 × 1.5M; 274 coins).
