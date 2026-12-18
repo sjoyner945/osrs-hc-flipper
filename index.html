@@ -1858,7 +1858,8 @@ function shotInput() { let f = document.getElementById("shotFile");
   return f; }
 // items an account has had an offer in over the last 3 days, as ids
 function shotKnown(acct) { const now = Date.now() / 1000, first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
-  return new Set((RT.offers || []).concat(RT.open || []).filter((o) => (o.acct || first) === acct && now - (o.at || o.start || 0) < 3 * 86400).map((o) => String(o.id))); }
+  const m = new Map(); for (const o of (RT.offers || []).concat(RT.open || [])) if ((o.acct || first) === acct && now - (o.at || o.start || 0) < 3 * 86400) { const k = String(o.id); if (!m.has(k)) m.set(k, []); m.get(k).push(o.price); }
+  return m; }
 function shotNameCanvas(px, w, h, box) {
   const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 4, c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
@@ -1882,7 +1883,9 @@ function shotMatch(text, price, known) {
     const pl = price && ref ? (() => { const r = Math.abs(Math.log(price / ref)); return r < 0.5 ? 1 : Math.exp(-(r - 0.5) * 2); })() : price ? 0.5 : 1, sc = dice * pl * (known && known.has(String(id)) ? 1.33 : 1);
     if (!best || sc > best.sc) { if (best && !nameIdx.names[i].startsWith(best.n)) second = Math.max(second, best.sc); best = { id, n: nameIdx.names[i], sc }; }
     else if (sc > second && !nameIdx.names[i].startsWith(best.n)) second = sc; });
-  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 || (best.sc >= 0.4 && best.sc >= 1.6 * second) } : null;
+  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 || (best.sc >= 0.4 && best.sc >= 1.6 * second)
+    // the account had an offer in it at this very price: sure
+    || !!(price && known && known.get && (known.get(String(best.id)) || []).some((p) => Math.abs(p - price) <= Math.max(1, 0.01 * price))) } : null;
 }
 async function shotRead(acct, file) {
   RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers();
@@ -1929,7 +1932,7 @@ async function shotReadHistory(acct, file, px, w, h) {
   await worker.terminate();
   const at = Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000), seen = RT.offers || [];
   RT.shot = { acct, at, kind: "history", rows: hr.rows.map((x, i) => {
-    const dup = seen.some((o) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && o.qty === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 3 * 86400);
+    const dup = seen.some((o) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 3 * 86400);
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
     const part = dup ? null : seen.find((o) => !o.manual && String(o.id) === String(x.id) && o.buy === (x.side === "buy") && o.qty > 0 && o.qty < x.qty && (o.asked || 0) >= x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 86400);
     return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; }) };
