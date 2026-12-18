@@ -1023,3 +1023,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   day after it went, for the whole rest at its price (±1) or exactly the rest within 3%. Settled listings are neither
   asked about nor assumed sold from market data (which could also have counted the sale twice). On 18 Dec's records:
   Flipping Hal's listings to check 9 → 2 (Atlatl dart and Rune arrowtips have no screenshot sale).
+- Dec 18, 2026 (Sam: "Rune arrow tips are a live slot"; 869 at 299 left slot 1 at 17:49 and were listed again as 869 at
+  181 at 19:35). vanishedListings counts a listing as relisted when the item is for sale again within 30 minutes (as
+  before) or, within a day, for exactly the amount that was left. Trades.liveOnScreens (page, before the vanished list is
+  used): a listing that the account's newest GE screenshot (shared mobileSlots), taken after it went, shows for sale for
+  at least the amount left is still live and isn't asked about. On 18 Dec's records: Flipping Hal's arrowtips no longer
+  asked; Hal Raiser's Magic seed of 12 Dec (relisted 3 hours later at a lower price) also no longer asked.

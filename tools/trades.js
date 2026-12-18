@@ -238,7 +238,11 @@ function vanishedListings(snapshots, parse, offers) {
   const open = {}, out = [], SLOP = 600, RELIST = 1800;
   const ended = (o, gone) => {
     if (o.side !== "sell" || o.state !== "SELLING" || !(o.total > o.sold)) return;
-    const relisted = seen.some((v) => v.at >= gone && v.at <= gone + RELIST && Object.values(v.slots).some((x) => String(x.id) === o.id && side(x.state) === "sell"));
+    // relisted: for sale again within 30 minutes, or (Dec 18, Sam: Rune arrowtips 869 at 299 went at 17:49 and came back as
+    // 869 at 181 at 19:35) for exactly the amount left within a day
+    const rest = o.total - o.sold;
+    const relisted = seen.some((v) => v.at >= gone && v.at <= gone + 86400 && Object.values(v.slots).some((x) => String(x.id) === o.id && side(x.state) === "sell"
+      && (v.at <= gone + RELIST || x.total === rest)));
     if (relisted) return;
     const recorded = (offers || []).some((m) => !m.buy && m.id === o.id && (m.at || m.start) >= o.last - SLOP && (m.at || m.start) <= gone + SLOP);
     if (recorded) return;
@@ -318,6 +322,13 @@ function settledByAdds(vanished, added) {
   return (vanished || []).filter((v) => !sells.some((o) => String(o.id) === String(v.id) && (!v.acct || !o.acct || o.acct === v.acct)
     && (o.at || o.start) >= v.last - 6 * 3600 && (o.at || o.start) <= v.gone + 86400
     && ((o.qty >= v.left && Math.abs(o.price - v.price) <= 1) || (o.qty === v.left && Math.abs(o.price - v.price) <= 0.03 * v.price))));
+}
+// Dec 18 (Sam): a vanished listing that the account's newest GE screenshot (the shared mobileSlots store: { account:
+// { at, slots: [{ id, buy, qty, asked, price }] } }), taken after it went, shows for sale again for the amount left is
+// still live: not asked about
+function liveOnScreens(vanished, store) {
+  return (vanished || []).filter((v) => { const s = store && v.acct && store[v.acct];
+    return !(s && s.at > v.gone && (s.slots || []).some((x) => !x.buy && String(x.id) === String(v.id) && (x.asked - (x.qty || 0)) >= v.left)); });
 }
 function allTrades(merged, vanished, buyersAt, lines) {
   const ed = applyEdits(lines), g = gapSales(settledByAdds(vanished, ed.added), buyersAt, ed.gap);
@@ -667,6 +678,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { dropShotDupes, settledByAdds, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

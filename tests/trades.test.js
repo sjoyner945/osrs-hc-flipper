@@ -510,3 +510,16 @@ test("Dec 18: a screenshot sale settles a vanished listing (Rune pickaxe 7 × 18
   // the History tab's price each a little off, exactly the rest: settled
   r = T.allTrades([], v, null, [add(7, 18300, 100100, "Flipping Hal")]); assert.equal(r.ended.length, 0);
 });
+
+test("Dec 18: a listing back for the amount left, or live on the newest screenshot, isn't asked about (Rune arrowtips)", () => {
+  const slot = (at, x) => ({ at, slots: { 1: x } }), parse = (s) => s.slots;
+  const sell = (total, price) => ({ id: "44", price, total, sold: 0, state: "SELLING" }), buy = (total, price) => ({ id: "44", price, total, sold: 0, state: "BUYING" });
+  const snaps = [slot(1000, sell(869, 299)), slot(1840, buy(1000, 82)), slot(2140, buy(2000, 163)), slot(8500, sell(869, 181))];
+  assert.equal(T.vanishedListings(snaps, parse, []).length, 0);                       // back as 869, 1h50 later
+  const other = [slot(1000, sell(869, 299)), slot(1840, buy(1000, 82)), slot(8500, sell(500, 181))];
+  assert.equal(T.vanishedListings(other, parse, []).length, 1);                       // back as a different amount: asked
+  const v = [{ key: "gap-1-1000-44", id: "44", price: 299, total: 869, sold: 0, left: 869, last: 1000, gone: 1840, acct: "Flipping Hal" }];
+  const screens = { "Flipping Hal": { at: 9000, slots: [{ slot: 1, id: "44", buy: false, qty: 0, asked: 869, price: 181 }] } };
+  assert.equal(T.liveOnScreens(v, screens).length, 0);
+  assert.equal(T.liveOnScreens(v, { "Hal Raiser": screens["Flipping Hal"] }).length, 1);
+});
