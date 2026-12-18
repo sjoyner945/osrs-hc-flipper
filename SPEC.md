@@ -936,3 +936,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   it (same yellow) is cut to the band's top rows; a slot's quantity is read in yellow first, so a white or grey item
   picture (cake, steel nails) doesn't join it, white/green only when there's no yellow number. Shapes retrained through
   the reader itself on all seven screenshots (3 slots, 4 History) plus Chrome's price shapes; all seven read fully right.
+- Dec 18, 2026: Flipping Hal now syncs from RuneLite too (its trades and slots arrive; newer RuneLite data wins over a
+  screenshot). `Trades.dropShotDupes` (in rtCombine): a History-screenshot trade is dropped once a recorded trade has the
+  same item, side and quantity, price within 1 gp, same account, within 6 hours, so it isn't counted twice.

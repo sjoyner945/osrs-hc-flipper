@@ -578,6 +578,13 @@ function accountsOf(fileNames, tracked) {
   const files = fileNames || [];
   return (tracked || TRACKED).map((n) => files.find((f) => f.toLowerCase() === n.toLowerCase()) || n);
 }
+// Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same
+// account (same item, side and quantity, price within 1 gp, within 6 hours), so it isn't counted twice
+function dropShotDupes(offers) {
+  const real = (offers || []).filter((o) => !o.manual && o.closed && o.qty > 0);
+  return (offers || []).filter((o) => !(o.manual && o.fromShot && real.some((r) => String(r.id) === String(o.id) && r.buy === o.buy && r.qty === o.qty
+    && Math.abs((r.price || 0) - (o.price || 0)) <= 1 && (!r.acct || !o.acct || r.acct === o.acct) && Math.abs((r.at || r.start || 0) - (o.at || o.start || 0)) <= 6 * 3600)));
+}
 // Dec 17 (Sam): GE slots read from a screenshot of an account played on mobile (no RuneLite there). store: { account:
 // { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.
 // When a screenshot is newer than the file and than every open offer known for the account, its open slots (qty < asked)
@@ -619,6 +626,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { dropShotDupes, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

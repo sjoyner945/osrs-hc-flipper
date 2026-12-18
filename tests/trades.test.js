@@ -448,3 +448,11 @@ test("applyMobileSlots: a newer screenshot replaces that account's open offers o
   const old = T.applyMobileSlots(open, store, { "Flipping Hal": 600e3 });   // the trade file is newer: screenshot ignored
   assert.deepEqual(old.open.map((o) => o.id).sort(), ["1", "2"]);
 });
+
+test("dropShotDupes: a screenshot trade goes once RuneLite records the same trade", () => {
+  const shot = { uuid: "man-1", id: "7", buy: false, qty: 35509, price: 13, at: 1000, manual: true, fromShot: true, closed: true, acct: "Flipping Hal" };
+  const real = { uuid: "r1", id: "7", buy: false, qty: 35509, price: 13, at: 1200, closed: true, acct: "Flipping Hal" };
+  assert.deepEqual(T.dropShotDupes([shot, real]).map((o) => o.uuid), ["r1"]);
+  assert.deepEqual(T.dropShotDupes([shot]).map((o) => o.uuid), ["man-1"]);
+  assert.deepEqual(T.dropShotDupes([shot, Object.assign({}, real, { acct: "Hal Raiser" })]).length, 2);   // other account: both kept
+});
