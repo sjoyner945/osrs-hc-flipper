@@ -277,6 +277,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .geslot.st-empty .gname { color: #c9b591; } .geslot .gempty { color: #8a7a5e; font-size: .78rem; align-self: center; }
 .gedetail { margin-top: 8px; padding: 8px 10px; background: #2a241b; border: 1px solid #1a150e; border-radius: 4px; color: #e9dcc0; font-size: .85rem; display: grid; gap: 6px; }
 .gedetail[hidden] { display: none; }
+.gdbtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
 #offList[hidden] { display: none; }
@@ -427,7 +428,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218b"></script>
+<script src="ge-shot.js?v=20261218c"></script>
 <script src="tools/trades.js?v=20261218b"></script>
 <script>
 {
@@ -1714,7 +1715,7 @@ function renderOffers() {
     const mineA = offs.filter((x) => x.acct === a), pos = new Array(8).fill(null);
     for (const x of mineA) { const s = x.o.slot; if (s != null && s >= 0 && s < 8 && !pos[s]) pos[s] = x; }
     for (const x of mineA) if (!pos.includes(x)) { const k = pos.indexOf(null); if (k >= 0) pos[k] = x; }
-    const nexts = nextBy[a].slice();
+    const nexts = nextBy[a].slice(); RT.boardPos = RT.boardPos || {}; RT.boardPos[a] = pos.slice();
     const wrap = mk("div", "geacct"), head = mk("div", "gehead");
     head.appendChild(mk("b", "", a)); { const ab = acctBadge(a); if (ab) head.appendChild(ab); }
     const syncedM = RT.updBy && RT.updBy[a] ? Math.round((Date.now() - RT.updBy[a]) / 60000) : null;
@@ -1730,6 +1731,8 @@ function renderOffers() {
     const sb = mk("button", "geshotbtn", "Add screenshot"); sb.type = "button"; sb.title = "Read " + a + "'s Grand Exchange slots, or its History tab, from a screenshot of the game";
     sb.addEventListener("click", () => { const f = shotInput(); f.dataset.acct = a; f.click(); });
     head.appendChild(sb);
+    const eb = mk("button", "geshotbtn", "Edit slots"); eb.type = "button"; eb.title = "Change " + a + "'s offers by hand";
+    eb.addEventListener("click", () => editSlots(a)); head.appendChild(eb);
     wrap.appendChild(head);
     if (RT.shot && RT.shot.acct === a) wrap.appendChild(shotReview(a));
     const grid = mk("div", "gegrid"), detail = mk("div", "gedetail"); detail.hidden = true;
@@ -1767,15 +1770,23 @@ function renderOffers() {
           else if (x.price) act.append(" → " + full(x.price));
           detail.appendChild(act);
           const w = mk("p", "gdwhy", x.why); detail.appendChild(w);
+          const btns = mk("div", "gdbtns");
+          if ((x.cls === "adj" || x.cls === "bad") && !x.alt && x.price && x.price !== x.o.price) { const nb = mk("button", "lockbtn", "Done: now at " + full(x.price)); nb.type = "button";
+            nb.addEventListener("click", () => setSlot(a, i, { price: x.price, approx: false }, x.name + " now at " + full(x.price))); btns.appendChild(nb); }
+          const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
           const db = mk("button", "lockbtn", x.dis ? "Undo" : "Not for flipping"); db.type = "button";
           db.addEventListener("click", () => { const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
-          detail.appendChild(db);
+          btns.appendChild(db); detail.appendChild(btns);
         } else if (b._next) {
           const n = b._next, t = mk("div", "gdtop"); t.appendChild(nameBtn({ id: n.id, name: n.name }, "tname"));
           t.append(" · next pick for this slot"); detail.appendChild(t);
           detail.appendChild(mk("div", "gdact", "Bid " + full(n.buy) + " × " + n.q.toLocaleString("en-GB") + " (" + gp(n.q * n.buy) + "), list at " + full(n.sell)));
           detail.appendChild(mk("p", "gdwhy", "≈" + gp(n.p4h) + " per " + fillHours() + "h. From Buy now, sized to " + a + "'s cash; neither account has an offer in this item."));
-        } else detail.appendChild(mk("p", "gdwhy", "Empty slot. No pick left for it: more free slots or cash in the settings gives more picks."));
+          const btns = mk("div", "gdbtns"), pb = mk("button", "lockbtn", "I placed this bid"); pb.type = "button";
+          pb.addEventListener("click", () => setSlot(a, i, { id: String(n.id), name: n.name, buy: true, qty: 0, asked: n.q, price: n.buy, approx: false }, "Added: buy " + n.q.toLocaleString("en-GB") + " " + n.name + " at " + full(n.buy)));
+          const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.append(pb, eb2); detail.appendChild(btns);
+        } else { detail.appendChild(mk("p", "gdwhy", "Empty slot. No pick left for it: more free slots or cash in the settings gives more picks."));
+          const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); detail.appendChild(eb2); }
       }
     });
     wrap.append(grid, detail);
@@ -1947,10 +1958,11 @@ function shotReview(acct) {
   if (sh.err) { box.appendChild(p("Couldn't read that screenshot: " + sh.err, "err")); const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Close"; b.addEventListener("click", close); box.appendChild(b); return box; }
   if (!$("trItems") && D.map) { const dl = document.createElement("datalist"); dl.id = "trItems"; dl.innerHTML = Object.values(D.map).map((x) => '<option value="' + x.n.replace(/"/g, "&quot;") + '">').join(""); document.body.appendChild(dl); }
   if (sh.kind === "history") return shotReviewHistory(acct, box);
-  box.appendChild(p("Read from the screenshot taken " + new Date(sh.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Check it, fix anything wrong (yellow rows especially), then Save.", "note"));
+  box.appendChild(p(sh.kind === "edit" ? "Change anything that's wrong, type an item into an empty row to add an offer, or untick a row to clear that slot, then Save."
+    : "Read from the screenshot taken " + new Date(sh.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Check it, fix anything wrong (yellow rows especially), then Save.", "note"));
   const t = document.createElement("table"); t.innerHTML = "<thead><tr><th></th><th>Item</th><th>Side</th><th>Filled</th><th>Of</th><th>Price</th></tr></thead>"; const tb = document.createElement("tbody");
   for (const sl of sh.slots) {
-    const tr = document.createElement("tr"); if (sl.check || !sl.id) tr.className = "chk";
+    const tr = document.createElement("tr"); if (sl.check || (!sl.id && sh.kind !== "edit")) tr.className = "chk";
     const td = (el) => { const c = document.createElement("td"); c.appendChild(el); tr.appendChild(c); return el; };
     const keep = td(document.createElement("input")); keep.type = "checkbox"; keep.checked = sl.keep; keep.setAttribute("aria-label", "Keep slot " + (sl.slot + 1)); keep.addEventListener("change", () => sl.keep = keep.checked);
     const it = td(document.createElement("input")); it.value = sl.name || ""; it.setAttribute("list", "trItems"); it.className = "it"; it.setAttribute("aria-label", "Item in slot " + (sl.slot + 1));
@@ -1963,22 +1975,44 @@ function shotReview(acct) {
   }
   t.appendChild(tb); const wrapT = document.createElement("div"); wrapT.className = "tbl"; wrapT.appendChild(t); box.appendChild(wrapT);
   const cl = document.createElement("label"); cl.className = "shotcash"; cl.textContent = "Coins in the inventory "; const ci = document.createElement("input"); ci.inputMode = "numeric"; ci.value = sh.coins == null ? "" : String(sh.coins);
-  ci.addEventListener("input", () => { sh.coins = ci.value.trim() ? amount(ci.value) : null; }); cl.appendChild(ci); box.appendChild(cl);
+  ci.addEventListener("input", () => { sh.coins = ci.value.trim() ? amount(ci.value) : null; }); cl.appendChild(ci); if (sh.kind !== "edit") box.appendChild(cl);
   const bs = document.createElement("div"); bs.className = "shotbtns";
-  const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = "Save to " + acct;
+  const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = sh.kind === "edit" ? "Save" : "Save to " + acct;
   save.addEventListener("click", () => {
-    const st = Object.assign({}, sharedGet("mobileSlots", {}));
-    st[acct] = { at: sh.at, slots: sh.slots.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx })) };
-    sharedSet("mobileSlots", st);
-    if (sh.coins != null) { const c = Object.assign({}, acctCashRaw()); c[acct] = String(sh.coins); sharedSet("acctCash", c); syncCashFree(); }
-    // show it now; the next load applies it the same way
-    try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
-    RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderAll(); rtLoad(true);
-    toast("Saved " + st[acct].slots.length + " offers to " + acct + (sh.coins != null ? ", cash " + full(sh.coins) : ""));
+    const n = saveSlots(acct, sh.kind === "edit" ? Math.floor(Date.now() / 1000) : sh.at, sh.slots.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx })),
+      sh.kind === "edit" ? null : sh.coins);
+    toast("Saved " + n + " offers to " + acct + (sh.kind !== "edit" && sh.coins != null ? ", cash " + full(sh.coins) : ""));
   });
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "lockbtn"; cancel.textContent = "Cancel"; cancel.addEventListener("click", close);
   bs.append(save, cancel); box.appendChild(bs);
   return box;
+}
+// one account's GE slots, from a screenshot or typed in (Dec 18), to the shared store mobileSlots, so every browser shows
+// them; newer RuneLite data for that account still wins over them
+function saveSlots(acct, at, slots, coins) {
+  const st = Object.assign({}, sharedGet("mobileSlots", {}));
+  st[acct] = { at, slots };
+  sharedSet("mobileSlots", st);
+  if (coins != null) { const c = Object.assign({}, acctCashRaw()); c[acct] = String(coins); sharedSet("acctCash", c); syncCashFree(); }
+  // show it now; the next load applies it the same way
+  try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
+  RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderAll(); rtLoad(true);
+  return slots.length;
+}
+// Dec 18 (Sam: "should be able to manually adjust slots"): an account's 8 slots as the board shows them, in the
+// screenshot format, to edit by hand
+function boardSlots(a) {
+  return (RT.boardPos && RT.boardPos[a] || new Array(8).fill(null)).map((x, i) => x ? { slot: i, id: String(x.o.id), name: x.name, buy: !!x.o.buy, qty: +x.o.qty || 0, asked: +x.o.asked || 0, price: +x.o.price || 0, approx: !!x.o.approx } : null);
+}
+function editSlots(a) {
+  RT.shot = { acct: a, kind: "edit", at: Math.floor(Date.now() / 1000), slots: boardSlots(a).map((x, i) => x ? { slot: i, side: x.buy ? "buy" : "sell", id: x.id, name: x.name, qty: x.qty, asked: x.asked, price: x.price, approx: x.approx, keep: true }
+    : { slot: i, side: "buy", id: "", name: "", qty: 0, asked: null, price: null, keep: true }) };
+  RT.slotOpen = null; renderOffers();
+}
+// one slot changed with one tap (Done at the new price, or a pick's bid placed)
+function setSlot(a, i, fields, msg) {
+  const sl = boardSlots(a); sl[i] = fields ? Object.assign({ slot: i }, sl[i] || {}, fields) : null;
+  saveSlots(a, Math.floor(Date.now() / 1000), sl.filter((x) => x && x.id && x.asked > 0), null); toast(msg);
 }
 // Dec 17 (Sam: Buy now sized picks to 10m he didn't have): with two accounts, Cash free is the total of the cash entered
 // in the accounts' boxes, so the whole Buy now list is sized to real cash
