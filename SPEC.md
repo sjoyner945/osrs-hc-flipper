@@ -960,3 +960,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   slot with the same item, side, price and quantity as before, when it was placed (since) and last filled (last), and
   when its fill was last known (seen: the screenshot's time, or unchanged for an untouched slot on Edit or Done); the
   estimated fill counts trades from seen. Before, Done on one slot restarted every slot and dropped the trades between.
+- Dec 18, 2026 (ge-shot): a History row for a single item (only a total, no "x N" or "= each" line) reads as 1 at the
+  total (Willow logs sold for 202).

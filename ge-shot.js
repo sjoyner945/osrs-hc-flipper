@@ -224,9 +224,11 @@
       // name and quantity: two lines in the middle
       const nBox = inkBox(px, w, h, [X(0.2), yc - rh, X(0.55), yc + rh], "orange"), nl = lines(nBox, th);
       const qW = nl[1] ? nums(lineText(nBox, nl[1])) : [];
-      const total = totalW.length ? +totalW[0].replace(/,/g, "") : null, each = eachW.length ? +eachW[eachW.length - 1].replace(/,/g, "") : null;
+      const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[eachW.length - 1].replace(/,/g, "") : null;
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
-      if (total && each && total % each === 0 && qty !== total / each) qty = total / each;   // the total and price each agree: trust them over a misread quantity
+      if (total && each && total % each === 0 && qty !== total / each) qty = total / each;
+      // Dec 18 (Sam: one Willow log sold for 202): a single item shows only the total, with no "x N" or "= each" line
+      if (total && !each && !qW.length && ml.length === 1 && nl.length === 1) { qty = 1; each = total; }   // the total and price each agree: trust them over a misread quantity
       const check = !(qty && each && total === qty * each);
       // the name's line; when the name and "x N" lines touch, its top half
       const n0 = nl[0] ? (nl[0][1] - nl[0][0] > 2 * 0.03 * win.H ? [nl[0][0], Math.round(nl[0][0] + 0.5 * (nl[0][1] - nl[0][0]))] : nl[0]) : null;
