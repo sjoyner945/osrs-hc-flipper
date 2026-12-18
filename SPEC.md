@@ -995,3 +995,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   cheapest method whose market (actions a day the busiest-limited input or output can take) is at least the chosen
   size, with a shopping and selling list per stage. Current XP comes from tools/hiscores.js, a new step in the backtest
   Action that saves the tracked accounts' Hardcore Worlds hiscores to backtest-data cache/hiscores.json (every 30 min).
+- Dec 18, 2026 (Sam: "Yes switch 8 and 10 hour"). Hardcore 8-hour weights (also used at 10 hours) are now the testing
+  plan's step 4 fit, crash risk 40, steadiness 20, cheap vs history 10 and every other factor 0 (core.js HC_FIT_1218_8H;
+  the table they replace is kept in HC_PREV[480]). Edd's game from shifted start times on the untouched 14-17 Dec, with
+  the slimmer checks: 8 hours 1.20m/day vs 0.99m, ahead in 44 of 64 runs; 10 hours 1.03m vs 0.80m, 52 of 80. On 9-12 Dec
+  (old checks) 7-8% ahead in about 6 runs of 10. The same check found Wednesday's set ahead of the sets it replaced
+  (30 min 2.75m vs 2.53m, 1 hour 2.43m vs 2.04m, 2 hours 1.85m vs 1.59m) and last week's 1-hour step 4 fit behind it
+  (2.28m), so 30 minutes to 4 hours are unchanged.

@@ -251,3 +251,11 @@ test("makePlan(ov): one account's cash, slots and extra locks", () => {
   assert.ok(one.reduce((s, p) => s + p.Q * p.buy, 0) <= 50000);
   if (full.length) assert.ok(!one.some((p) => String(p.id) === String(full[0].id)), "a locked item is not picked");
 });
+
+test("Dec 18: 8 and 10 hours use crash 40, steadiness 20, cheap vs history 10 and nothing else", () => {
+  for (const h of [8, 10]) {
+    const w = Core.defaultWeights("hc", h), on = Object.fromEntries(Object.entries(w).filter(([, v]) => v));
+    assert.deepEqual(on, { cheap: 10, steady: 20, crash: 40 });
+  }
+  assert.equal(Core.defaultWeights("hc", 4).profit, 30);
+});

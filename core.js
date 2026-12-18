@@ -73,14 +73,20 @@ const HC_FIRST = { profit: 30, cons: 20, persist: 5, crash: 30 };
 const HC_FIT_1216 = { profit: 25, roi: 0, nowroi: 30, msig: 10, cons: 10, liq: 40, entry: 10, cheap: 0, main: 5, speed: 0, trend: 5,
   alch: 0, steady: 35, persist: 0, flow: 10, crash: 20, buyAct: 5, buyAct1: 0, buyFresh: 0, sellTight: 0, buyDir: 5, gpMargin: 15,
   sizeFit: 0, volLim: 5, jumpF: 0, swingF: 5, slideF: 0, evF: 0 };
-// the sets replaced on 16 Dec (tracked nightly as "prev"): 30 min = the table + near alch 20, 1 hour, 2 hours = the table
-const HC_PREV = { 30: { alch: 20 }, 60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 }, 120: {} };
+// 8 and 10 hours (Dec 18, Sam: "Yes switch 8 and 10 hour"): the testing plan's step 4 fit (tools/analysis/fit-weights.js on
+// 9-12 Dec trades): crash 40, steadiness 20, cheap vs history 10, nothing else. Edd's game from shifted start times
+// (game-log.js), on the untouched 14-17 Dec: 8 hours 1.20m/day vs 0.99m for the table, ahead in 44 of 64 runs; 10 hours
+// (which uses the 8-hour set) 1.03m vs 0.80m, 52 of 80; on 9-12 Dec 7-8% ahead. Every factor is set.
+const HC_FIT_1218_8H = Object.assign(Object.fromEntries(Object.keys(HC_FIT_1216).map((k) => [k, 0])), { crash: 40, steady: 20, cheap: 10 });
+// the sets replaced on 16 Dec (tracked nightly as "prev"): 30 min = the table + near alch 20, 1 hour, 2 hours = the table;
+// and on 18 Dec: 8 hours = the table
+const HC_PREV = { 30: { alch: 20 }, 60: { profit: 30, cons: 10, cheap: 30, speed: 40, alch: 20, persist: 30, crash: 0, buyAct1: 5, sellTight: 30 }, 120: {}, 480: {} };
 const WORLD_W = { hc: {
   30: HC_FIT_1216,
   60: HC_FIT_1216,
   120: HC_FIT_1216,
   240: HC_FIRST,
-  480: {}
+  480: HC_FIT_1218_8H
 } };
 // the set for the gap nearest the time to the next check (in hours; default CHECKIN_H), nearest by ratio
 function weightGap(world, checkH) {
