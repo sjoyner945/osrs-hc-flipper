@@ -988,3 +988,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   on the device in IndexedDB with Drive's updated time (`rxList`, `rxText`). A load asks for each kind's list (one small
   request each) and downloads, in parallel, only files whose updated time changed. On opening, the page first builds
   the board and Real trades from the kept copies with no network (RT.offline), then checks the receiver for changes.
+- Dec 18, 2026: Skill planner (skills.html, linked from the screener's header). For Herblore and Crafting it prices
+  every training method from the Hardcore 24h prices (patient: bid to buy, ask to sell; or quick), each input the
+  cheapest way (unfinished potion, clean or grimy herb with its cleaning XP; leather or hide plus tanning fee; molten
+  glass bought or made; gems cut or uncut; a 3-dose sold as 3 or as 3/4 of a 4-dose), and plans level by level the
+  cheapest method whose market (actions a day the busiest-limited input or output can take) is at least the chosen
+  size, with a shopping and selling list per stage. Current XP comes from tools/hiscores.js, a new step in the backtest
+  Action that saves the tracked accounts' Hardcore Worlds hiscores to backtest-data cache/hiscores.json (every 30 min).

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#131614">
+<title>Skill planner · Hardcore Worlds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Dec 18 (Sam): the cheapest (ideally profitable) way to train a skill on Hardcore Worlds, from the live GE prices.
+   Same look as the screener. */
+:root {
+  --bg: #131614; --panel: #1b1f1d; --ink: #e5e9e6; --muted: #98a39d; --line: #2f3632;
+  --gold: #e3b445; --gold-soft: #3a3016; --good: #5cc98a; --good-soft: #17301f;
+  --warn: #f0a945; --warn-soft: #3a2a12; --hc: #ef6b6f; --hc-soft: #3b1a1b; color-scheme: dark;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 18px 14px 48px; display: grid; gap: 14px; }
+h1 { font-family: var(--display); font-size: 2.1rem; line-height: 1; margin: 0; }
+h1 .hc { color: var(--hc); }
+h2 { font-family: var(--display); font-size: 1.35rem; margin: 0 0 8px; }
+a { color: var(--gold); }
+.sub { color: var(--muted); margin: 6px 0 0; font-size: .9rem; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { font: 600 1rem var(--body); padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; min-height: 44px; }
+.tabs button[aria-selected="true"] { background: var(--gold-soft); border-color: var(--gold); color: var(--gold); }
+.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.setup label { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+.setup input, .setup select { font: 500 1rem var(--body); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 44px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: .9rem; color: var(--muted); }
+.facts b { color: var(--ink); font-family: var(--mono); font-weight: 500; }
+.total { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.stat .k { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.stat .v { font: 600 1.35rem var(--mono); }
+.pos { color: var(--good); } .neg { color: var(--hc); }
+.stage { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; background: var(--bg); }
+.stage h3 { font: 600 1.1rem var(--body); margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.stage h3 .lv { font: 700 1.2rem var(--display); color: var(--gold); }
+.stage ul { margin: 0; padding-left: 18px; }
+.stage li { margin: 2px 0; }
+.mono { font-family: var(--mono); }
+.warn { color: var(--warn); }
+.note { color: var(--muted); font-size: .85rem; }
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; }
+td.num, th.num { text-align: right; font-family: var(--mono); }
+tr.thin td { opacity: .55; }
+tr.best td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+.status { font-size: .85rem; color: var(--muted); }
+button.small { font: 600 .9rem var(--body); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; min-height: 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Skill planner <span class="hc">Hardcore</span></h1>
+    <p class="sub">The cheapest way to a level, from the live Hardcore Worlds GE prices (OSRS Wiki, last 24 hours). <a href="./">← Back to the screener</a></p>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <section class="panel">
+    <div class="setup">
+      <label>Account <select id="acct"><option>Hal Raiser</option><option>Flipping Hal</option></select></label>
+      <label>Current XP <input id="curXp" inputmode="numeric" autocomplete="off"></label>
+      <label>Target level <input id="target" inputmode="numeric" autocomplete="off" value="70"></label>
+      <label>Prices <select id="mode"><option value="patient">Patient: bid to buy, list to sell</option><option value="quick">Quick: buy and sell instantly</option></select></label>
+      <label>Smallest market (a day) <input id="minVol" inputmode="numeric" autocomplete="off" value="300"></label>
+    </div>
+    <div class="facts" id="facts"></div>
+  </section>
+
+  <section class="panel" id="planBox"><h2>The plan</h2><div id="plan" class="status">Loading prices…</div></section>
+  <section class="panel"><h2>Every method</h2>
+    <p class="note">Cost per XP at the chosen prices (green: you make money). Faded rows trade too little to rely on (fewer than the smallest market a day). ★ the method the plan uses.</p>
+    <div class="tbl"><table><thead><tr><th>Lvl</th><th>Method</th><th class="num">XP</th><th class="num">Cost each</th><th class="num">gp / XP</th><th class="num">Market a day</th></tr></thead><tbody id="all"></tbody></table></div>
+  </section>
+  <p class="note" id="foot"></p>
+</div>
+<script>
+"use strict";
+// ---------- prices ----------
+const HC = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAP = "https://prices.runescape.wiki/api/v1/osrs/mapping";
+const HISCORES = "https://raw.githubusercontent.com/sjoyner945/osrs-hc-flipper/backtest-data/cache/hiscores.json";
+const S = { byName: {}, price: {}, hiscores: null, at: 0 };
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n == null || !isFinite(n) ? "–" : Math.round(n).toLocaleString("en-GB");
+const gp = (n) => { if (n == null || !isFinite(n)) return "–"; const a = Math.abs(n), s = n < 0 ? "−" : "";
+  return s + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2) + "m" : a >= 1e4 ? Math.round(a / 1e3) + "k" : Math.round(a).toLocaleString("en-GB")); };
+// bid: what buyers pay (24h average of instant-sells); ask: what sellers get (24h average of instant-buys); vol: a day
+function P(name) {
+  const m = S.byName[name]; if (!m) return null;
+  const d = S.price[m.id] || {}; const L = S.latest[m.id] || {};
+  const bid = d.avgLowPrice || L.low || d.avgHighPrice || L.high, ask = d.avgHighPrice || L.high || bid;
+  if (!bid) return null;
+  return { id: m.id, bid, ask, vol: (d.highPriceVolume || 0) + (d.lowPriceVolume || 0), limit: m.limit || 0 };
+}
+const buyAt = (p) => MODE() === "quick" ? Math.max(p.ask, p.bid) : p.bid;
+const sellAt = (p) => MODE() === "quick" ? Math.min(p.bid, p.ask) : p.ask;
+const MODE = () => $("mode").value;
+
+// ---------- XP table ----------
+const XP = [0]; { let pts = 0; for (let l = 1; l < 127; l++) { pts += Math.floor(l + 300 * Math.pow(2, l / 7)); XP[l] = Math.floor(pts / 4); } }
+const xpFor = (lvl) => XP[lvl - 1];
+const levelOf = (xp) => { let l = 1; while (l < 126 && XP[l] <= xp) l++; return l; };
+
+// ---------- recipes ----------
+// A recipe: lvl, name, xp, inputs (each a list of ways to get it: {items: [[name, qty]], fee, xp, lvl, how}), out (each
+// a list of ways to sell it: [[name, share]], share 0.75 for a 4-dose sold as 3), tools (one-offs to have).
+const way = (items, o) => Object.assign({ items, fee: 0, xp: 0, lvl: 0, how: "" }, o || {});
+const HERBS = {
+  Guam: ["Guam leaf", "Grimy guam leaf", "Guam potion (unf)", 3, 2.5], Marrentill: ["Marrentill", "Grimy marrentill", "Marrentill potion (unf)", 5, 3.8],
+  Tarromin: ["Tarromin", "Grimy tarromin", "Tarromin potion (unf)", 11, 5], Harralander: ["Harralander", "Grimy harralander", "Harralander potion (unf)", 20, 6.3],
+  Ranarr: ["Ranarr weed", "Grimy ranarr weed", "Ranarr potion (unf)", 25, 7.5], Toadflax: ["Toadflax", "Grimy toadflax", "Toadflax potion (unf)", 30, 8],
+  Irit: ["Irit leaf", "Grimy irit leaf", "Irit potion (unf)", 40, 8.8], Avantoe: ["Avantoe", "Grimy avantoe", "Avantoe potion (unf)", 48, 10],
+  Kwuarm: ["Kwuarm", "Grimy kwuarm", "Kwuarm potion (unf)", 54, 11.3], Huasca: ["Huasca", "Grimy huasca", "Huasca potion (unf)", 58, 11.8],
+  Snapdragon: ["Snapdragon", "Grimy snapdragon", "Snapdragon potion (unf)", 59, 11.8], Cadantine: ["Cadantine", "Grimy cadantine", "Cadantine potion (unf)", 65, 12.5],
+  Lantadyme: ["Lantadyme", "Grimy lantadyme", "Lantadyme potion (unf)", 67, 13.1], "Dwarf weed": ["Dwarf weed", "Grimy dwarf weed", "Dwarf weed potion (unf)", 70, 13.8],
+};
+// the herb and its vial: an unfinished potion, a clean herb and a vial, or a grimy herb (cleaned: XP) and a vial
+const unfWays = (h) => { const [clean, grimy, unf, cl, cx] = HERBS[h];
+  return [way([[unf, 1]], { how: "buy " + unf }), way([[clean, 1], ["Vial of water", 1]], { how: "clean " + h + " + vial of water" }),
+    way([[grimy, 1], ["Vial of water", 1]], { xp: cx, lvl: cl, how: "clean the grimy herbs yourself (+" + cx + " XP each)" })]; };
+const SEC = { "Unicorn horn dust": ["Unicorn horn"], "Chocolate dust": ["Chocolate bar"], "Kebbit teeth dust": ["Kebbit teeth"], "Dragon scale dust": ["Blue dragon scale"] };
+const secWays = (s) => [way([[s, 1]])].concat((SEC[s] || []).map((w) => way([[w, 1]], { how: "grind " + w.toLowerCase() + "s with a pestle and mortar", tool: "Pestle and mortar" })));
+const potOut = (n) => [[[n + "(3)", 1], [n + "(4)", 0.75]]];
+const POTS = [[3, "Attack potion", "Guam", "Eye of newt", 25], [5, "Antipoison", "Marrentill", "Unicorn horn dust", 37.5], [12, "Strength potion", "Tarromin", "Limpwurt root", 50],
+  [22, "Compost potion", "Harralander", "Volcanic ash", 60], [22, "Restore potion", "Harralander", "Red spiders' eggs", 62.5], [26, "Energy potion", "Harralander", "Chocolate dust", 67.5],
+  [30, "Defence potion", "Ranarr", "White berries", 75], [34, "Agility potion", "Toadflax", "Toad's legs", 80], [36, "Combat potion", "Harralander", "Goat horn dust", 84],
+  [38, "Prayer potion", "Ranarr", "Snape grass", 87.5], [45, "Super attack", "Irit", "Eye of newt", 100], [48, "Superantipoison", "Irit", "Unicorn horn dust", 106.3],
+  [50, "Fishing potion", "Avantoe", "Snape grass", 112.5], [52, "Super energy", "Avantoe", "Mort myre fungus", 117.5], [53, "Hunter potion", "Avantoe", "Kebbit teeth dust", 120],
+  [54, "Goading potion", "Harralander", "Aldarium", 132], [55, "Super strength", "Kwuarm", "Limpwurt root", 125], [58, "Prayer regeneration potion", "Huasca", "Aldarium", 132],
+  [60, "Weapon poison", "Kwuarm", "Dragon scale dust", 137.5], [63, "Super restore", "Snapdragon", "Red spiders' eggs", 142.5], [66, "Super defence", "Cadantine", "White berries", 150],
+  [69, "Antifire potion", "Lantadyme", "Dragon scale dust", 157.5], [72, "Ranging potion", "Dwarf weed", "Wine of zamorak", 162.5]];
+const HERBLORE = POTS.map(([lvl, name, herb, sec, xp]) => ({ lvl, name, xp, ins: [unfWays(herb), secWays(sec)],
+  out: name === "Weapon poison" ? [[["Weapon poison", 1]]] : potOut(name), sell: name === "Weapon poison" ? "Sell the weapon poison" : "Swap to 4-dose at Bob Barter (by the GE) when the 4-dose sells better" }))
+  .concat([[19, "Guam", 30], [31, "Marrentill", 42.5], [39, "Tarromin", 55], [44, "Harralander", 67.5]].map(([lvl, h, xp]) => ({ lvl, name: h + " tar (15 a time)", xp,
+    ins: [[way([[HERBS[h][0], 1]]), way([[HERBS[h][1], 1]], { xp: HERBS[h][4], lvl: HERBS[h][3], how: "clean the grimy herbs yourself" })], [way([["Swamp tar", 15]])]],
+    out: [[[h + " tar", 15]]], tools: ["Pestle and mortar"] })));
+
+const THREAD = [way([["Thread", 0.2]])];   // a spool does 5 items
+const leather = (lvl, name, xp, hide, n, opts) => ({ lvl, name, xp, ins: [hide.map((w) => Object.assign({}, w, { items: w.items.map(([i, q]) => [i, q * n]), fee: w.fee * n })), THREAD].concat(opts && opts.extra || []), out: [[[name, 1]]], tools: ["Needle"] });
+const LEATHER = [way([["Leather", 1]]), way([["Cowhide", 1]], { fee: 1, how: "tan cowhides at a tanner (1 gp each)" })];
+const HARD = [way([["Hard leather", 1]]), way([["Cowhide", 1]], { fee: 3, how: "tan cowhides into hard leather (3 gp each)" })];
+const SNAKE = [way([["Snakeskin", 1]]), way([["Snake hide", 1]], { fee: 15, how: "tan snake hides (15 gp each)" })];
+const DRAG = (c) => [way([[c + " dragon leather", 1]]), way([[c + " dragonhide", 1]], { fee: 20, how: "tan " + c.toLowerCase() + " dragonhides (20 gp each)" })];
+const glass = (lvl, name, xp) => ({ lvl, name, xp, ins: [[way([["Molten glass", 1]]), way([["Bucket of sand", 1], ["Soda ash", 1]], { xp: 20, how: "make the molten glass yourself at a furnace (+20 XP each)" })]], out: [[[name, 1]]], tools: ["Glassblowing pipe"] });
+const GEMS = [["Opal", 1, 15], ["Jade", 13, 20], ["Red topaz", 16, 25], ["Sapphire", 20, 50], ["Emerald", 27, 67.5], ["Ruby", 34, 85], ["Diamond", 43, 107.5], ["Dragonstone", 55, 137.5], ["Onyx", 67, 167.5]];
+const GEMW = (g) => [way([[g, 1]]), way([["Uncut " + g.toLowerCase(), 1]], { lvl: (GEMS.find((x) => x[0] === g) || [])[1] || 0, xp: (GEMS.find((x) => x[0] === g) || [])[2] || 0, how: "cut the gems yourself (+XP)" })];
+const jewel = (lvl, name, xp, gem, mould) => ({ lvl, name, xp, ins: [[way([["Gold bar", 1]])]].concat(gem ? [GEMW(gem)] : []), out: [[[name, 1]]], tools: [mould] });
+const CRAFTING = [
+  { lvl: 1, name: "Molten glass (furnace)", xp: 20, ins: [[way([["Bucket of sand", 1]])], [way([["Soda ash", 1]])]], out: [[["Molten glass", 1]], [["Bucket", 1]]] },
+  glass(1, "Beer glass", 17.5), glass(4, "Empty candle lantern", 19), glass(12, "Empty oil lamp", 25), glass(33, "Vial", 35), glass(42, "Empty fishbowl", 42.5), glass(46, "Unpowered orb", 52.5), glass(49, "Lantern lens", 55),
+  { lvl: 10, name: "Bow string (spin flax)", xp: 15, ins: [[way([["Flax", 1]])]], out: [[["Bow string", 1]]] },
+  leather(1, "Leather gloves", 13.8, LEATHER, 1), leather(7, "Leather boots", 16.25, LEATHER, 1), leather(9, "Leather cowl", 18.5, LEATHER, 1), leather(11, "Leather vambraces", 22, LEATHER, 1),
+  leather(14, "Leather body", 25, LEATHER, 1), leather(18, "Leather chaps", 27, LEATHER, 1), leather(28, "Hardleather body", 35, HARD, 1), leather(38, "Coif", 37, LEATHER, 1),
+  { lvl: 41, name: "Studded body", xp: 40, ins: [[way([["Leather body", 1]])], [way([["Steel studs", 1]])]], out: [[["Studded body", 1]]] },
+  { lvl: 44, name: "Studded chaps", xp: 42, ins: [[way([["Leather chaps", 1]])], [way([["Steel studs", 1]])]], out: [[["Studded chaps", 1]]] },
+  leather(45, "Snakeskin boots", 30, SNAKE, 6), leather(47, "Snakeskin vambraces", 35, SNAKE, 8), leather(48, "Snakeskin bandana", 45, SNAKE, 5), leather(51, "Snakeskin chaps", 50, SNAKE, 12), leather(53, "Snakeskin body", 55, SNAKE, 15),
+  leather(57, "Green d'hide vambraces", 62, DRAG("Green"), 1), leather(60, "Green d'hide chaps", 124, DRAG("Green"), 2), leather(63, "Green d'hide body", 186, DRAG("Green"), 3),
+  leather(66, "Blue d'hide vambraces", 70, DRAG("Blue"), 1), leather(68, "Blue d'hide chaps", 140, DRAG("Blue"), 2), leather(71, "Blue d'hide body", 210, DRAG("Blue"), 3),
+  leather(73, "Red d'hide vambraces", 78, DRAG("Red"), 1), leather(75, "Red d'hide chaps", 156, DRAG("Red"), 2), leather(77, "Red d'hide body", 234, DRAG("Red"), 3),
+].concat(GEMS.map(([g, lvl, xp]) => ({ lvl, name: "Cut " + g.toLowerCase(), xp, ins: [[way([["Uncut " + g.toLowerCase(), 1]])]], out: [[[g, 1]]], tools: ["Chisel"] })))
+ .concat([
+  jewel(5, "Gold ring", 15, null, "Ring mould"), jewel(6, "Gold necklace", 20, null, "Necklace mould"), jewel(7, "Gold bracelet", 25, null, "Bracelet mould"), jewel(8, "Gold amulet (u)", 30, null, "Amulet mould"),
+  jewel(20, "Sapphire ring", 40, "Sapphire", "Ring mould"), jewel(22, "Sapphire necklace", 55, "Sapphire", "Necklace mould"), jewel(23, "Sapphire bracelet", 60, "Sapphire", "Bracelet mould"), jewel(24, "Sapphire amulet (u)", 65, "Sapphire", "Amulet mould"),
+  jewel(27, "Emerald ring", 55, "Emerald", "Ring mould"), jewel(29, "Emerald necklace", 60, "Emerald", "Necklace mould"), jewel(30, "Emerald bracelet", 65, "Emerald", "Bracelet mould"), jewel(31, "Emerald amulet (u)", 70, "Emerald", "Amulet mould"),
+  jewel(34, "Ruby ring", 70, "Ruby", "Ring mould"), jewel(40, "Ruby necklace", 75, "Ruby", "Necklace mould"), jewel(42, "Ruby bracelet", 80, "Ruby", "Bracelet mould"), jewel(50, "Ruby amulet (u)", 85, "Ruby", "Amulet mould"),
+  jewel(43, "Diamond ring", 85, "Diamond", "Ring mould"), jewel(56, "Diamond necklace", 90, "Diamond", "Necklace mould"), jewel(58, "Diamond bracelet", 95, "Diamond", "Bracelet mould"), jewel(70, "Diamond amulet (u)", 100, "Diamond", "Amulet mould"),
+  jewel(55, "Dragonstone ring", 100, "Dragonstone", "Ring mould"), jewel(72, "Dragon necklace", 105, "Dragonstone", "Necklace mould"),
+  ...[["Water", 54, 100], ["Earth", 58, 112.5], ["Fire", 62, 125], ["Air", 66, 137.5]].map(([e, lvl, xp]) => ({ lvl, name: e + " battlestaff", xp, ins: [[way([["Battlestaff", 1]])], [way([[e + " orb", 1]])]], out: [[[e + " battlestaff", 1]]] })),
+ ]);
+const SKILLS = { herblore: { name: "Herblore", recipes: HERBLORE }, crafting: { name: "Crafting", recipes: CRAFTING } };
+
+// ---------- costing ----------
+// for one recipe at level L: the cheapest way to get each input, the best way to sell each output, the cost of one
+// action (inputs + fees − sales), the XP of one action (+ cleaning, cutting or glass-making done on the way), and how
+// many actions a day the market can take (the busiest an input or output trades, over the amount used per action)
+function cost(r, L) {
+  let spend = 0, xp = r.xp, perDay = Infinity, missing = [], chosen = [], tools = new Set(r.tools || []);
+  for (const ways of r.ins) {
+    let best = null;
+    for (const w of ways) {
+      if (w.lvl && w.lvl > L) continue;
+      let c = w.fee, d = Infinity, ok = true;
+      for (const [n, q] of w.items) { const p = P(n); if (!p) { ok = false; break; } c += buyAt(p) * q; if (q >= 0.5) d = Math.min(d, p.vol / q); }
+      if (!ok) continue;
+      if (!best || c - (w.xp ? 0 : 0) < best.c) best = { w, c, d };
+    }
+    if (!best) { missing.push(ways[0].items[0][0]); continue; }
+    spend += best.c; xp += best.w.xp || 0; perDay = Math.min(perDay, best.d); chosen.push(best); if (best.w.tool) tools.add(best.w.tool);
+  }
+  let earn = 0; const sold = [];
+  for (const alts of r.out) {
+    let best = null;
+    for (const [n, share] of alts) { const p = P(n); if (!p) continue; const v = sellAt(p) * share; if (!best || v > best.v) best = { n, share, v, d: p.vol / share, p }; }
+    if (!best) continue;
+    earn += best.v; sold.push(best); if (best === sold[0]) perDay = Math.min(perDay, best.d);
+  }
+  if (missing.length || !sold.length) return null;
+  const net = spend - earn;
+  return { r, net, xp, per: net / xp, perDay, chosen, sold, tools: [...tools] };
+}
+
+// ---------- plan ----------
+function plan() {
+  const sk = SKILLS[S.skill], cur = Math.max(0, +String($("curXp").value).replace(/[, ]/g, "") || 0);
+  const target = Math.min(99, Math.max(2, +$("target").value || 70)), minVol = Math.max(0, +$("minVol").value || 0);
+  const curL = levelOf(cur), goal = xpFor(target);
+  try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), minVol })); } catch (e) {}
+  // every method at the highest level it'll be used at, for the table
+  const all = sk.recipes.map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
+  // level by level from now to the target: the cheapest method open at that level whose market is big enough
+  const stages = []; let xp = cur;
+  for (let L = curL; L < target && xp < goal; L++) {
+    const ok = sk.recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && c.perDay >= minVol);
+    if (!ok.length) { stages.push({ L, L2: L + 1, none: true }); xp = xpFor(L + 1); continue; }
+    const best = ok.reduce((a, b) => b.per < a.per ? b : a);
+    const end = Math.min(goal, xpFor(L + 1)), need = end - xp;
+    const last = stages[stages.length - 1];
+    if (last && !last.none && last.c.r === best.r) { last.L2 = L + 1; last.need += need; } else stages.push({ L, L2: L + 1, c: best, need });
+    xp = end;
+  }
+  for (const s of stages) if (!s.none) { s.n = Math.ceil(s.need / s.c.xp); s.total = s.n * s.c.net; s.days = s.n / Math.max(1, s.c.perDay); }
+  const used = new Set(stages.filter((s) => !s.none).map((s) => s.c.r));
+  render(sk, cur, curL, target, goal, stages, all, used, minVol);
+}
+
+function render(sk, cur, curL, target, goal, stages, all, used, minVol) {
+  const need = Math.max(0, goal - cur), real = stages.filter((s) => !s.none);
+  const tot = real.reduce((a, s) => a + s.total, 0), acts = real.reduce((a, s) => a + s.n, 0);
+  $("facts").innerHTML = "<span>" + sk.name + " <b>" + curL + "</b> (" + fmt(cur) + " XP)</span><span>Level " + target + " needs <b>" + fmt(need) + "</b> more XP</span>"
+    + (S.hsAt ? "<span>Hiscores read " + ago(S.hsAt) + "</span>" : "<span>Type your XP above (no hiscores yet)</span>");
+  if (!need) { $("plan").innerHTML = "<p>Already level " + target + " or more.</p>"; }
+  else {
+    let h = '<div class="total"><div class="stat"><div class="k">' + (tot <= 0 ? "Profit" : "Total cost") + '</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + gp(Math.abs(tot)) + '</div></div>'
+      + '<div class="stat"><div class="k">Actions</div><div class="v">' + fmt(acts) + '</div></div>'
+      + '<div class="stat"><div class="k">Average gp / XP</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + (need ? (tot / need).toFixed(1) : "–") + '</div></div></div>';
+    for (const s of stages) {
+      if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + '→' + s.L2 + '</span> nothing trades enough at this level</h3><p class="note">Lower "Smallest market" to see the thin options.</p></div>'; continue; }
+      const c = s.c, buy = [], extra = [];
+      for (const ch of c.chosen) { for (const [n, q] of ch.w.items) { const p = P(n); buy.push("<li>" + fmt(Math.ceil(s.n * q)) + " × " + esc(n) + " at about <span class='mono'>" + fmt(buyAt(p)) + "</span></li>"); }
+        if (ch.w.how) extra.push(ch.w.how); if (ch.w.fee) extra.push("tanning fees about " + gp(ch.w.fee * s.n)); }
+      const sells = c.sold.map((x) => "<li>" + esc(x.share < 1 ? "as " + x.n + " (" + fmt(Math.ceil(s.n * x.share)) + ")" : fmt(s.n) + " × " + x.n) + " at about <span class='mono'>" + fmt(sellAt(x.p)) + "</span> · " + fmt(x.p.vol) + " trade a day</li>").join("");
+      h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span>' + esc(c.r.name) + ' <span class="note">' + fmt(s.n) + ' × ' + (+c.xp.toFixed(1)) + ' XP</span></h3>'
+        + '<div class="facts" style="margin:0"><span>' + (c.net <= 0 ? "Profit" : "Cost") + ' each <b class="' + (c.net <= 0 ? "pos" : "") + '">' + gp(Math.abs(c.net)) + '</b></span><span>gp / XP <b class="' + (c.per <= 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</b></span><span>Stage ' + (s.total <= 0 ? "profit" : "cost") + ' <b class="' + (s.total <= 0 ? "pos" : "") + '">' + gp(Math.abs(s.total)) + '</b></span>'
+        + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (s.days > 1 ? ' <span class="warn">(' + s.days.toFixed(1) + ' days of it: buy and sell in batches)</span>' : '') + '</span></div>'
+        + '<div><b>Buy</b><ul>' + buy.join("") + '</ul></div><div><b>Sell</b><ul>' + sells + '</ul></div>'
+        + (extra.length || c.tools.length ? '<p class="note">' + esc([...new Set(extra)].join("; ")) + (c.tools.length ? (extra.length ? ". " : "") + "Have: " + esc(c.tools.join(", ")) : "") + '</p>' : "")
+        + (c.r.sell ? '<p class="note">' + esc(c.r.sell) + '</p>' : "") + '</div>';
+    }
+    const prof = all.filter((c) => c.per < 0 && c.r.lvl < target && !used.has(c.r)).sort((a, b) => a.per - b.per).slice(0, 4);
+    if (prof.length) h += '<p class="note"><b>Also profitable</b> (small markets, so side batches only): ' + prof.map((c) => esc(c.r.name) + " (level " + c.r.lvl + ", " + gp(-c.net) + " profit each, " + fmt(c.perDay) + " a day)").join("; ") + "</p>";
+    $("plan").innerHTML = h;
+  }
+  $("all").innerHTML = all.sort((a, b) => a.r.lvl - b.r.lvl || a.per - b.per).map((c) => '<tr class="' + (c.perDay < minVol ? "thin" : "") + (used.has(c.r) ? " best" : "") + '"><td>' + c.r.lvl + '</td><td>' + (used.has(c.r) ? "★ " : "") + esc(c.r.name) + '</td><td class="num">' + (+c.xp.toFixed(1)) + '</td><td class="num">' + gp(c.net) + '</td><td class="num ' + (c.per < 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</td><td class="num">' + fmt(c.perDay) + '</td></tr>').join("");
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ago = (t) => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + "m ago" : Math.round(m / 60) + "h ago"; };
+
+// ---------- setup ----------
+function fillXp() {
+  const a = S.hiscores && S.hiscores.accounts && S.hiscores.accounts[$("acct").value], sk = a && a.skills && a.skills[S.skill];
+  if (sk && sk.xp >= 0) { $("curXp").value = sk.xp.toLocaleString("en-GB"); S.hsAt = a.at; } else S.hsAt = 0;
+}
+function tabs() {
+  $("tabs").innerHTML = ""; for (const k of Object.keys(SKILLS)) { const b = document.createElement("button"); b.type = "button"; b.role = "tab"; b.textContent = SKILLS[k].name;
+    b.setAttribute("aria-selected", String(k === S.skill)); b.addEventListener("click", () => { S.skill = k; tabs(); fillXp(); plan(); }); $("tabs").appendChild(b); }
+}
+async function start() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("hcskills") || "{}"); } catch (e) {}
+  S.skill = SKILLS[saved.skill] ? saved.skill : "herblore";
+  if (saved.acct) $("acct").value = saved.acct; if (saved.target) $("target").value = saved.target; if (saved.mode) $("mode").value = saved.mode; if (saved.minVol != null) $("minVol").value = saved.minVol;
+  tabs();
+  try {
+    const [map, d24, lat, hs] = await Promise.all([fetch(MAP).then((r) => r.json()), fetch(HC + "24h").then((r) => r.json()), fetch(HC + "latest").then((r) => r.json()),
+      fetch(HISCORES, { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null)]);
+    for (const m of map) S.byName[m.name] = m;
+    S.price = d24.data || {}; S.latest = lat.data || {}; S.hiscores = hs;
+    $("foot").textContent = "Prices: OSRS Wiki Hardcore Worlds, 24-hour averages, loaded " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+      + ". No GE tax on Hardcore Worlds. Skills: the official Hardcore Worlds hiscores, read about every 30 minutes.";
+    fillXp(); plan();
+  } catch (e) { $("plan").textContent = "Couldn't load the prices: " + e.message; }
+}
+for (const id of ["curXp", "target", "mode", "minVol"]) $(id).addEventListener("change", plan);
+$("acct").addEventListener("change", () => { fillXp(); plan(); });
+start();
+window.SKILLDBG = { S, SKILLS, P, cost };
+</script>
+</body>
+</html>
