@@ -927,3 +927,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   filled now reads "Bought? List N at P" (P: the screener's list price) and skips the raise/switch advice; a listing
   the market says has sold reads "Sold? Buy Q X at P" with the account's next pick (else "Sold? Collect"), and its
   unsold cash and slot are added to that account's plan, like a cancelled bid. The tap-open text says the same.
+- Dec 18, 2026 (Sam: show which account each history trade and each bought item is from): with two accounts, a coloured
+  badge with the account's initials (HR amber, FH blue; `acctBadge`) on each Trade history row (and the account in its
+  tap-open text), in the Account column of "Bought, not listed" (incl. the not-for-flipping ones when shown), and next
+  to each account's name on the board. Trades from Flipping Utilities, RuneLite slots, Dink or a screenshot carry their
+  account; "Add a missing trade" now asks which account (a hand-added trade without one shows no badge).
