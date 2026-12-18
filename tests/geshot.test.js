@@ -25,3 +25,9 @@ test("ge-shot: finds slot progress bars and skips solid dark areas", () => {
   assert.equal(r.slots[1].fill, 0);
   assert.deepEqual(r.slots.map((s) => s.slot), [0, 1]);
 });
+
+test("Dec 18: 1.5M read without its dot, and a buy of one (no number, picture marks)", () => {
+  assert.equal(G.fixPrice("15M"), "1.5M"); assert.equal(G.fixPrice("123M"), "12.3M"); assert.equal(G.fixPrice("4643K"), "464.3K");
+  assert.equal(G.fixPrice("1.5M"), "1.5M"); assert.equal(G.fixPrice("3,087"), "3,087"); assert.equal(G.fixPrice("999K"), "999K");
+  assert.equal(G.cleanQty(",7"), ""); assert.equal(G.cleanQty(".1"), ""); assert.equal(G.cleanQty("869"), "869");
+});

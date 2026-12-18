@@ -1029,3 +1029,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   used): a listing that the account's newest GE screenshot (shared mobileSlots), taken after it went, shows for sale for
   at least the amount left is still live and isn't asked about. On 18 Dec's records: Flipping Hal's arrowtips no longer
   asked; Hal Raiser's Magic seed of 12 Dec (relisted 3 hours later at a lower price) also no longer asked.
+- Dec 18, 2026 (Sam: "Belles folly not picking up in upload", a buy of 1 at 1.5M). ge-shot.js: prices in millions get
+  their dot back like thousands ("15M" → "1.5M", fixPrice; the 10× price made the name match fail, as matching weighs
+  the read price against the market's), and a quantity that reads as starting with a comma or dot (",7", marks from the
+  item's picture where the GE shows no number for one item) is one (cleanQty).
