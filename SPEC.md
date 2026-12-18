@@ -1017,3 +1017,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   a shard with blessed wine or 6 with blessed sunfire wine (jug of wine + 2 sunfire splinters); a jug does 400 shards;
   ~3.5 s a bone; from 30 Prayer (superior dragon bones 70), a gilded altar below 30. Sunfire is the default choice: on
   18 Dec prices 50 → 70 costs about 4.9m, against 5.9m (blessed wine), 6.0m (Ectofuntus), 7.3m (gilded altar).
+- Dec 18, 2026 (Sam, playing Flipping Hal on mobile and saving History screenshots: Rune pickaxe 7 × 18,633 was still
+  "to check" though his screenshot sale was in the log). Trades.settledByAdds: a vanished listing is settled by an added
+  sale (screenshot or by hand) of the same item and account, stamped from 6 hours before the listing was last seen to a
+  day after it went, for the whole rest at its price (±1) or exactly the rest within 3%. Settled listings are neither
+  asked about nor assumed sold from market data (which could also have counted the sale twice). On 18 Dec's records:
+  Flipping Hal's listings to check 9 → 2 (Atlatl dart and Rune arrowtips have no screenshot sale).

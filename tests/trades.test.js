@@ -497,3 +497,16 @@ test("adviseOffer: a sale isn't cut to follow a sudden dump", () => {
   assert.equal(a.act, "keep"); assert.ok(a.dump);
   assert.equal(T.adviseOffer(o, Object.assign({}, r, { jumpDown: false }), 7200, null, null, {}).act, "lower");
 });
+
+test("Dec 18: a screenshot sale settles a vanished listing (Rune pickaxe 7 × 18,633 on Flipping Hal)", () => {
+  const v = [{ key: "gap-0-100-1275", id: "1275", slot: 0, price: 18633, total: 7, sold: 0, left: 7, last: 100000, gone: 100060, acct: "Flipping Hal" }];
+  const add = (q, p, t, acct) => ({ v: 1, at: 0, type: "manual", t: 1, op: "add", mid: "s" + q + p, trade: { id: "1275", buy: false, qty: q, price: p, t, acct, shot: true } });
+  // stamped when the screenshot was saved, before the stale slots last showed it
+  let r = T.allTrades([], v, () => 99, [add(7, 18633, 97700, "Flipping Hal")]);
+  assert.equal(r.ended.length, 0); assert.equal(r.assumed, 0);
+  assert.equal(r.offers.filter((o) => !o.buy).length, 1);          // counted once, not also assumed sold
+  // a different account or item doesn't settle it
+  r = T.allTrades([], v, null, [add(7, 18633, 97700, "Hal Raiser")]); assert.equal(r.ended.length, 1);
+  // the History tab's price each a little off, exactly the rest: settled
+  r = T.allTrades([], v, null, [add(7, 18300, 100100, "Flipping Hal")]); assert.equal(r.ended.length, 0);
+});

@@ -308,8 +308,19 @@ function applyEdits(lines) {
 // every trade in one list: recorded offers (Flipping Utilities + slot history), sales assumed or confirmed for
 // vanished listings, and added ones, less the hidden; ended = vanished listings not counted as sales (handled for
 // "To list"). Sorted by start time, as offersOf.
+// Dec 18 (Sam, Flipping Hal on mobile, Rune pickaxe 7 × 18,633 still asked about after he added the sale from a
+// screenshot): a vanished listing is settled by an added sale (screenshot or by hand) of the same item and account, from
+// 6 hours before it was last seen to a day after it went (a screenshot is stamped when it's saved, and the slots of an
+// account played without RuneLite can be hours old): the whole rest at its price (±1), or exactly the rest at a price
+// within 3% (the History tab's price each). Settled listings are neither asked about nor assumed sold a second time.
+function settledByAdds(vanished, added) {
+  const sells = (added || []).filter((o) => !o.buy && o.qty > 0);
+  return (vanished || []).filter((v) => !sells.some((o) => String(o.id) === String(v.id) && (!v.acct || !o.acct || o.acct === v.acct)
+    && (o.at || o.start) >= v.last - 6 * 3600 && (o.at || o.start) <= v.gone + 86400
+    && ((o.qty >= v.left && Math.abs(o.price - v.price) <= 1) || (o.qty === v.left && Math.abs(o.price - v.price) <= 0.03 * v.price))));
+}
 function allTrades(merged, vanished, buyersAt, lines) {
-  const ed = applyEdits(lines), g = gapSales(vanished, buyersAt, ed.gap);
+  const ed = applyEdits(lines), g = gapSales(settledByAdds(vanished, ed.added), buyersAt, ed.gap);
   const every = merged.concat(g.sales, ed.added).sort((a, b) => a.start - b.start || a.at - b.at);
   return { offers: every.filter((o) => !ed.hidden.has(String(o.uuid))), hiddenOffers: every.filter((o) => ed.hidden.has(String(o.uuid))), ended: g.ended,
     hidden: ed.hidden, assumed: g.sales.length, added: ed.added.length };
@@ -656,6 +667,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { dropShotDupes, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { dropShotDupes, settledByAdds, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
