@@ -427,10 +427,10 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261217a"></script>
+<script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261218g"></script>
-<script src="tools/trades.js?v=20261218f"></script>
+<script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1740,6 +1740,8 @@ function renderOffers() {
     head.appendChild(sb);
     const eb = mk("button", "geshotbtn", "Edit slots"); eb.type = "button"; eb.title = "Change " + a + "'s offers by hand";
     eb.addEventListener("click", () => editSlots(a)); head.appendChild(eb);
+    const un = undoOf(a);
+    if (un) { const ub = mk("button", "geshotbtn", "Undo Done"); ub.type = "button"; ub.title = "Undo: " + un.msg; ub.addEventListener("click", () => undoDone(a)); head.appendChild(ub); }
     wrap.appendChild(head);
     if (RT.shot && RT.shot.acct === a) wrap.appendChild(shotReview(a));
     const grid = mk("div", "gegrid"), detail = mk("div", "gedetail"); detail.hidden = true;
@@ -2012,7 +2014,7 @@ function saveSlots(acct, at, slots, coins, shot) {
   // known as of the screenshot (shot), or as of before when typed in unchanged
   const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], prev = (RT.open || []).filter((o) => (o.acct || first) === acct), synced = (RT.updBy && RT.updBy[acct] || 0) / 1000;
   const same = (o, x) => String(o.id) === String(x.id) && !!o.buy === !!x.buy && +o.asked === +x.asked && (o.price === x.price || ((o.approx || x.approx) && Math.abs(o.price - x.price) <= 0.001 * Math.max(o.price, x.price)));
-  slots = slots.map((x) => { const o = prev.find((p) => same(p, x)); if (!o) return Object.assign({}, x, { since: at, last: at, seen: at });
+  slots = slots.map((x) => { const o = prev.find((p) => same(p, x)); if (!o) return Object.assign({}, x, { since: x.since || at, last: x.last || x.since || at, seen: x.seen || at });
     const keep = (+o.qty || 0) === (+x.qty || 0);
     return Object.assign({}, x, { since: o.start || at, last: keep ? (o.at || o.start || at) : at, seen: shot ? at : keep ? (o.seen || synced || at) : at }); });
   const st = Object.assign({}, sharedGet("mobileSlots", {}));
@@ -2027,7 +2029,7 @@ function saveSlots(acct, at, slots, coins, shot) {
 // Dec 18 (Sam: "should be able to manually adjust slots"): an account's 8 slots as the board shows them, in the
 // screenshot format, to edit by hand
 function boardSlots(a) {
-  return (RT.boardPos && RT.boardPos[a] || new Array(8).fill(null)).map((x, i) => x ? { slot: i, id: String(x.o.id), name: x.name, buy: !!x.o.buy, qty: +x.o.qty || 0, asked: +x.o.asked || 0, price: +x.o.price || 0, approx: !!x.o.approx } : null);
+  return (RT.boardPos && RT.boardPos[a] || new Array(8).fill(null)).map((x, i) => x ? { slot: i, id: String(x.o.id), name: x.name, buy: !!x.o.buy, qty: +x.o.qty || 0, asked: +x.o.asked || 0, price: +x.o.price || 0, approx: !!x.o.approx, since: x.o.start || null, last: x.o.at || null, seen: x.o.seen || null } : null);
 }
 function editSlots(a) {
   RT.shot = { acct: a, kind: "edit", at: Math.floor(Date.now() / 1000), slots: boardSlots(a).map((x, i) => x ? { slot: i, side: x.buy ? "buy" : "sell", id: x.id, name: x.name, qty: x.qty, asked: x.asked, price: x.price, approx: x.approx, keep: true }
@@ -2040,11 +2042,21 @@ function editSlots(a) {
 // collected gives its takings after tax. Cash only moves if the account's cash box has a number in it.
 function setSlot(a, i, fields, msg, cash) {
   const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
-  sl[i] = fields ? Object.assign({ slot: i }, fields.id && sl[i] && String(fields.id) !== sl[i].id ? {} : sl[i] || {}, fields) : null;
+  // Dec 18 (Sam: "accidentally said done ... how to undo?"): the slots and cash before this Done, for Undo (30 minutes)
+  try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct: a, t, msg, slots: sl.filter((x) => x && x.id && x.asked > 0), cash: acctCashRaw()[a] })); } catch (e) {}
+  sl[i] = fields ? Object.assign({ slot: i }, fields.id && sl[i] && String(fields.id) !== sl[i].id ? {} : sl[i] || {}, fields, { since: null, last: null, seen: null }) : null;
   const raw = acctCashRaw(); let cashMsg = "";
   if (cash && raw[a] != null && String(raw[a]).trim() !== "") { const v = Math.max(0, Math.round(amount(raw[a]) + cash)); sharedSet("acctCash", Object.assign({}, raw, { [a]: String(v) })); syncCashFree(); cashMsg = " · cash now " + full(v); }
   saveSlots(a, t, sl.filter((x) => x && x.id && x.asked > 0), null);
   toast("Done at " + new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ": " + msg + cashMsg);
+}
+function undoOf(a) { try { const u = JSON.parse(localStorage.getItem("hcvalue.undo") || "null"); return u && u.acct === a && Date.now() / 1000 - u.t < 1800 ? u : null; } catch (e) { return null; } }
+function undoDone(a) {
+  const u = undoOf(a); if (!u) return;
+  try { localStorage.removeItem("hcvalue.undo"); } catch (e) {}
+  if (u.cash != null) sharedSet("acctCash", Object.assign({}, acctCashRaw(), { [a]: u.cash }));
+  saveSlots(a, Math.floor(Date.now() / 1000), u.slots, null); syncCashFree();
+  toast("Undone: " + u.msg);
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x) {

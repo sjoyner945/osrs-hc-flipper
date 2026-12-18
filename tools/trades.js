@@ -386,6 +386,12 @@ function adviseOffer(o, r, now, alt, net, rule) {
   const held = now - (o.heldSince && o.heldSince < (o.start || now) ? o.heldSince : (o.start || now));
   const recentSale = o.qty > 0 && since < SWAP, falling = !!(r.falling || (r.failed && r.failed.includes(13)));
   const lo = r.curLo != null ? r.curLo : r.buy;
+  // Dec 18 (Sam: Magic logs listed at 810, told to cut to 585 when ~26k were dumped at 586 for 15 minutes, then 725 again):
+  // when the past hour has dropped well away from the rest of the 4h window (r.jumpDown), a listing at or under the
+  // 4h normal is kept rather than cut after the dump; once the drop lasts, the 4h window catches up and cuts resume
+  const dump = !!r.jumpDown && r.medHi4 != null && o.price <= r.medHi4 * 1.02;
+  if (dump && (r.sell < o.price || (lo != null && Math.round(lo) < o.price)))
+    return { act: "keep", dump: true, text: "Sudden drop in the last hour, likely a dump: keep it at " + o.price.toLocaleString("en-GB") + " for now (it was ~" + Math.round(r.medHi4).toLocaleString("en-GB") + " over 4h)" };
   if (falling && since >= SWAP && lo != null && Math.round(lo) < o.price)
     return { act: "lower", exit: true, price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
   // Dec 18 (Sam: Oak plank cut to 675 on "sell now", then told to relist up at 764): a listing already at or under what

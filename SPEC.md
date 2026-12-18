@@ -971,3 +971,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   its History row was unticked and the sale wasn't saved).
 - Dec 18, 2026 (screenshot names): an account's offer in the matched item at the row's price (within 1%) makes the name
   sure; a trade counted only in part (dropShotDupes) still shows as recorded in a later History review.
+- Dec 18, 2026: Undo Done. For 30 minutes after a Done, that account's header has "Undo Done", which puts back the slots
+  (with their times) and the cash from before it (localStorage hcvalue.undo).
+- Dec 18, 2026 (`adviseOffer`, core `r.jumpDown`, `r.medHi4`): a listing at or under the 4h normal sell price is kept,
+  not cut, while the past hour has dropped well away from the rest of the 4h window (Magic logs: ~26k dumped at 586 for
+  15 minutes, normal ~805, back to 725 ten minutes later; the advice was to cut 810 to 585).

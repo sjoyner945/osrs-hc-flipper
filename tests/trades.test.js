@@ -489,3 +489,11 @@ test("dropShotDupes: a screenshot trade saved twice counts once; one finishing a
   const open = { uuid: "y", id: "5", buy: true, qty: 3, asked: 15, price: 33002, at: 1000, acct: "FH" };
   assert.equal(T.dropShotDupes([open, Object.assign({}, shot, { uuid: "m4", id: "5", buy: true, qty: 3, price: 33002, at: 5000 })]).length, 1);
 });
+
+test("adviseOffer: a sale isn't cut to follow a sudden dump", () => {
+  const r = { buy: 500, sell: 585, curLo: 507, curHi: 586, ok: true, jumpDown: true, medHi4: 805, medLo4: 770, falling: true };
+  const o = { id: "1513", buy: false, price: 810, qty: 0, asked: 1400, start: 0, at: 0 };
+  const a = T.adviseOffer(o, r, 7200, null, null, {});
+  assert.equal(a.act, "keep"); assert.ok(a.dump);
+  assert.equal(T.adviseOffer(o, Object.assign({}, r, { jumpDown: false }), 7200, null, null, {}).act, "lower");
+});
