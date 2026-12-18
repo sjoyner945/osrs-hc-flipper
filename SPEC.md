@@ -980,3 +980,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   A rounded price (1M, 118.7K) that fits the known price (typed in, Done or RuneLite: within the game's rounding, 100 gp
   in K and 100,000 in M) keeps the known one, and an amount filled read off the bar within 2% of the known amount keeps
   the known amount. A different item, side, quantity or price is still taken from the screenshot.
+- Dec 18, 2026: on first load in Hardcore the page takes its 4h of 5-minute blocks and 24h of hourly blocks from the
+  backtest Action's cache (backtest-data cache/blocks-hc.json.gz via raw.githubusercontent.com, one ~1.7 MB file,
+  [avgLow, lowVol, avgHigh, highVol] per item; checked identical to the Wiki's blocks) and fetches only the blocks it
+  lacks from the Wiki. On any failure it fetches them all from the Wiki as before. The main game still uses the Wiki.

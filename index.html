@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218i"></script>
+<script src="ge-shot.js?v=20261218j"></script>
 <script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
@@ -552,6 +552,21 @@ async function loadMapping() {
 async function loadWindows(first) {
   const [lat, f0, h0] = await Promise.all([get(API() + "latest"), get(API() + "5m"), get(API() + "1h")]);
   D.latest = lat.data; D.five.set(f0.timestamp, f0.data); D.hour.set(h0.timestamp, h0.data);
+  // Dec 18 (Sam: "don't we already record all this data?"): the backtest Action keeps Hardcore's 5-minute and hourly
+  // blocks on the backtest-data branch (cache/blocks-hc.json.gz, ~1.7 MB, every 15-25 minutes). On first load, take the
+  // window from that one file; only the blocks it doesn't have yet are fetched from the Wiki below. Any failure: the
+  // Wiki for all of them, as before.
+  if (first && !isMain()) {
+    try {
+      const res = await fetch("https://raw.githubusercontent.com/sjoyner945/osrs-hc-flipper/backtest-data/cache/blocks-hc.json.gz", { cache: "no-cache" });
+      if (!res.ok) throw new Error(res.status);
+      const j = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json(), n0 = D.five.size + D.hour.size;
+      const expand = (b) => { const o = {}; for (const id in b) { const v = b[id]; o[id] = { avgLowPrice: v[0], lowPriceVolume: v[1], avgHighPrice: v[2], highPriceVolume: v[3] }; } return o; };
+      for (const t in j.five || {}) { const ts = +t; if (ts < f0.timestamp && ts > f0.timestamp - 48 * 300 && !D.five.has(ts)) D.five.set(ts, expand(j.five[t])); }
+      for (const t in j.hour || {}) { const ts = +t; if (ts < h0.timestamp && ts > h0.timestamp - 24 * 3600 && !D.hour.has(ts)) D.hour.set(ts, expand(j.hour[t])); }
+      D.fromCache = D.five.size + D.hour.size - n0;
+    } catch (e) { D.fromCache = 0; }
+  }
   const jobs = [];
   for (let k = 1; k < 48; k++) { const ts = f0.timestamp - k * 300; if (!D.five.has(ts)) jobs.push(async () => D.five.set(ts, (await get(API() + "5m?timestamp=" + ts)).data)); }
   for (let k = 1; k < 24; k++) { const ts = h0.timestamp - k * 3600; if (!D.hour.has(ts)) jobs.push(async () => D.hour.set(ts, (await get(API() + "1h?timestamp=" + ts)).data)); }
