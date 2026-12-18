@@ -277,6 +277,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .geslot.st-empty .gname { color: #c9b591; } .geslot .gempty { color: #8a7a5e; font-size: .78rem; align-self: center; }
 .gedetail { margin-top: 8px; padding: 8px 10px; background: #2a241b; border: 1px solid #1a150e; border-radius: 4px; color: #e9dcc0; font-size: .85rem; display: grid; gap: 6px; }
 .gedetail[hidden] { display: none; }
+td.why { font-size: .8rem; color: #c9bfae; min-width: 9em; }
 .gdbtns { display: flex; flex-wrap: wrap; gap: 6px; } .gdbtns .donebtn { background: #2e6b2e; color: #fff; border-color: #1d4a1d; }
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
@@ -429,7 +430,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261218d"></script>
-<script src="tools/trades.js?v=20261218c"></script>
+<script src="tools/trades.js?v=20261218d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -801,31 +802,37 @@ function renderPicks() {
       plan = all;
     }
   } catch (e) { RT.planBy = null; }
-  const profit = plan.reduce((s, r) => s + r.p4h, 0), used = plan.reduce((s, r) => s + r.Q * r.buy, 0), cash = cashVal();
-  $("pickNote").textContent = plan.length ? "Top 25 by ranking · ★ planned for your free slots: ≈" + gp(profit) + " / " + fillHours() + "h · " + gp(used) + " of " + gp(cash) + " in use · planned to your next check in " + hrs(nextH())
-    + " · max " + gp(Core.MAX_PICK_SHARE * (cash + inGe())) + " per item (25% of cash" + (inGe() ? " + " + gp(inGe()) + " in the GE" : "") + ")" + (sharingAs() ? " · sharing as " + sharingAs() : "") : "";
-  if (!plan.length && !rows.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now. Try more cash or a longer fill time in Settings.</div>'; return; }
-  // Dec 17 (Sam): the top 25 items by ranking, not just the planned picks; ★ marks the picks planned for the free slots
-  // (sized to the cash), decants and set unpacks in the plan first. Items in an open offer aren't ranked.
-  const planned = new Map(plan.filter((r) => !r.kind).map((r) => [String(r.id), r]));
-  const top = rows.slice().sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25).map((r) => planned.get(String(r.id)) || r);
-  for (const r of plan) if (!r.kind && !top.includes(r)) top.push(r);
-  const list = plan.filter((r) => r.kind).concat(top);
+  // Dec 18 (Sam: "the rankings should just show the best items to buy at any time, and why"; he fills slots from the
+  // board's suggestions, which keep the quantities sized to each account's cash): the top 25 by ranking, with the
+  // prices, the margin after tax and the two or three things that rank each one highest
+  $("pickNote").textContent = "Best items to buy right now, by ranking. The board's empty slots say how many to buy with each account's cash."
+    + (sharingAs() ? " · sharing as " + sharingAs() : "");
+  if (!rows.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now.</div>'; return; }
+  const top = rows.filter((r) => !r.kind).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25);
   const t = document.createElement("table"), tb = document.createElement("tbody");
-  t.innerHTML = "<thead><tr><th>#</th><th>Item</th><th>Buy</th><th>List</th><th>Qty</th><th>Value</th><th>Profit / " + fillHours() + "h</th><th>ROI</th></tr></thead>";
-  let rank = 0;
-  for (const r of list) {
-    const tr = document.createElement("tr"), td0 = document.createElement("td"), value = r.Q * r.buy, isPick = r.kind || planned.get(String(r.id)) === r;
-    if (isPick) tr.className = "inplan";
-    const tdr = document.createElement("td"); tdr.className = "rk"; tdr.textContent = (r.kind ? "" : ++rank) + (isPick ? " ★" : ""); tr.appendChild(tdr);
-    td0.appendChild(nameBtn({ id: r.kind ? r.legId : r.id, name: r.name }, "tname"));
-    if (r.kind) { const c = document.createElement("div"); c.className = "meta"; c.textContent = r.meta; td0.appendChild(c); }
-    tr.appendChild(td0);
-    [full(r.buy), full(r.sell), full(r.Q), gp(value), gp(r.p4h), value ? pct(r.p4h / value, 1) : "–"].forEach((x, k) => {
-      const td = document.createElement("td"); td.textContent = x; if (k === 4) td.className = "pos"; tr.appendChild(td); });
+  t.innerHTML = "<thead><tr><th>#</th><th>Item</th><th>Buy at</th><th>List at</th><th>Margin</th><th>Why</th></tr></thead>";
+  top.forEach((r, i) => {
+    const tr = document.createElement("tr"), td0 = document.createElement("td"), m = net(r.sell, r.id) - r.buy;
+    const tdr = document.createElement("td"); tdr.className = "rk"; tdr.textContent = i + 1; tr.appendChild(tdr);
+    td0.appendChild(nameBtn({ id: r.id, name: r.name }, "tname")); tr.appendChild(td0);
+    [full(r.buy), full(r.sell), full(Math.round(m)) + " (" + pct(m / r.buy, 1) + ")"].forEach((x, k) => { const td = document.createElement("td"); td.textContent = x; if (k === 2) td.className = "pos"; tr.appendChild(td); });
+    const tw = document.createElement("td"); tw.className = "why"; tw.textContent = whyOf(r); tr.appendChild(tw);
     tb.appendChild(tr);
-  }
+  });
   t.appendChild(tb); g.appendChild(t);
+}
+// the few factors that lift an item's score most (weight × how far above the middle it ranks), in plain words
+const WHY = { profit: "big profit", roi: "big margin for its price", nowroi: "wide gap between buyers and sellers now", msig: "margin well above the usual price wobble",
+  cons: "margin has held all day", liq: "busy market", entry: "sellers dipping under your bid", cheap: "cheap for its week", main: "cheaper than the main game",
+  speed: "fills fast", trend: "price rising", alch: "close to alch value (a floor)", steady: "trades steadily all the time", persist: "margin there most hours this week",
+  flow: "buyers busier than usual", crash: "low crash risk", buyAct: "buyers active all day", buyAct1: "buyers active this hour", buyFresh: "bought by someone just now",
+  sellTight: "sellers' price steady", buyDir: "buyers' prices rising", gpMargin: "big gp margin", sizeFit: "easy to sell the stack", volLim: "trades far more than its buy limit",
+  jumpF: "calm last hour", swingF: "steady hour to hour", slideF: "margin not slipping", evF: "margin likely to last" };
+function whyOf(r) {
+  const tot = FACTORS.reduce((s, [k]) => s + (W[k] || 0), 0) || 1;
+  const parts = FACTORS.filter(([k]) => W[k] > 0 && r["f_" + k] != null).map(([k, label]) => ({ k, label, f: r["f_" + k], lift: W[k] / tot * (r["f_" + k] - 0.5) }))
+    .filter((x) => x.f >= 0.7).sort((a, b) => b.lift - a.lift).slice(0, 3);
+  return parts.length ? parts.map((x) => WHY[x.k] || x.label.toLowerCase()).join(", ") : "good all round";
 }
 // ---- detail pop-out: every factor's value, rank among today's candidates, weight and points ----
 const FVAL = {

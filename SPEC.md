@@ -951,3 +951,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 18, 2026: no 1 gp raise on a bid of 100 gp or more (`adviseOffer`). The screener bids 1 gp over the latest
   trades; when those were at our own price they were most likely our own fills, so the advice was to outbid ourselves
   (Rune pickaxe 23,139 → 23,140, Blighted ancient ice 901 → 902). The slot now says the bid is the top bid.
+- Dec 18, 2026: Buy now is the best 25 items to buy right now by ranking, with buy and list prices, the margin after tax
+  and a plain "why" (the two or three factors that lift its score most: weight × how far above the middle it ranks).
+  No quantities or ★: the board's empty slots carry the picks sized to each account's cash.
+- Dec 18, 2026 (`adviseOffer`): a listing at or under what buyers are bidding is kept, not relisted up, while the item is
+  falling or within an hour of the cut (Oak plank cut to 675 on "sell now", then told to relist at 764).

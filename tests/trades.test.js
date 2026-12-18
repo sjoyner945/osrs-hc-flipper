@@ -463,3 +463,10 @@ test("adviseOffer: no 1 gp raise over our own bid from 100 gp up", () => {
   assert.equal(T.adviseOffer(Object.assign({}, o, { price: 23000 }), r, 7200, null, null, {}).act, "raise");
   assert.equal(T.adviseOffer(Object.assign({}, o, { price: 12 }), Object.assign({}, r, { buy: 13, sell: 20 }), 7200, null, null, {}).act, "raise");
 });
+
+test("adviseOffer: a listing cut to buyers' bids while falling isn't sent back up", () => {
+  const r = { buy: 670, sell: 764, curLo: 675, curHi: 770, ok: true, falling: true };
+  const o = { id: "1", buy: false, price: 675, qty: 0, asked: 478, start: 1000, at: 1000 };
+  assert.equal(T.adviseOffer(o, r, 1200, null, null, {}).act, "keep");
+  assert.equal(T.adviseOffer(o, Object.assign({}, r, { falling: false }), 1200 + 7200, null, null, {}).act, "raise");
+});

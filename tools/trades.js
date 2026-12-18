@@ -388,6 +388,10 @@ function adviseOffer(o, r, now, alt, net, rule) {
   const lo = r.curLo != null ? r.curLo : r.buy;
   if (falling && since >= SWAP && lo != null && Math.round(lo) < o.price)
     return { act: "lower", exit: true, price: Math.round(lo), text: "Falling and nothing sold for " + m(since) + "m: sell now at ~" + Math.round(lo).toLocaleString("en-GB") + " (what buyers are bidding) rather than follow it down" };
+  // Dec 18 (Sam: Oak plank cut to 675 on "sell now", then told to relist up at 764): a listing already at or under what
+  // buyers are bidding is left to sell while the item is falling or the cut is fresh, rather than sent back up
+  if (lo != null && o.price <= Math.round(lo) * 1.01 && (falling || since < SWAP))
+    return { act: "keep", text: "Listed at what buyers are bidding (~" + Math.round(lo).toLocaleString("en-GB") + ")" + (falling ? " while the price is falling" : "") + ": leave it to sell" };
   // Dec 11 test (Sam: Mithril bar listed at 1,161, cut to 1,099 after one quiet half-hour, then sold there while buyers
   // paid ~1,150), three optional limits: rule.sellPatience (seconds without a sale before a cut), rule.sellFloor (never
   // cut below cost plus that share of it, after tax, unless the item is falling; needs the cost, o.cost or o.lots), and
