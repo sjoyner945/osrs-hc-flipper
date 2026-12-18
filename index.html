@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218e"></script>
+<script src="ge-shot.js?v=20261218f"></script>
 <script src="tools/trades.js?v=20261218f"></script>
 <script>
 {
@@ -1856,6 +1856,9 @@ function shotInput() { let f = document.getElementById("shotFile");
   if (!f) { f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.id = "shotFile"; f.hidden = true; document.body.appendChild(f);
     f.addEventListener("change", () => { const file = f.files && f.files[0], acct = f.dataset.acct; f.value = ""; if (file && acct) shotRead(acct, file); }); }
   return f; }
+// items an account has had an offer in over the last 3 days, as ids
+function shotKnown(acct) { const now = Date.now() / 1000, first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
+  return new Set((RT.offers || []).concat(RT.open || []).filter((o) => (o.acct || first) === acct && now - (o.at || o.start || 0) < 3 * 86400).map((o) => String(o.id))); }
 function shotNameCanvas(px, w, h, box) {
   const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 4, c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
@@ -1867,17 +1870,19 @@ function shotNameCanvas(px, w, h, box) {
 }
 // the item for a slot's name: the whole name's letter triples (a slot holds only its name), times how plausible the
 // offer's price is for the item (about its latest price: full weight within ×1.65, less beyond). Sure from 0.6.
-function shotMatch(text, price) {
+// Dec 18 (Sam: "Cake" read as "Lake >", left unsure and unticked): an item the account has had an offer in lately
+// (known) counts a third more, and a clear winner (1.6 times the next item) at its price is sure too
+function shotMatch(text, price, known) {
   if (!D.map) return null;
   if (!nameIdx) { const ids = Object.keys(D.map); nameIdx = { ids, names: ids.map((id) => D.map[id].n) }; nameIdx.tris = nameIdx.names.map(History.trigrams); }
   const q = History.trigrams(text); if (q.size < 3) return null;
   let best = null, second = 0;
   nameIdx.ids.forEach((id, i) => { const t = nameIdx.tris[i]; let c = 0; for (const x of q) if (t.has(x)) c++;
     const dice = 2 * c / (q.size + t.size), L = D.latest[id], ref = L && (L.low || L.high);
-    const pl = price && ref ? (() => { const r = Math.abs(Math.log(price / ref)); return r < 0.5 ? 1 : Math.exp(-(r - 0.5) * 2); })() : price ? 0.5 : 1, sc = dice * pl;
+    const pl = price && ref ? (() => { const r = Math.abs(Math.log(price / ref)); return r < 0.5 ? 1 : Math.exp(-(r - 0.5) * 2); })() : price ? 0.5 : 1, sc = dice * pl * (known && known.has(String(id)) ? 1.33 : 1);
     if (!best || sc > best.sc) { if (best && !nameIdx.names[i].startsWith(best.n)) second = Math.max(second, best.sc); best = { id, n: nameIdx.names[i], sc }; }
     else if (sc > second && !nameIdx.names[i].startsWith(best.n)) second = sc; });
-  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 } : null;
+  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 || (best.sc >= 0.4 && best.sc >= 1.6 * second) } : null;
 }
 async function shotRead(acct, file) {
   RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers();
@@ -1887,7 +1892,7 @@ async function shotRead(acct, file) {
     const r = GEShot.read(px, c.width, c.height);
     if (!r.slots.length) { await shotReadHistory(acct, file, px, c.width, c.height); return; }
     RT.shot.msg = "Reading the item names…"; renderOffers();
-    const T = await tesseract(), worker = await T.createWorker("eng");
+    const T = await tesseract(), worker = await T.createWorker("eng"), kn = shotKnown(acct);
     for (const sl of r.slots) {
       // the name box read whole, and line by line (a name over two lines, "Amulet of / fire", reads better a line at a
       // time; lines that touch, "Moonlight moth mix (2)", read better whole): keep the better match
@@ -1899,7 +1904,7 @@ async function shotRead(acct, file) {
       let byLine = "";
       if (bands.length > 1) { await worker.setParameters({ tessedit_pageseg_mode: "7" });
         for (const [b0, b1] of bands) byLine += " " + (await worker.recognize(shotNameCanvas(px, c.width, c.height, [sl.nameBox[0], ink.y0 + b0 - 3, sl.nameBox[2], ink.y0 + b1 + 3]))).data.text.replace(/\s+/g, " ").trim(); }
-      const mW = shotMatch(whole, sl.price), mL = byLine ? shotMatch(byLine.trim(), sl.price) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
+      const mW = shotMatch(whole, sl.price, kn), mL = byLine ? shotMatch(byLine.trim(), sl.price, kn) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
       const text = m === mL ? byLine.trim() : whole;
       sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
     }
@@ -1918,7 +1923,7 @@ async function shotReadHistory(acct, file, px, w, h) {
   RT.shot.msg = "Reading the History tab…"; renderOffers();
   const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
   for (const row of hr.rows) {
-    const text = (await worker.recognize(shotNameCanvas(px, w, h, row.nameBox))).data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each);
+    const text = (await worker.recognize(shotNameCanvas(px, w, h, row.nameBox))).data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, shotKnown(acct));
     row.id = m ? m.id : ""; row.name = m ? m.n : text; if (!m || !m.sure) row.check = true;
   }
   await worker.terminate();

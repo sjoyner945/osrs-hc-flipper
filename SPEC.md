@@ -966,3 +966,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   and 08:45), a recorded offer still open counts as recorded (Yew seed bought 3 of 15), and a screenshot trade that
   finishes an offer RuneLite saw only part of counts just the rest (Cake sold 545 at 842 with 225 recorded: 320). The
   History review shows such a row as "(225 recorded)" and ticks it.
+- Dec 18, 2026 (screenshot names): an item the account had an offer in over the last 3 days counts a third more when
+  matching a read name, and a clear winner (1.6 × the next item, 0.4 or more) is sure ("Lake >" → Cake was unsure, so
+  its History row was unticked and the sale wasn't saved).
