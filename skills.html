@@ -202,8 +202,10 @@ function cost(r, L) {
   let earn = 0; const sold = [];
   for (const alts of r.out) {
     let best = null;
-    for (const [n, share] of alts) { const p = P(n); if (!p) continue; const v = sellAt(p) * share; if (!best || v > best.v) best = { n, share, v, d: p.vol / share, p }; }
-    if (!best) continue;
+    // the best price of the forms it can be sold in (3-dose, or 3/4 of a 4-dose); the market is all forms together
+    let cap = 0;
+    for (const [n, share] of alts) { const p = P(n); if (!p) continue; cap += p.vol / share; const v = sellAt(p) * share; if (!best || v > best.v) best = { n, share, v, p }; }
+    if (!best) continue; best.d = cap;
     earn += best.v; sold.push(best); if (best === sold[0]) perDay = Math.min(perDay, best.d);
   }
   if (missing.length || !sold.length) return null;
