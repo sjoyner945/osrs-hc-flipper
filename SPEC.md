@@ -969,3 +969,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 18, 2026 (screenshot names): an item the account had an offer in over the last 3 days counts a third more when
   matching a read name, and a clear winner (1.6 × the next item, 0.4 or more) is sure ("Lake >" → Cake was unsure, so
   its History row was unticked and the sale wasn't saved).
+- Dec 18, 2026 (screenshot names): an account's offer in the matched item at the row's price (within 1%) makes the name
+  sure; a trade counted only in part (dropShotDupes) still shows as recorded in a later History review.
