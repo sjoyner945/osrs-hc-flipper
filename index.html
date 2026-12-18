@@ -430,7 +430,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261218d"></script>
-<script src="tools/trades.js?v=20261218d"></script>
+<script src="tools/trades.js?v=20261218e"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1674,7 +1674,7 @@ function renderOffers() {
   // Dec 17 (Sam): estimated fill from the market's trades since each account's last sync (Trades.estFill)
   const fiveArr = [...D.five.entries()];
   const syncOf = (a) => Math.max((RT.updBy && RT.updBy[a]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
-  const estOf = (o) => { const k = syncOf(acctOf(o)); return k ? Trades.estFill(o, fiveArr, D.latest, Math.max(k, o.start || 0)) : null; };
+  const estOf = (o) => { const k = o.fromShot && o.seen ? o.seen : syncOf(acctOf(o)); return k ? Trades.estFill(o, fiveArr, D.latest, Math.max(k, o.start || 0)) : null; };
   // one entry per open offer, with its advice
   const offs = [];
   let fi = 0;
@@ -1987,7 +1987,7 @@ function shotReview(acct) {
   const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = sh.kind === "edit" ? "Save" : "Save to " + acct;
   save.addEventListener("click", () => {
     const n = saveSlots(acct, sh.kind === "edit" ? Math.floor(Date.now() / 1000) : sh.at, sh.slots.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx })),
-      sh.kind === "edit" ? null : sh.coins);
+      sh.kind === "edit" ? null : sh.coins, sh.kind !== "edit");
     toast("Saved " + n + " offers to " + acct + (sh.kind !== "edit" && sh.coins != null ? ", cash " + full(sh.coins) : ""));
   });
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "lockbtn"; cancel.textContent = "Cancel"; cancel.addEventListener("click", close);
@@ -1996,7 +1996,15 @@ function shotReview(acct) {
 }
 // one account's GE slots, from a screenshot or typed in (Dec 18), to the shared store mobileSlots, so every browser shows
 // them; newer RuneLite data for that account still wins over them
-function saveSlots(acct, at, slots, coins) {
+function saveSlots(acct, at, slots, coins, shot) {
+  // Dec 18 (Sam: a new screenshot, or Done on one slot, reset every slot's timer and lost the trades in between): a slot
+  // with the same offer as before (item, side, price, quantity) keeps when it was placed and last filled; its fill is
+  // known as of the screenshot (shot), or as of before when typed in unchanged
+  const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], prev = (RT.open || []).filter((o) => (o.acct || first) === acct), synced = (RT.updBy && RT.updBy[acct] || 0) / 1000;
+  const same = (o, x) => String(o.id) === String(x.id) && !!o.buy === !!x.buy && +o.asked === +x.asked && (o.price === x.price || ((o.approx || x.approx) && Math.abs(o.price - x.price) <= 0.001 * Math.max(o.price, x.price)));
+  slots = slots.map((x) => { const o = prev.find((p) => same(p, x)); if (!o) return Object.assign({}, x, { since: at, last: at, seen: at });
+    const keep = (+o.qty || 0) === (+x.qty || 0);
+    return Object.assign({}, x, { since: o.start || at, last: keep ? (o.at || o.start || at) : at, seen: shot ? at : keep ? (o.seen || synced || at) : at }); });
   const st = Object.assign({}, sharedGet("mobileSlots", {}));
   st[acct] = { at, slots };
   sharedSet("mobileSlots", st);

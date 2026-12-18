@@ -470,3 +470,10 @@ test("adviseOffer: a listing cut to buyers' bids while falling isn't sent back u
   assert.equal(T.adviseOffer(o, r, 1200, null, null, {}).act, "keep");
   assert.equal(T.adviseOffer(o, Object.assign({}, r, { falling: false }), 1200 + 7200, null, null, {}).act, "raise");
 });
+
+test("applyMobileSlots: a slot keeps its placed, last-fill and seen times", () => {
+  const st = { "Flipping Hal": { at: 5000, slots: [{ slot: 0, id: "7", name: "Oak plank", buy: false, qty: 0, asked: 478, price: 675, since: 1000, last: 1000, seen: 4000 }, { slot: 1, id: "8", buy: true, qty: 0, asked: 5, price: 10 }] } };
+  const r = T.applyMobileSlots([], st, {}).open;
+  assert.deepEqual([r[0].start, r[0].at, r[0].seen], [1000, 1000, 4000]);
+  assert.deepEqual([r[1].start, r[1].at, r[1].seen], [5000, 5000, 5000]);
+});

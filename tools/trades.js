@@ -607,7 +607,9 @@ function applyMobileSlots(open, store, syncBy) {
     if (m.at <= known) continue;
     const add = m.slots.filter((x) => x && x.id != null && +x.asked > (+x.qty || 0)).map((x) => ({ uuid: "shot-" + a + "-" + x.slot + "-" + x.id + "-" + x.price + "-" + (x.buy ? "b" : "s"),
       id: String(x.id), name: x.name || null, acct: a, slot: x.slot != null ? +x.slot : null, buy: !!x.buy, qty: +x.qty || 0, asked: +x.asked, price: +x.price || 0,
-      start: m.at, at: m.at, state: x.buy ? "BUYING" : "SELLING", listed: true, fromShot: true, approx: !!x.approx }));
+      // Dec 18 (Sam: a new screenshot reset the timers): an offer already there keeps when it was placed (since) and last
+      // filled (last); seen is when its fill was last known, the start of the trades that count towards its estimated fill
+      start: +x.since || m.at, at: +x.last || +x.since || m.at, seen: +x.seen || m.at, state: x.buy ? "BUYING" : "SELLING", listed: true, fromShot: true, approx: !!x.approx }));
     out = out.filter((o) => (o.acct || "") !== a).concat(add); used[a] = m.at;
   }
   return { open: out, used };

@@ -956,3 +956,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   No quantities or ★: the board's empty slots carry the picks sized to each account's cash.
 - Dec 18, 2026 (`adviseOffer`): a listing at or under what buyers are bidding is kept, not relisted up, while the item is
   falling or within an hour of the cut (Oak plank cut to 675 on "sell now", then told to relist at 764).
+- Dec 18, 2026: a screenshot or a hand edit no longer resets the timers of offers already there. `saveSlots` keeps, for a
+  slot with the same item, side, price and quantity as before, when it was placed (since) and last filled (last), and
+  when its fill was last known (seen: the screenshot's time, or unchanged for an untouched slot on Edit or Done); the
+  estimated fill counts trades from seen. Before, Done on one slot restarted every slot and dropped the trades between.
