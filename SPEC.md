@@ -976,3 +976,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 18, 2026 (`adviseOffer`, core `r.jumpDown`, `r.medHi4`): a listing at or under the 4h normal sell price is kept,
   not cut, while the past hour has dropped well away from the rest of the 4h window (Magic logs: ~26k dumped at 586 for
   15 minutes, normal ~805, back to 725 ten minutes later; the advice was to cut 810 to 585).
+- Dec 18, 2026 (`saveSlots`): a screenshot no longer overwrites what is already known about an offer that is still there.
+  A rounded price (1M, 118.7K) that fits the known price (typed in, Done or RuneLite: within the game's rounding, 100 gp
+  in K and 100,000 in M) keeps the known one, and an amount filled read off the bar within 2% of the known amount keeps
+  the known amount. A different item, side, quantity or price is still taken from the screenshot.

@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218g"></script>
+<script src="ge-shot.js?v=20261218h"></script>
 <script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
@@ -2013,9 +2013,17 @@ function saveSlots(acct, at, slots, coins, shot) {
   // with the same offer as before (item, side, price, quantity) keeps when it was placed and last filled; its fill is
   // known as of the screenshot (shot), or as of before when typed in unchanged
   const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], prev = (RT.open || []).filter((o) => (o.acct || first) === acct), synced = (RT.updBy && RT.updBy[acct] || 0) / 1000;
-  const same = (o, x) => String(o.id) === String(x.id) && !!o.buy === !!x.buy && +o.asked === +x.asked && (o.price === x.price || ((o.approx || x.approx) && Math.abs(o.price - x.price) <= 0.001 * Math.max(o.price, x.price)));
+  // Dec 18 (Sam: "will the rounded value from a screenshot override the value for an existing item?"): the game shows
+  // big prices rounded (1M, 118.7K); a rounded price that fits the price already known for that offer (typed in, Done,
+  // or RuneLite) keeps the known one. step: the game's rounding, 100 gp in K and 100,000 in M
+  const step = (p) => p >= 1e6 ? 1e5 : p >= 1e5 ? 100 : 0;
+  const same = (o, x) => String(o.id) === String(x.id) && !!o.buy === !!x.buy && +o.asked === +x.asked && (o.price === x.price ||
+    ((o.approx || x.approx) && Math.abs(o.price - x.price) < Math.max(step(Math.max(o.price, x.price)), 0.001 * Math.max(o.price, x.price))));
   slots = slots.map((x) => { const o = prev.find((p) => same(p, x)); if (!o) return Object.assign({}, x, { since: x.since || at, last: x.last || x.since || at, seen: x.seen || at });
+    // the amount filled is read off the bar on a screenshot: within 2% of the amount already known, keep the known one
+    if (shot && o.qty != null && Math.abs((+x.qty || 0) - (+o.qty || 0)) <= Math.max(1, 0.02 * (+x.asked || 0))) x = Object.assign({}, x, { qty: +o.qty || 0 });
     const keep = (+o.qty || 0) === (+x.qty || 0);
+    if (x.approx && !o.approx && o.price) x = Object.assign({}, x, { price: o.price, approx: false });
     return Object.assign({}, x, { since: o.start || at, last: keep ? (o.at || o.start || at) : at, seen: shot ? at : keep ? (o.seen || synced || at) : at }); });
   const st = Object.assign({}, sharedGet("mobileSlots", {}));
   st[acct] = { at, slots };
