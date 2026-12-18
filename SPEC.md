@@ -932,3 +932,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   tap-open text), in the Account column of "Bought, not listed" (incl. the not-for-flipping ones when shown), and next
   to each account's name on the board. Trades from Flipping Utilities, RuneLite slots, Dink or a screenshot carry their
   account; "Add a missing trade" now asks which account (a hand-added trade without one shows no badge).
+- Dec 18, 2026 (Sam's 08:39 screenshot: coins read 5, should be 11,861): a coin stack's number touching the coins below
+  it (same yellow) is cut to the band's top rows; a slot's quantity is read in yellow first, so a white or grey item
+  picture (cake, steel nails) doesn't join it, white/green only when there's no yellow number. Shapes retrained through
+  the reader itself on all seven screenshots (3 slots, 4 History) plus Chrome's price shapes; all seven read fully right.
