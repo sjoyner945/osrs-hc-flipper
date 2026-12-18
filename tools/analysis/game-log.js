@@ -20,10 +20,12 @@ const MAXOFF = { 30: 6, 60: 12, 120: 24, 240: 48, 480: 96, 600: 120 };
 
 // the logged view as sim.js runs
 const runAt = new Map();
-for (const l of zlib.gunzipSync(fs.readFileSync(viewF)).toString().split("\n")) { if (!l) continue; const o = JSON.parse(l), recs = new Map();
-  for (const x of o.items) { const f = x[10] ? Object.fromEntries(KEYS.map((k, i) => [k, x[10][i]])) : null;
-    recs.set(x[0], { ts: o.t, kind: "item", sample: x[1] ? "top" : "excluded", ids: [x[0]], Q: x[4], buy: x[2], list: x[3], mkt: x[6], mktHi: x[7], p4h: x[5], failedChecks: x[8] || [], f }); }
-  runAt.set(o.t, { ts: o.t, recs }); }
+{ // read line by line from the unzipped bytes (Dec 18: with the slimmer checks the log can pass V8's longest string);
+  // factor ranks kept as arrays in KEYS order
+  const buf = zlib.gunzipSync(fs.readFileSync(viewF));
+  for (let a = 0; a < buf.length;) { let b = buf.indexOf(10, a); if (b < 0) b = buf.length; if (b > a) { const o = JSON.parse(buf.toString("utf8", a, b)), recs = new Map();
+    for (const x of o.items) recs.set(x[0], { ts: o.t, kind: "item", sample: x[1] ? "top" : "excluded", ids: [x[0]], Q: x[4], buy: x[2], list: x[3], mkt: x[6], mktHi: x[7], p4h: x[5], failedChecks: x[8] || [], f: x[10] || null });
+    runAt.set(o.t, { ts: o.t, recs }); } a = b + 1; } }
 const gz = (f) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString());
 const five = {}; for (const f of fs.readdirSync(path.join(dir, "archive")).sort()) if (f.startsWith("five-hc-")) Object.assign(five, gz(path.join(dir, "archive", f)));
 const allBlocks = Object.keys(five).map(Number).sort((a, b) => a - b).map((t) => ({ t, d: five[t] }));
@@ -34,6 +36,7 @@ const only = (w) => Object.fromEntries(KEYS.map((k) => [k, w[k] || 0]));
 const today = Core.defaultWeights("hc", gap / 60), OLD = WS.OLD_W;
 const fit = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(out), "fit.json"), "utf8"))[gap].weights; } catch (e) { return null; } })();
 const MIXES = { today, "today, no profit": Object.assign({}, today, { profit: 0 }), old_table: only(OLD) };
+if (Core.HC_PREV && Core.HC_PREV[gap]) MIXES["before 16 Dec"] = only(Object.assign({}, OLD, Core.HC_PREV[gap]));
 const P = {
   30: { A: { roi: 20, nowroi: 15, msig: 20, cheap: 5, speed: 5, alch: 20, steady: 5, crash: 15 }, B: { roi: 20, nowroi: 15, msig: 30, crash: 10, steady: 10, sizeFit: 10, alch: 20 },
     C: { roi: 20, nowroi: 15, msig: 30, crash: 10, steady: 10, sizeFit: 10, gpMargin: 20 } },
@@ -54,8 +57,8 @@ for (const day of days) {
     const runs = []; for (let t = d0 + off * 60; t < d2; t += gap * 60) { const r = runAt.get(t); if (r) runs.push(r); }
     const row = { day, off, n: runs.length, gp: {} };
     for (const [name, W] of Object.entries(MIXES)) {
-      const tot = KEYS.reduce((s, k) => s + (W[k] || 0), 0);
-      const score = (rec) => rec.f ? KEYS.reduce((s, k) => s + (W[k] || 0) * (rec.f[k] == null ? 0.5 : rec.f[k]), 0) / tot : -1;
+      const wv = KEYS.map((k) => W[k] || 0), tot = wv.reduce((a, b) => a + b, 0);
+      const score = (rec) => { if (!rec.f) return -1; let s = 0; for (let i = 0; i < wv.length; i++) if (wv[i]) s += wv[i] * (rec.f[i] == null ? 0.5 : rec.f[i]); return s / tot; };
       const r = S.simulate(runs, blocks, { cash: 10e6, checkMin: gap, dayStart: 0, dayEnd: 24, share: 1, raiseRule: T.ruleFor("hc"), score, buyUntil: d1 });
       row.gp[name] = Math.round(r.endWorst);
     }

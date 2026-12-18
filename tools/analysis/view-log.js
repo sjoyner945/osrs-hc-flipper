@@ -20,7 +20,8 @@ const gap = +gapS, gapH = gap / 60, from = Date.parse(fromS) / 1000, to = Date.p
 const ctx = R.load(dir, "hc", { hist7Back: true });
 const keys = Core.FACTORS.map(([k]) => k);
 const r3 = (x) => x == null || !isFinite(x) ? null : Math.round(x * 1000) / 1000;
-const lines = [];
+// written as it goes (Dec 18: the slimmer checks pass about four times as many items)
+const gzo = zlib.createGzip(), outS = fs.createWriteStream(out); gzo.pipe(outS); let runs = 0;
 for (let t = from; t <= to; t += STEP) {
   const snap = R.snapAt(ctx, t); if (!snap.five.size) continue;
   const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH), logNear: true, now: snap.now });
@@ -35,8 +36,7 @@ for (let t = from; t <= to; t += STEP) {
     if (ok) { const x = pass.get(String(id)); f = keys.map((k) => r3(x["f_" + k])); }
     items.push([String(id), ok, r.buy, r.sell, r.Q, Math.round(r.p4h || 0), r.curLo, r.curHi, failed, near, f]);
   }
-  lines.push(JSON.stringify({ t, items }));
-  if (lines.length % 48 === 0) process.stderr.write(gap + "m " + new Date(t * 1000).toISOString() + "\n");
+  gzo.write(JSON.stringify({ t, items }) + "\n"); runs++;
+  if (runs % 48 === 0) process.stderr.write(gap + "m " + new Date(t * 1000).toISOString() + "\n");
 }
-fs.writeFileSync(out, zlib.gzipSync(lines.join("\n") + "\n"));
-console.log(JSON.stringify({ gap, runs: lines.length, keys }));
+gzo.end(); outS.on("finish", () => console.log(JSON.stringify({ gap, runs, keys })));
