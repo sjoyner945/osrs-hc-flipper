@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261218a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218k"></script>
+<script src="ge-shot.js?v=20261218l"></script>
 <script src="tools/trades.js?v=20261218g"></script>
 <script>
 {
@@ -1525,6 +1525,10 @@ async function idbGet(k) { try { const d = await idb(); return await new Promise
 async function idbSet(k, v) { try { const d = await idb(); d.transaction("rx", "readwrite").objectStore("rx").put(v, k); } catch (e) { /* kept copies are optional */ } }
 RT.mem = {};
 async function rxList(key, kind) {
+  if (!RT.offline && RT.listP && RT.listP[kind]) return RT.listP[kind];   // asked for at the start of this load
+  return rxListNow(key, kind);
+}
+async function rxListNow(key, kind) {
   if (RT.offline) { const m = await idbGet("list:" + kind); if (m) return m; throw new Error("nothing kept yet"); }
   const r = await fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=" + kind, { cache: "no-store" }).then((x) => x.json());
   if (r && r.ok) idbSet("list:" + kind, r);
@@ -1560,6 +1564,10 @@ async function rtDinkCheck() {
 async function rtLoad(force) {
   const key = rtKey(); $("rtKeyBox").hidden = !!key; rtShareShow(); if (!key) { $("rtStats").innerHTML = ""; return; }
   if (RT.busy || (!force && RT.offers && Date.now() - RT.at < 50000)) { rtRender(); return; }
+  // the first load on this page: build from the copies kept on this device first (no network), then check below
+  if (!RT.offers && !RT.offlineTried && !RT.offline) { RT.offlineTried = true; RT.offline = true; try { await rtLoad(true); } catch (e) {} RT.offline = false; if (RT.busy) return; }
+  // the four lists at once (each is one slow round trip to the receiver)
+  if (!RT.offline) { RT.listP = {}; for (const k of ["flipping", "slots", "dink", "views"]) RT.listP[k] = rxListNow(key, k).catch((e) => ({ ok: false, error: e.message })); }
   RT.busy = true; if (!RT.offers) $("rtNote").textContent = RT.offline ? "Showing the trades kept on this device…" : "Loading Edd's trades…";
   try {
     const list = await rxList(key, "flipping");
@@ -2359,7 +2367,7 @@ setInterval(() => { if (!document.hidden) rtDinkCheck(); }, 15000);   // Dec 12:
 try { const c = JSON.parse(localStorage.getItem("hcvalue.offersCache") || "null");
   if (c && rtKey() && !RT.open && Date.now() - c.at < 2 * 86400e3) Object.assign(RT, { open: c.open, openRaw: c.open, accounts: c.accounts, updBy: c.updBy || {}, shotAt: c.shotAt || {}, slotsAt: c.slotsAt, upd: c.upd, fromCache: c.at }); } catch (e) { /* none */ }
 // Dec 18: first from the copies kept on this device (instant), then check the receiver for what changed
-if (rtKey() && location.hash !== "#trades-demo") (async () => { RT.offline = true; try { await rtLoad(true); } catch (e) {} RT.offline = false; RT.at = 0; rtLoad(true); })();
+if (rtKey() && location.hash !== "#trades-demo") rtLoad(true);
 
 setInterval(() => { if (!document.hidden) load(false); }, 300000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D.asOf && Date.now() / 1000 - D.asOf > 600) load(false); });
