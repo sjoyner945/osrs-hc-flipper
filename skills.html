@@ -74,14 +74,14 @@ button.small { font: 600 .9rem var(--body); padding: 8px 12px; border-radius: 8p
       <label>Current XP <input id="curXp" inputmode="numeric" autocomplete="off"></label>
       <label>Target level <input id="target" inputmode="numeric" autocomplete="off" value="70"></label>
       <label>Prices <select id="mode"><option value="patient">Patient: bid to buy, list to sell</option><option value="quick">Quick: buy and sell instantly</option></select></label>
-      <label>Smallest market (a day) <input id="minVol" inputmode="numeric" autocomplete="off" value="300"></label>
+      <label>Days to train over <input id="days" inputmode="numeric" autocomplete="off" value="7"></label>
     </div>
     <div class="facts" id="facts"></div>
   </section>
 
   <section class="panel" id="planBox"><h2>The plan</h2><div id="plan" class="status">Loading prices…</div></section>
   <section class="panel"><h2>Every method</h2>
-    <p class="note">Cost per XP at the chosen prices (green: you make money). Faded rows trade too little to rely on (fewer than the smallest market a day). ★ the method the plan uses.</p>
+    <p class="note">Cost per XP at the chosen prices (green: you make money). "Market a day" is how many you could make a day if you were the whole market; the plan takes at most a quarter of it each day. Faded rows trade too little to plan on. ★ the plan uses it.</p>
     <div class="tbl"><table><thead><tr><th>Lvl</th><th>Method</th><th class="num">XP</th><th class="num">Cost each</th><th class="num">gp / XP</th><th class="num">Market a day</th></tr></thead><tbody id="all"></tbody></table></div>
   </section>
   <p class="note" id="foot"></p>
@@ -212,30 +212,35 @@ function cost(r, L) {
 }
 
 // ---------- plan ----------
+// From the current XP to the target, level by level: the cheapest method open at that level that still has room, where
+// a method's room is a quarter of its market a day over the days chosen (so a small, profitable market is used up to
+// what it can take, and the rest goes to the next cheapest). Methods with room for fewer than 20 actions are skipped.
+const SHARE = 0.25, MIN_ACTS = 20;
 function plan() {
   const sk = SKILLS[S.skill], cur = Math.max(0, +String($("curXp").value).replace(/[, ]/g, "") || 0);
-  const target = Math.min(99, Math.max(2, +$("target").value || 70)), minVol = Math.max(0, +$("minVol").value || 0);
+  const target = Math.min(99, Math.max(2, +$("target").value || 70)), days = Math.max(1, +$("days").value || 7);
   const curL = levelOf(cur), goal = xpFor(target);
-  try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), minVol })); } catch (e) {}
-  // every method at the highest level it'll be used at, for the table
+  try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), days })); } catch (e) {}
+  const room = (c) => Math.floor(c.perDay * SHARE * days);
   const all = sk.recipes.map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
-  // level by level from now to the target: the cheapest method open at that level whose market is big enough
-  const stages = []; let xp = cur;
-  for (let L = curL; L < target && xp < goal; L++) {
-    const ok = sk.recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && c.perDay >= minVol);
-    if (!ok.length) { stages.push({ L, L2: L + 1, none: true }); xp = xpFor(L + 1); continue; }
-    const best = ok.reduce((a, b) => b.per < a.per ? b : a);
-    const end = Math.min(goal, xpFor(L + 1)), need = end - xp;
+  const stages = [], usedN = new Map(); let xp = cur, guard = 0;
+  while (xp < goal && guard++ < 500) {
+    const L = levelOf(xp), lvlEnd = Math.min(goal, xpFor(L + 1));
+    const ok = sk.recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && room(c) - (usedN.get(c.r) || 0) >= MIN_ACTS);
+    if (!ok.length) { const last = stages[stages.length - 1]; if (last && last.none) last.L2 = L + 1; else stages.push({ L, L2: L + 1, none: true }); xp = lvlEnd; continue; }
+    const c = ok.reduce((a, b) => b.per < a.per ? b : a), left = room(c) - (usedN.get(c.r) || 0);
+    const n = Math.min(left, Math.ceil((lvlEnd - xp) / c.xp)), gain = Math.min(lvlEnd - xp, n * c.xp);
+    usedN.set(c.r, (usedN.get(c.r) || 0) + n);
     const last = stages[stages.length - 1];
-    if (last && !last.none && last.c.r === best.r) { last.L2 = L + 1; last.need += need; } else stages.push({ L, L2: L + 1, c: best, need });
-    xp = end;
+    if (last && !last.none && last.c.r === c.r) { last.n += n; last.xpTo = xp + gain; } else stages.push({ L, c, n, xpFrom: xp, xpTo: xp + gain });
+    xp += gain;
   }
-  for (const s of stages) if (!s.none) { s.n = Math.ceil(s.need / s.c.xp); s.total = s.n * s.c.net; s.days = s.n / Math.max(1, s.c.perDay); }
+  for (const s of stages) if (!s.none) { s.L2 = s.xpTo >= goal ? target : levelOf(s.xpTo); s.total = s.n * s.c.net; s.days = s.n / Math.max(1, s.c.perDay * SHARE); }
   const used = new Set(stages.filter((s) => !s.none).map((s) => s.c.r));
-  render(sk, cur, curL, target, goal, stages, all, used, minVol);
+  render(sk, cur, curL, target, goal, stages, all, used, room);
 }
 
-function render(sk, cur, curL, target, goal, stages, all, used, minVol) {
+function render(sk, cur, curL, target, goal, stages, all, used, room) {
   const need = Math.max(0, goal - cur), real = stages.filter((s) => !s.none);
   const tot = real.reduce((a, s) => a + s.total, 0), acts = real.reduce((a, s) => a + s.n, 0);
   $("facts").innerHTML = "<span>" + sk.name + " <b>" + curL + "</b> (" + fmt(cur) + " XP)</span><span>Level " + target + " needs <b>" + fmt(need) + "</b> more XP</span>"
@@ -246,14 +251,14 @@ function render(sk, cur, curL, target, goal, stages, all, used, minVol) {
       + '<div class="stat"><div class="k">Actions</div><div class="v">' + fmt(acts) + '</div></div>'
       + '<div class="stat"><div class="k">Average gp / XP</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + (need ? (tot / need).toFixed(1) : "–") + '</div></div></div>';
     for (const s of stages) {
-      if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + '→' + s.L2 + '</span> nothing trades enough at this level</h3><p class="note">Lower "Smallest market" to see the thin options.</p></div>'; continue; }
+      if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span> nothing trades enough at these levels</h3><p class="note">More days gives the small markets more room.</p></div>'; continue; }
       const c = s.c, buy = [], extra = [];
       for (const ch of c.chosen) { for (const [n, q] of ch.w.items) { const p = P(n); buy.push("<li>" + fmt(Math.ceil(s.n * q)) + " × " + esc(n) + " at about <span class='mono'>" + fmt(buyAt(p)) + "</span></li>"); }
         if (ch.w.how) extra.push(ch.w.how); if (ch.w.fee) extra.push("tanning fees about " + gp(ch.w.fee * s.n)); }
       const sells = c.sold.map((x) => "<li>" + esc(x.share < 1 ? "as " + x.n + " (" + fmt(Math.ceil(s.n * x.share)) + ")" : fmt(s.n) + " × " + x.n) + " at about <span class='mono'>" + fmt(sellAt(x.p)) + "</span> · " + fmt(x.p.vol) + " trade a day</li>").join("");
       h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span>' + esc(c.r.name) + ' <span class="note">' + fmt(s.n) + ' × ' + (+c.xp.toFixed(1)) + ' XP</span></h3>'
         + '<div class="facts" style="margin:0"><span>' + (c.net <= 0 ? "Profit" : "Cost") + ' each <b class="' + (c.net <= 0 ? "pos" : "") + '">' + gp(Math.abs(c.net)) + '</b></span><span>gp / XP <b class="' + (c.per <= 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</b></span><span>Stage ' + (s.total <= 0 ? "profit" : "cost") + ' <b class="' + (s.total <= 0 ? "pos" : "") + '">' + gp(Math.abs(s.total)) + '</b></span>'
-        + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (s.days > 1 ? ' <span class="warn">(' + s.days.toFixed(1) + ' days of it: buy and sell in batches)</span>' : '') + '</span></div>'
+        + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (s.days > 1 ? ' <span class="warn">(about ' + Math.ceil(s.days) + ' days at a quarter of the market: buy and sell in batches)</span>' : '') + '</span></div>'
         + '<div><b>Buy</b><ul>' + buy.join("") + '</ul></div><div><b>Sell</b><ul>' + sells + '</ul></div>'
         + (extra.length || c.tools.length ? '<p class="note">' + esc([...new Set(extra)].join("; ")) + (c.tools.length ? (extra.length ? ". " : "") + "Have: " + esc(c.tools.join(", ")) : "") + '</p>' : "")
         + (c.r.sell ? '<p class="note">' + esc(c.r.sell) + '</p>' : "") + '</div>';
@@ -262,7 +267,7 @@ function render(sk, cur, curL, target, goal, stages, all, used, minVol) {
     if (prof.length) h += '<p class="note"><b>Also profitable</b> (small markets, so side batches only): ' + prof.map((c) => esc(c.r.name) + " (level " + c.r.lvl + ", " + gp(-c.net) + " profit each, " + fmt(c.perDay) + " a day)").join("; ") + "</p>";
     $("plan").innerHTML = h;
   }
-  $("all").innerHTML = all.sort((a, b) => a.r.lvl - b.r.lvl || a.per - b.per).map((c) => '<tr class="' + (c.perDay < minVol ? "thin" : "") + (used.has(c.r) ? " best" : "") + '"><td>' + c.r.lvl + '</td><td>' + (used.has(c.r) ? "★ " : "") + esc(c.r.name) + '</td><td class="num">' + (+c.xp.toFixed(1)) + '</td><td class="num">' + gp(c.net) + '</td><td class="num ' + (c.per < 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</td><td class="num">' + fmt(c.perDay) + '</td></tr>').join("");
+  $("all").innerHTML = all.sort((a, b) => a.r.lvl - b.r.lvl || a.per - b.per).map((c) => '<tr class="' + (room(c) < MIN_ACTS ? "thin" : "") + (used.has(c.r) ? " best" : "") + '"><td>' + c.r.lvl + '</td><td>' + (used.has(c.r) ? "★ " : "") + esc(c.r.name) + '</td><td class="num">' + (+c.xp.toFixed(1)) + '</td><td class="num">' + gp(c.net) + '</td><td class="num ' + (c.per < 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</td><td class="num">' + fmt(c.perDay) + '</td></tr>').join("");
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ago = (t) => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + "m ago" : Math.round(m / 60) + "h ago"; };
@@ -279,7 +284,7 @@ function tabs() {
 async function start() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("hcskills") || "{}"); } catch (e) {}
   S.skill = SKILLS[saved.skill] ? saved.skill : "herblore";
-  if (saved.acct) $("acct").value = saved.acct; if (saved.target) $("target").value = saved.target; if (saved.mode) $("mode").value = saved.mode; if (saved.minVol != null) $("minVol").value = saved.minVol;
+  if (saved.acct) $("acct").value = saved.acct; if (saved.target) $("target").value = saved.target; if (saved.mode) $("mode").value = saved.mode; if (saved.days) $("days").value = saved.days;
   tabs();
   try {
     const [map, d24, lat, hs] = await Promise.all([fetch(MAP).then((r) => r.json()), fetch(HC + "24h").then((r) => r.json()), fetch(HC + "latest").then((r) => r.json()),
@@ -291,7 +296,7 @@ async function start() {
     fillXp(); plan();
   } catch (e) { $("plan").textContent = "Couldn't load the prices: " + e.message; }
 }
-for (const id of ["curXp", "target", "mode", "minVol"]) $(id).addEventListener("change", plan);
+for (const id of ["curXp", "target", "mode", "days"]) $(id).addEventListener("change", plan);
 $("acct").addEventListener("change", () => { fillXp(); plan(); });
 start();
 window.SKILLDBG = { S, SKILLS, P, cost };
