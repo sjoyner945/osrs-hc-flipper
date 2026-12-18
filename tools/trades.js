@@ -356,7 +356,11 @@ function adviseOffer(o, r, now, alt, net, rule) {
     // rule.worth: only raise if the item is still worth at least half the profit planned when the bid was placed (r.p4h
     // vs o.p4h); otherwise move to the free pick if there is one. rule.cap: never raise above where sellers have mostly
     // been over the past 4 hours (r.lo4, the median sellers' price) plus 1% (at least 2 gp).
-    if (since >= STALL && r.buy > o.price && (rule.worth || rule.cap || rule.rel)) {
+    // Dec 18 (Sam: "asking me to raise on my own bids", Rune pickaxe 23,139 -> 23,140): the screener bids 1 gp over the
+    // latest trades, and when those trades were at our own price they were most likely our own fills, so a 1 gp raise
+    // from 100 gp up would only outbid ourselves: no raise
+    const up = r.buy > o.price && !(o.price >= 100 && r.buy - o.price <= 1);
+    if (since >= STALL && up && (rule.worth || rule.cap || rule.rel)) {
       // rule.rel (Sam, Dec 10): judge the raise against the market, not the item's past: if the best free pick is worth
       // more than this item at its new bid, switch to it instead of raising
       if (rule.rel && alt && alt.p4h > (r.p4h || 0) * (rule.relBy || 1))
@@ -368,9 +372,10 @@ function adviseOffer(o, r, now, alt, net, rule) {
       const cap = rule.cap && r.lo4 > 0 ? Math.round(Math.max(r.lo4 * 1.01, r.lo4 + 2)) : Infinity, to = Math.min(r.buy, cap);
       if (to > o.price) return { act: "raise", price: to, text: "Not filling for " + m(since) + "m: raise the bid to " + to.toLocaleString("en-GB") + (to < r.buy ? " (not the screener's " + r.buy.toLocaleString("en-GB") + ": sellers have mostly been at ~" + Math.round(r.lo4).toLocaleString("en-GB") + " over 4h)" : "") + " (still ~" + Math.round(net(r.sell, o.id) - to) + " margin each)" };
       // capped at or below the current bid: fall through to the switch and keep rules
-    } else if (since >= STALL && r.buy > o.price) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: " + (exact ? "raise the bid to " : "if your bid is below " + r.buy.toLocaleString("en-GB") + ", raise it to ") + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
+    } else if (since >= STALL && up) return { act: "raise", price: r.buy, text: "Not filling for " + m(since) + "m: " + (exact ? "raise the bid to " : "if your bid is below " + r.buy.toLocaleString("en-GB") + ", raise it to ") + r.buy.toLocaleString("en-GB") + " (still ~" + Math.round(net(r.sell, o.id) - r.buy) + " margin each)" };
     if (since >= SWAP && alt && alt.p4h > (r.p4h || 0) * 1.5) return { act: "switch", alt, text: "Not filling for " + m(since) + "m at a fair bid: cancel" + (o.qty ? " the rest" : "") + " and try " + altTxt };
     if (since < STALL) return { act: "keep", text: o.qty ? "Filling: last fill " + m(since) + "m ago" : "Placed " + m(since) + "m ago" };
+    if (r.buy > o.price) return { act: "keep", text: "Your bid is the top bid: the screener's " + r.buy.toLocaleString("en-GB") + " is just 1 gp over the latest trades, which were at your price (most likely your own fills); give it time" };
     return { act: "keep", text: "Slow, but your bid is at or above the screener's (" + r.buy.toLocaleString("en-GB") + "); give it time" };
   }
   // selling, live at every look (Dec 8, Sam): keep the listing at the screener's current list price (what buyers paid in

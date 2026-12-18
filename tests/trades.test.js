@@ -456,3 +456,10 @@ test("dropShotDupes: a screenshot trade goes once RuneLite records the same trad
   assert.deepEqual(T.dropShotDupes([shot]).map((o) => o.uuid), ["man-1"]);
   assert.deepEqual(T.dropShotDupes([shot, Object.assign({}, real, { acct: "Hal Raiser" })]).length, 2);   // other account: both kept
 });
+
+test("adviseOffer: no 1 gp raise over our own bid from 100 gp up", () => {
+  const r = { buy: 23140, sell: 24500, ok: true, p4h: 1000 }, o = { id: "1", buy: true, price: 23139, qty: 4, asked: 10, start: 0, at: 0, listed: true };
+  assert.equal(T.adviseOffer(o, r, 7200, null, null, {}).act, "keep");
+  assert.equal(T.adviseOffer(Object.assign({}, o, { price: 23000 }), r, 7200, null, null, {}).act, "raise");
+  assert.equal(T.adviseOffer(Object.assign({}, o, { price: 12 }), Object.assign({}, r, { buy: 13, sell: 20 }), 7200, null, null, {}).act, "raise");
+});

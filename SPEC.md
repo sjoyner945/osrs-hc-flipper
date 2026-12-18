@@ -948,3 +948,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   carries out its advice: new price, switch, cancel, bid placed on an empty slot's pick, listed what was bought, or
   collected a sale (and bid the next pick). The slot changes, timed now, and the account's cash (when entered) moves by
   what the game takes or gives back: a bid's coins, the unfilled part of a cancelled or changed bid, a sale after tax.
+- Dec 18, 2026: no 1 gp raise on a bid of 100 gp or more (`adviseOffer`). The screener bids 1 gp over the latest
+  trades; when those were at our own price they were most likely our own fills, so the advice was to outbid ourselves
+  (Rune pickaxe 23,139 → 23,140, Blighted ancient ice 901 → 902). The slot now says the bid is the top bid.
