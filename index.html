@@ -277,7 +277,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .geslot.st-empty .gname { color: #c9b591; } .geslot .gempty { color: #8a7a5e; font-size: .78rem; align-self: center; }
 .gedetail { margin-top: 8px; padding: 8px 10px; background: #2a241b; border: 1px solid #1a150e; border-radius: 4px; color: #e9dcc0; font-size: .85rem; display: grid; gap: 6px; }
 .gedetail[hidden] { display: none; }
-.gdbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.gdbtns { display: flex; flex-wrap: wrap; gap: 6px; } .gdbtns .donebtn { background: #2e6b2e; color: #fff; border-color: #1d4a1d; }
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
 #offList[hidden] { display: none; }
@@ -428,7 +428,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261217a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261218c"></script>
+<script src="ge-shot.js?v=20261218d"></script>
 <script src="tools/trades.js?v=20261218b"></script>
 <script>
 {
@@ -1702,7 +1702,7 @@ function renderOffers() {
       : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
       : adv.act === "cancel" ? (bought ? "Cancel, list " + bought : "Cancel") : "";
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
@@ -1771,8 +1771,8 @@ function renderOffers() {
           detail.appendChild(act);
           const w = mk("p", "gdwhy", x.why); detail.appendChild(w);
           const btns = mk("div", "gdbtns");
-          if ((x.cls === "adj" || x.cls === "bad") && !x.alt && x.price && x.price !== x.o.price) { const nb = mk("button", "lockbtn", "Done: now at " + full(x.price)); nb.type = "button";
-            nb.addEventListener("click", () => setSlot(a, i, { price: x.price, approx: false }, x.name + " now at " + full(x.price))); btns.appendChild(nb); }
+          const dn = doneOf(x); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
+            nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash)); btns.appendChild(nb); }
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
           const db = mk("button", "lockbtn", x.dis ? "Undo" : "Not for flipping"); db.type = "button";
           db.addEventListener("click", () => { const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
@@ -1782,8 +1782,8 @@ function renderOffers() {
           t.append(" · next pick for this slot"); detail.appendChild(t);
           detail.appendChild(mk("div", "gdact", "Bid " + full(n.buy) + " × " + n.q.toLocaleString("en-GB") + " (" + gp(n.q * n.buy) + "), list at " + full(n.sell)));
           detail.appendChild(mk("p", "gdwhy", "≈" + gp(n.p4h) + " per " + fillHours() + "h. From Buy now, sized to " + a + "'s cash; neither account has an offer in this item."));
-          const btns = mk("div", "gdbtns"), pb = mk("button", "lockbtn", "I placed this bid"); pb.type = "button";
-          pb.addEventListener("click", () => setSlot(a, i, { id: String(n.id), name: n.name, buy: true, qty: 0, asked: n.q, price: n.buy, approx: false }, "Added: buy " + n.q.toLocaleString("en-GB") + " " + n.name + " at " + full(n.buy)));
+          const btns = mk("div", "gdbtns"), pb = mk("button", "lockbtn donebtn", "Done: bid placed"); pb.type = "button";
+          pb.addEventListener("click", () => setSlot(a, i, { id: String(n.id), name: n.name, buy: true, qty: 0, asked: n.q, price: n.buy, approx: false }, "Bid " + n.q.toLocaleString("en-GB") + " " + n.name + " at " + full(n.buy), -n.q * n.buy));
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.append(pb, eb2); detail.appendChild(btns);
         } else { detail.appendChild(mk("p", "gdwhy", "Empty slot. No pick left for it: more free slots or cash in the settings gives more picks."));
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); detail.appendChild(eb2); }
@@ -2009,10 +2009,36 @@ function editSlots(a) {
     : { slot: i, side: "buy", id: "", name: "", qty: 0, asked: null, price: null, keep: true }) };
   RT.slotOpen = null; renderOffers();
 }
-// one slot changed with one tap (Done at the new price, or a pick's bid placed)
-function setSlot(a, i, fields, msg) {
-  const sl = boardSlots(a); sl[i] = fields ? Object.assign({ slot: i }, sl[i] || {}, fields) : null;
-  saveSlots(a, Math.floor(Date.now() / 1000), sl.filter((x) => x && x.id && x.asked > 0), null); toast(msg);
+// Dec 18 (Sam: "a way to say done on a new slot suggestion ... and adjust cash"): one tap when the advice is done in the
+// game. The slot changes (a new item or price, or cleared), timed now, and the account's cash moves by what the game
+// would take or give back: a bid takes its coins, a cancelled or lowered bid gives the unfilled part back, a sale
+// collected gives its takings after tax. Cash only moves if the account's cash box has a number in it.
+function setSlot(a, i, fields, msg, cash) {
+  const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
+  sl[i] = fields ? Object.assign({ slot: i }, fields.id && sl[i] && String(fields.id) !== sl[i].id ? {} : sl[i] || {}, fields) : null;
+  const raw = acctCashRaw(); let cashMsg = "";
+  if (cash && raw[a] != null && String(raw[a]).trim() !== "") { const v = Math.max(0, Math.round(amount(raw[a]) + cash)); sharedSet("acctCash", Object.assign({}, raw, { [a]: String(v) })); syncCashFree(); cashMsg = " · cash now " + full(v); }
+  saveSlots(a, t, sl.filter((x) => x && x.id && x.asked > 0), null);
+  toast("Done at " + new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ": " + msg + cashMsg);
+}
+// what "Done" means for a slot's advice: the slot after it, and the change in cash
+function doneOf(x) {
+  const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
+  if (x.cls === "dis") return null;
+  if (x.done) {
+    if (o.buy) return x.listAt ? { label: "Done: listed " + n(o.asked) + " at " + full(x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + n(o.asked) + " " + x.name + " at " + full(x.listAt), cash: 0 } : null;
+    const got = o.asked * net(o.price, o.id);
+    if (x.alt) return { label: "Done: collected, bid " + x.alt.name, slot: { id: String(x.alt.id), name: x.alt.name, buy: true, qty: 0, asked: x.alt.q, price: x.alt.buy, approx: false },
+      msg: "sold " + x.name + ", bid " + n(x.alt.q) + " " + x.alt.name + " at " + full(x.alt.buy), cash: got - x.alt.q * x.alt.buy };
+    return { label: "Done: collected", slot: null, msg: "sold " + x.name, cash: got };
+  }
+  if (x.act === "switch" && x.alt) { const p = x.price || x.alt.buy;
+    return { label: "Done: switched to " + x.alt.name, slot: { id: String(x.alt.id), name: x.alt.name, buy: true, qty: 0, asked: x.alt.q, price: p, approx: false },
+      msg: "bid " + n(x.alt.q) + " " + x.alt.name + " at " + full(p) + (o.buy && o.qty ? " (list the " + n(o.qty) + " " + x.name + " bought)" : ""), cash: (o.buy ? left * o.price : 0) - x.alt.q * p }; }
+  if (x.act === "cancel") return { label: "Done: cancelled", slot: null, msg: "cancelled " + x.name + (o.buy && o.qty ? " (list the " + n(o.qty) + " bought)" : ""), cash: o.buy ? left * o.price : 0 };
+  if ((x.act === "raise" || x.act === "lower") && x.price && x.price !== o.price)
+    return { label: "Done: changed to " + full(x.price), slot: { price: x.price, approx: false }, msg: x.name + " now at " + full(x.price), cash: o.buy ? -left * (x.price - o.price) : 0 };
+  return null;
 }
 // Dec 17 (Sam: Buy now sized picks to 10m he didn't have): with two accounts, Cash free is the total of the cash entered
 // in the accounts' boxes, so the whole Buy now list is sized to real cash

@@ -944,5 +944,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the white cake picture beside them), and a mark after the coin number (a bit of the coin picture) is dropped.
 - Dec 18, 2026: slots can be changed by hand. Each account's "Edit slots" (and Edit in a slot's panel) opens its 8 slots
   as the board shows them, to fix an item, side, fill, quantity or price, add an offer or clear a slot; Save stores them
-  like a screenshot (mobileSlots, timed now), and newer RuneLite data still wins. One-tap buttons: "Done: now at X" when
-  the advice was a new price, and "I placed this bid" on an empty slot's pick.
+  like a screenshot (mobileSlots, timed now), and newer RuneLite data still wins. A green Done button in a slot's panel
+  carries out its advice: new price, switch, cancel, bid placed on an empty slot's pick, listed what was bought, or
+  collected a sale (and bid the next pick). The slot changes, timed now, and the account's cash (when entered) moves by
+  what the game takes or gives back: a bid's coins, the unfilled part of a cancelled or changed bid, a sale after tax.
