@@ -180,6 +180,10 @@ const CRAFTING = [
   jewel(55, "Dragonstone ring", 100, "Dragonstone", "Ring mould"), jewel(72, "Dragon necklace", 105, "Dragonstone", "Necklace mould"),
   ...[["Water", 54, 100], ["Earth", 58, 112.5], ["Fire", 62, 125], ["Air", 66, 137.5]].map(([e, lvl, xp]) => ({ lvl, name: e + " battlestaff", xp, ins: [[way([["Battlestaff", 1]])], [way([[e + " orb", 1]])]], out: [[[e + " battlestaff", 1]]] })),
  ]);
+// rough seconds per action, banking included: mixing a potion 1.5 (+0.75 to clean a grimy herb), tar 2.2, crafting 2.2,
+// cutting a gem or making a battlestaff 1.5
+for (const r of HERBLORE) r.secs = /tar/.test(r.name) ? 2.2 : 1.5;
+for (const r of CRAFTING) r.secs = /^Cut |battlestaff/.test(r.name) ? 1.5 : 2.2;
 const SKILLS = { herblore: { name: "Herblore", recipes: HERBLORE }, crafting: { name: "Crafting", recipes: CRAFTING } };
 
 // ---------- costing ----------
@@ -210,8 +214,8 @@ function cost(r, L) {
     earn += best.v; sold.push(best); if (best === sold[0]) perDay = Math.min(perDay, best.d);
   }
   if (missing.length || !sold.length) return null;
-  const net = spend - earn;
-  return { r, net, spend, xp, per: net / xp, perDay, chosen, sold, tools: [...tools] };
+  const net = spend - earn, secs = (r.secs || 2) + chosen.reduce((a, b) => a + (b.w.xp && /clean/.test(b.w.how) ? 0.75 : b.w.xp ? 1.2 : 0), 0);
+  return { r, net, spend, xp, per: net / xp, perDay, chosen, sold, tools: [...tools], secs };
 }
 
 // ---------- plan ----------
@@ -248,13 +252,14 @@ function plan() {
 
 function render(sk, cur, curL, target, goal, stages, all, used, room) {
   const need = Math.max(0, goal - cur), real = stages.filter((s) => !s.none);
-  const tot = real.reduce((a, s) => a + s.total, 0), acts = real.reduce((a, s) => a + s.n, 0);
+  const tot = real.reduce((a, s) => a + s.total, 0), acts = real.reduce((a, s) => a + s.n, 0), hrs = real.reduce((a, s) => a + s.n * s.c.secs, 0) / 3600;
   $("facts").innerHTML = "<span>" + sk.name + " <b>" + curL + "</b> (" + fmt(cur) + " XP)</span><span>Level " + target + " needs <b>" + fmt(need) + "</b> more XP</span>"
     + (S.hsAt ? "<span>Hiscores read " + ago(S.hsAt) + "</span>" : "<span>Type your XP above (no hiscores yet)</span>");
   if (!need) { $("plan").innerHTML = "<p>Already level " + target + " or more.</p>"; }
   else {
     let h = '<div class="total"><div class="stat"><div class="k">' + (tot <= 0 ? "Profit" : "Total cost") + '</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + gp(Math.abs(tot)) + '</div></div>'
       + '<div class="stat"><div class="k">Actions</div><div class="v">' + fmt(acts) + '</div></div>'
+      + '<div class="stat"><div class="k">Time at the bank</div><div class="v">≈' + (hrs < 10 ? hrs.toFixed(1) : Math.round(hrs)) + 'h</div></div>'
       + '<div class="stat"><div class="k">Average gp / XP</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + (need ? (tot / need).toFixed(1) : "–") + '</div></div></div>';
     for (const s of stages) {
       if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span> nothing trades enough at these levels</h3><p class="note">More days gives the small markets more room.</p></div>'; continue; }
@@ -262,7 +267,7 @@ function render(sk, cur, curL, target, goal, stages, all, used, room) {
       for (const ch of c.chosen) { for (const [n, q] of ch.w.items) { const p = P(n); buy.push("<li>" + fmt(Math.ceil(s.n * q)) + " × " + esc(n) + " at about <span class='mono'>" + fmt(buyAt(p)) + "</span></li>"); }
         if (ch.w.how) extra.push(ch.w.how); if (ch.w.fee) extra.push("tanning fees about " + gp(ch.w.fee * s.n)); }
       const sells = c.sold.map((x) => "<li>" + esc(x.share < 1 ? "as " + x.n + " (" + fmt(Math.ceil(s.n * x.share)) + ")" : fmt(s.n) + " × " + x.n) + " at about <span class='mono'>" + fmt(sellAt(x.p)) + "</span> · " + fmt(x.p.vol) + " trade a day</li>").join("");
-      h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span>' + esc(c.r.name) + ' <span class="note">' + fmt(s.n) + ' × ' + (+c.xp.toFixed(1)) + ' XP</span></h3>'
+      h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span>' + esc(c.r.name) + ' <span class="note">' + fmt(s.n) + ' × ' + (+c.xp.toFixed(1)) + ' XP · ≈' + ((s.n * c.secs / 3600) < 10 ? (s.n * c.secs / 3600).toFixed(1) : Math.round(s.n * c.secs / 3600)) + 'h</span></h3>'
         + '<div class="facts" style="margin:0"><span>' + (c.net <= 0 ? "Profit" : "Cost") + ' each <b class="' + (c.net <= 0 ? "pos" : "") + '">' + gp(Math.abs(c.net)) + '</b></span><span>gp / XP <b class="' + (c.per <= 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</b></span><span>Stage ' + (s.total <= 0 ? "profit" : "cost") + ' <b class="' + (s.total <= 0 ? "pos" : "") + '">' + gp(Math.abs(s.total)) + '</b></span>'
         + (s.batch < s.n ? '<span>Batches of <b>' + fmt(s.batch) + '</b> (your cash)</span>' : '')
         + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (s.days > 1 ? ' <span class="warn">(about ' + Math.ceil(s.days) + ' days: buy, make and sell in batches)</span>' : '') + '</span></div>'
