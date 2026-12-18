@@ -1002,3 +1002,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (old checks) 7-8% ahead in about 6 runs of 10. The same check found Wednesday's set ahead of the sets it replaced
   (30 min 2.75m vs 2.53m, 1 hour 2.43m vs 2.04m, 2 hours 1.85m vs 1.59m) and last week's 1-hour step 4 fit behind it
   (2.28m), so 30 minutes to 4 hours are unchanged.
+- Dec 18, 2026 (Sam: "Add prayer and farming"). Skill planner tabs for Prayer and Farming (skills.html; XP from the same
+  hiscores). Prayer: every tradeable bone (and ashes for scattering) at a choice of place, "Prayer at": a gilded altar
+  with both burners lit (3.5× XP, about 1 marrentill a minute ≈ 1/24 per bone, ~2.5 s a bone), the Ectofuntus (4× XP,
+  ~7 s a bone) or burying/scattering (1×); nothing is sold, so cost() now takes recipes with no outputs. Farming: patches,
+  not the market, limit it, so it plans day by day (planRuns): one run of each kind of patch a day, every patch planted
+  with the highest-level tree the level allows; trees 5 patches (6 from 65, Farming Guild), fruit trees 5 (6 from 85);
+  each tree = sapling + the farmer's protection payment + 200 gp to clear it; XP = planting + checking health; fruit
+  trees also sell their 6 fruit. Shows days of runs instead of using "Days to train over". Herblore and Crafting plans
+  are unchanged (checked on the same prices).

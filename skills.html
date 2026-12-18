@@ -76,6 +76,7 @@ button.small { font: 600 .9rem var(--body); padding: 8px 12px; border-radius: 8p
       <label>Prices <select id="mode"><option value="patient">Patient: bid to buy, list to sell</option><option value="quick">Quick: buy and sell instantly</option></select></label>
       <label>Days to train over <input id="days" inputmode="numeric" autocomplete="off" value="7"></label>
       <label>Cash to train with <input id="cash" inputmode="text" autocomplete="off" value="2m"></label>
+      <label id="methodBox" hidden><span id="methodName">Method</span> <select id="method"></select></label>
     </div>
     <div class="facts" id="facts"></div>
   </section>
@@ -184,7 +185,39 @@ const CRAFTING = [
 // cutting a gem or making a battlestaff 1.5
 for (const r of HERBLORE) r.secs = /tar/.test(r.name) ? 2.2 : 1.5;
 for (const r of CRAFTING) r.secs = /^Cut |battlestaff/.test(r.name) ? 1.5 : 2.2;
-const SKILLS = { herblore: { name: "Herblore", recipes: HERBLORE }, crafting: { name: "Crafting", recipes: CRAFTING } };
+// Dec 18 (Sam: "Add prayer and farming").
+// Prayer: bones (and ashes) used up, nothing sold. Where: a gilded altar with both burners lit (3.5× XP; two marrentill
+// burn about a minute, ~24 bones), the Ectofuntus (4× XP, but grinding and worshipping is slow) or burying (1×).
+const BONES = [["Bones", 4.5], ["Wolf bones", 4.5], ["Monkey bones", 5], ["Bat bones", 5.3], ["Big bones", 15], ["Jogre bones", 15], ["Zogre bones", 22.5],
+  ["Shaikahan bones", 25], ["Babydragon bones", 30], ["Wyrm bones", 50], ["Wyvern bones", 72], ["Dragon bones", 72], ["Drake bones", 80], ["Fayrg bones", 84],
+  ["Lava dragon bones", 85], ["Raurg bones", 96], ["Hydra bones", 110], ["Dagannoth bones", 125], ["Ourg bones", 140], ["Superior dragon bones", 150, 70]];
+const ASHES = [["Fiendish ashes", 10], ["Vile ashes", 25], ["Malicious ashes", 65], ["Abyssal ashes", 85], ["Infernal ashes", 110]];
+const PRAYER = [].concat(
+  BONES.map(([b, xp, lvl]) => ({ method: "gilded", lvl: lvl || 1, name: b + " (gilded altar)", xp: xp * 3.5, secs: 2.5, out: [],
+    ins: [[way([[b, 1]])], [way([["Marrentill", 1 / 24]], { how: "keep both burners lit (about 1 marrentill a minute)" })]],
+    tools: ["a gilded altar (your house at 75 Construction, or a host's)", "Tinderbox"] })),
+  BONES.map(([b, xp, lvl]) => ({ method: "ecto", lvl: lvl || 1, name: b + " (Ectofuntus)", xp: xp * 4, secs: 7, out: [], ins: [[way([[b, 1]])]],
+    tools: ["Pots and buckets (they come back after each bone)"] })),
+  BONES.concat(ASHES).map(([b, xp, lvl]) => ({ method: "bury", lvl: lvl || 1, name: (/ashes/.test(b) ? "Scatter " : "Bury ") + b.toLowerCase(), xp, secs: 1.4, out: [], ins: [[way([[b, 1]])]] })));
+// Farming: XP comes from planting and checking trees, so it is limited by patches and growth, not the market. One action
+// is one tree: the sapling, the farmer's payment to protect it, and 200 gp to have the old tree cleared (or chop it).
+// Trees share 5 patches (6 with the Farming Guild at 65), fruit trees 5 (6 at 85); one run of each a day. Fruit trees
+// also give 6 fruit to sell.
+const PAY200 = { fee: 200 };
+const TREES = [[15, "Oak", 14, 467.3, [["Tomatoes(5)", 1]]], [30, "Willow", 25, 1456.5, [["Apples(5)", 1]]], [45, "Maple", 45, 3403.4, [["Oranges(5)", 1]]],
+  [60, "Yew", 81, 7069.9, [["Cactus spine", 10]]], [75, "Magic", 145.5, 13768.3, [["Coconut", 25]]]];
+const FRUIT = [[27, "Apple", 22, 1199.5, [["Sweetcorn", 9]], "Cooking apple"], [33, "Banana", 28, 1750.5, [["Apples(5)", 4]], "Banana"],
+  [39, "Orange", 35.5, 2470.2, [["Strawberries(5)", 3]], "Orange"], [42, "Curry", 40, 2906.9, [["Bananas(5)", 5]], "Curry leaf"],
+  [51, "Pineapple", 57, 4605.7, [["Watermelon", 10]], "Pineapple"], [57, "Papaya", 72, 6146.4, [["Pineapple", 10]], "Papaya fruit"],
+  [68, "Palm", 110.5, 10150.1, [["Coconut", 15]], "Coconut"], [81, "Dragonfruit", 140, 17335, [["Coconut", 15]], "Dragonfruit"]];
+const FARMING = TREES.map(([lvl, t, plant, check, pay]) => ({ lvl, name: t + " tree", xp: plant + check, secs: 90, pool: "tree", minActs: 1,
+    cap: (L) => L >= 65 ? 6 : 5, ins: [[way([[t + " sapling", 1]])], [way(pay, Object.assign({ how: "pay the farmer to protect each tree, and 200 gp to clear it (or chop it yourself)" }, PAY200))]], out: [], tools: ["Spade", "Rake"] }))
+  .concat(FRUIT.map(([lvl, t, plant, check, pay, fruit]) => ({ lvl, name: t + " tree", xp: plant + check, secs: 90, pool: "fruit", minActs: 1,
+    cap: (L) => L >= 85 ? 6 : 5, ins: [[way([[t + " sapling", 1]])], [way(pay, Object.assign({ how: "pay the farmer to protect each tree, and 200 gp to clear it (or chop it yourself)" }, PAY200))]],
+    out: [[[fruit, 6]]], sell: "Pick the 6 fruit before clearing the tree (a little extra XP) and sell them", tools: ["Spade", "Rake"] })));
+const SKILLS = { herblore: { name: "Herblore", recipes: HERBLORE }, crafting: { name: "Crafting", recipes: CRAFTING },
+  prayer: { name: "Prayer", recipes: PRAYER, choose: [["gilded", "Gilded altar (3.5× XP)"], ["ecto", "Ectofuntus (4× XP, slower)"], ["bury", "Bury or scatter (1× XP)"]] },
+  farming: { name: "Farming", recipes: FARMING, timeLabel: "Time on runs", runs: true } };
 
 // ---------- costing ----------
 // for one recipe at level L: the cheapest way to get each input, the best way to sell each output, the cost of one
@@ -213,9 +246,9 @@ function cost(r, L) {
     if (!best) continue; best.d = cap;
     earn += best.v; sold.push(best); if (best === sold[0]) perDay = Math.min(perDay, best.d);
   }
-  if (missing.length || !sold.length) return null;
+  if (missing.length || (r.out.length && !sold.length)) return null;
   const net = spend - earn, secs = (r.secs || 2) + chosen.reduce((a, b) => a + (b.w.xp && /clean/.test(b.w.how) ? 0.75 : b.w.xp ? 1.2 : 0), 0);
-  return { r, net, spend, xp, per: net / xp, perDay, chosen, sold, tools: [...tools], secs };
+  return { r, net, spend, xp, per: net / xp, perDay, chosen, sold, tools: [...tools], secs, cap: r.cap ? r.cap(L) : Infinity };
 }
 
 // ---------- plan ----------
@@ -228,29 +261,55 @@ function plan() {
   const sk = SKILLS[S.skill], cur = Math.max(0, +String($("curXp").value).replace(/[, ]/g, "") || 0);
   const target = Math.min(99, Math.max(2, +$("target").value || 70)), days = Math.max(1, +$("days").value || 7);
   const curL = levelOf(cur), goal = xpFor(target);
-  try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), days, cash: $("cash").value })); } catch (e) {}
+  try { localStorage.setItem("hcskills", JSON.stringify({ skill: S.skill, acct: $("acct").value, target, mode: MODE(), days, cash: $("cash").value, method: $("method").value })); } catch (e) {}
+  const recipes = sk.choose ? sk.recipes.filter((r) => r.method === $("method").value) : sk.recipes;
   // a day's room: a quarter of the market, and no more than the cash buys in one go (bought, made and sold once a day)
   const cash = amount($("cash").value) || 2e6;
-  const room = (c) => Math.floor(Math.min(c.perDay * SHARE, c.spend > 0 ? cash / c.spend : Infinity) * days);
-  const all = sk.recipes.map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
+  // (Farming: also no more trees a day than patches, one run a day; trees of one kind of patch share them)
+  const perDayOf = (c) => Math.min(c.perDay * SHARE, c.spend > 0 ? cash / c.spend : Infinity, c.cap);
+  const room = (c) => Math.floor(perDayOf(c) * days), key = (r) => r.pool || r;
+  const all = recipes.map((r) => cost(r, Math.max(r.lvl, Math.min(target, 99)))).filter(Boolean);
+  if (sk.runs) return planRuns(sk, cur, curL, target, goal, recipes, all, room);
   const stages = [], usedN = new Map(); let xp = cur, guard = 0;
   while (xp < goal && guard++ < 500) {
     const L = levelOf(xp), lvlEnd = Math.min(goal, xpFor(L + 1));
-    const ok = sk.recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && room(c) - (usedN.get(c.r) || 0) >= MIN_ACTS);
+    const ok = recipes.filter((r) => r.lvl <= L).map((r) => cost(r, L)).filter((c) => c && room(c) - (usedN.get(key(c.r)) || 0) >= (c.r.minActs || MIN_ACTS));
     if (!ok.length) { const last = stages[stages.length - 1]; if (last && last.none) last.L2 = L + 1; else stages.push({ L, L2: L + 1, none: true }); xp = lvlEnd; continue; }
-    const c = ok.reduce((a, b) => b.per < a.per ? b : a), left = room(c) - (usedN.get(c.r) || 0);
+    const c = ok.reduce((a, b) => b.per < a.per ? b : a), left = room(c) - (usedN.get(key(c.r)) || 0);
     const n = Math.min(left, Math.ceil((lvlEnd - xp) / c.xp)), gain = Math.min(lvlEnd - xp, n * c.xp);
-    usedN.set(c.r, (usedN.get(c.r) || 0) + n);
+    usedN.set(key(c.r), (usedN.get(key(c.r)) || 0) + n);
     const last = stages[stages.length - 1];
     if (last && !last.none && last.c.r === c.r) { last.n += n; last.xpTo = xp + gain; } else stages.push({ L, c, n, xpFrom: xp, xpTo: xp + gain });
     xp += gain;
   }
-  for (const s of stages) if (!s.none) { s.L2 = s.xpTo >= goal ? target : levelOf(s.xpTo); s.total = s.n * s.c.net; s.days = s.n / Math.max(1, Math.min(s.c.perDay * SHARE, s.c.spend > 0 ? cash / s.c.spend : Infinity)); s.batch = Math.min(s.n, Math.floor(s.c.spend > 0 ? cash / s.c.spend : s.n)); }
+  for (const s of stages) if (!s.none) { s.L2 = s.xpTo >= goal ? target : levelOf(s.xpTo); s.total = s.n * s.c.net; s.days = s.n / Math.max(sk.runs ? 0.01 : 1, perDayOf(s.c)); s.batch = Math.min(s.n, Math.floor(s.c.spend > 0 ? cash / s.c.spend : s.n)); }
   const used = new Set(stages.filter((s) => !s.none).map((s) => s.c.r));
   render(sk, cur, curL, target, goal, stages, all, used, room);
 }
 
-function render(sk, cur, curL, target, goal, stages, all, used, room) {
+// Farming (Dec 18): patches, not the market, are the limit, so day by day: one run of each kind of patch, every patch
+// planted with the best tree the level allows (most XP), until the target. Stages group the days on one tree.
+function planRuns(sk, cur, curL, target, goal, recipes, all, room) {
+  const stages = [], last = {}; let xp = cur, day = 0;
+  while (xp < goal && day < 730) {
+    day++; const L = levelOf(xp);
+    for (const pool of [...new Set(recipes.map((r) => r.pool))]) {
+      const ok = recipes.filter((r) => r.pool === pool && r.lvl <= L).map((r) => cost(r, L)).filter(Boolean);
+      if (!ok.length) continue;
+      const c = ok.reduce((a, b) => b.r.lvl > a.r.lvl ? b : a), n = c.cap, gain = n * c.xp;
+      const st = last[pool];
+      if (st && st.c.r === c.r && st.c.cap === c.cap) { st.n += n; st.days++; st.xpTo += gain; }
+      else { last[pool] = { L, c, n, days: 1, xpFrom: xp, xpTo: xp + gain, pool }; stages.push(last[pool]); }
+      xp += gain;
+    }
+    if (!stages.length) break;
+  }
+  for (const s of stages) { s.L2 = Math.min(target, levelOf(s.xpTo)); s.total = s.n * s.c.net; s.batch = s.n; }
+  const used = new Set(stages.map((s) => s.c.r));
+  render(sk, cur, curL, target, goal, stages, all, used, room, day);
+}
+
+function render(sk, cur, curL, target, goal, stages, all, used, room, runDays) {
   const need = Math.max(0, goal - cur), real = stages.filter((s) => !s.none);
   const tot = real.reduce((a, s) => a + s.total, 0), acts = real.reduce((a, s) => a + s.n, 0), hrs = real.reduce((a, s) => a + s.n * s.c.secs, 0) / 3600;
   $("facts").innerHTML = "<span>" + sk.name + " <b>" + curL + "</b> (" + fmt(cur) + " XP)</span><span>Level " + target + " needs <b>" + fmt(need) + "</b> more XP</span>"
@@ -258,28 +317,30 @@ function render(sk, cur, curL, target, goal, stages, all, used, room) {
   if (!need) { $("plan").innerHTML = "<p>Already level " + target + " or more.</p>"; }
   else {
     let h = '<div class="total"><div class="stat"><div class="k">' + (tot <= 0 ? "Profit" : "Total cost") + '</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + gp(Math.abs(tot)) + '</div></div>'
-      + '<div class="stat"><div class="k">Actions</div><div class="v">' + fmt(acts) + '</div></div>'
-      + '<div class="stat"><div class="k">Time at the bank</div><div class="v">≈' + (hrs < 10 ? hrs.toFixed(1) : Math.round(hrs)) + 'h</div></div>'
+      + '<div class="stat"><div class="k">' + (sk.runs ? "Trees planted" : "Actions") + '</div><div class="v">' + fmt(acts) + '</div></div>'
+      + (sk.runs ? '<div class="stat"><div class="k">Days of runs</div><div class="v">' + fmt(runDays) + '</div></div>' : '')
+      + '<div class="stat"><div class="k">' + (sk.timeLabel || "Time at the bank") + '</div><div class="v">≈' + (hrs < 10 ? hrs.toFixed(1) : Math.round(hrs)) + 'h</div></div>'
       + '<div class="stat"><div class="k">Average gp / XP</div><div class="v ' + (tot <= 0 ? "pos" : "") + '">' + (need ? (tot / need).toFixed(1) : "–") + '</div></div></div>';
     for (const s of stages) {
-      if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span> nothing trades enough at these levels</h3><p class="note">More days gives the small markets more room.</p></div>'; continue; }
+      if (s.none) { h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span> ' + (sk.runs ? "no patches left in the days chosen" : "nothing trades enough at these levels") + '</h3><p class="note">' + (sk.runs ? "More days means more runs." : "More days gives the small markets more room.") + '</p></div>'; continue; }
       const c = s.c, buy = [], extra = [];
       for (const ch of c.chosen) { for (const [n, q] of ch.w.items) { const p = P(n); buy.push("<li>" + fmt(Math.ceil(s.n * q)) + " × " + esc(n) + " at about <span class='mono'>" + fmt(buyAt(p)) + "</span></li>"); }
-        if (ch.w.how) extra.push(ch.w.how); if (ch.w.fee) extra.push("tanning fees about " + gp(ch.w.fee * s.n)); }
+        if (ch.w.how) extra.push(ch.w.how); if (ch.w.fee) extra.push((sk.runs ? "clearing fees about " : "tanning fees about ") + gp(ch.w.fee * s.n)); }
       const sells = c.sold.map((x) => "<li>" + esc(x.share < 1 ? "as " + x.n + " (" + fmt(Math.ceil(s.n * x.share)) + ")" : fmt(s.n) + " × " + x.n) + " at about <span class='mono'>" + fmt(sellAt(x.p)) + "</span> · " + fmt(x.p.vol) + " trade a day</li>").join("");
       h += '<div class="stage"><h3><span class="lv">' + s.L + ' → ' + s.L2 + '</span>' + esc(c.r.name) + ' <span class="note">' + fmt(s.n) + ' × ' + (+c.xp.toFixed(1)) + ' XP · ≈' + ((s.n * c.secs / 3600) < 10 ? (s.n * c.secs / 3600).toFixed(1) : Math.round(s.n * c.secs / 3600)) + 'h</span></h3>'
         + '<div class="facts" style="margin:0"><span>' + (c.net <= 0 ? "Profit" : "Cost") + ' each <b class="' + (c.net <= 0 ? "pos" : "") + '">' + gp(Math.abs(c.net)) + '</b></span><span>gp / XP <b class="' + (c.per <= 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</b></span><span>Stage ' + (s.total <= 0 ? "profit" : "cost") + ' <b class="' + (s.total <= 0 ? "pos" : "") + '">' + gp(Math.abs(s.total)) + '</b></span>'
         + (s.batch < s.n ? '<span>Batches of <b>' + fmt(s.batch) + '</b> (your cash)</span>' : '')
-        + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (s.days > 1 ? ' <span class="warn">(about ' + Math.ceil(s.days) + ' days: buy, make and sell in batches)</span>' : '') + '</span></div>'
-        + '<div><b>Buy</b><ul>' + buy.join("") + '</ul></div><div><b>Sell</b><ul>' + sells + '</ul></div>'
+        + '<span>Market <b>' + fmt(c.perDay) + '</b> a day' + (sk.runs ? ' · <b>' + fmt(s.c.cap) + '</b> ' + (s.pool === "fruit" ? "fruit tree" : "tree") + ' patches, <span class="warn">' + s.days + ' day' + (s.days === 1 ? '' : 's') + ' of runs</span>' : s.days > 1 ? ' <span class="warn">(about ' + Math.ceil(s.days) + ' days: ' + (c.r.out.length ? 'buy, make and sell in batches' : 'buy in batches') + ')</span>' : '') + '</span></div>'
+        + '<div><b>Buy</b><ul>' + buy.join("") + '</ul></div>' + (sells ? '<div><b>Sell</b><ul>' + sells + '</ul></div>' : '')
         + (extra.length || c.tools.length ? '<p class="note">' + esc([...new Set(extra)].join("; ")) + (c.tools.length ? (extra.length ? ". " : "") + "Have: " + esc(c.tools.join(", ")) : "") + '</p>' : "")
         + (c.r.sell ? '<p class="note">' + esc(c.r.sell) + '</p>' : "") + '</div>';
     }
-    const prof = all.filter((c) => c.per < 0 && c.r.lvl < target && !used.has(c.r) && c.perDay >= 20).sort((a, b) => a.per - b.per).slice(0, 4);
+    if (sk.runs) h += '<p class="note">One run of each kind of patch a day (trees every day, fruit trees take about 16 hours), always the best tree your level allows. XP for checking a tree comes when it has grown, so the last day\'s trees count a day later. "Days to train over" isn\'t used here.</p>';
+    const prof = sk.runs ? [] : all.filter((c) => c.per < 0 && c.r.lvl < target && !used.has(c.r) && c.perDay >= 20).sort((a, b) => a.per - b.per).slice(0, 4);
     if (prof.length) h += '<p class="note"><b>Also profitable</b> (small markets, so side batches only): ' + prof.map((c) => esc(c.r.name) + " (level " + c.r.lvl + ", " + gp(-c.net) + " profit each, " + fmt(c.perDay) + " a day)").join("; ") + "</p>";
     $("plan").innerHTML = h;
   }
-  $("all").innerHTML = all.sort((a, b) => a.r.lvl - b.r.lvl || a.per - b.per).map((c) => '<tr class="' + (room(c) < MIN_ACTS ? "thin" : "") + (used.has(c.r) ? " best" : "") + '"><td>' + c.r.lvl + '</td><td>' + (used.has(c.r) ? "★ " : "") + esc(c.r.name) + '</td><td class="num">' + (+c.xp.toFixed(1)) + '</td><td class="num">' + gp(c.net) + '</td><td class="num ' + (c.per < 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</td><td class="num">' + fmt(c.perDay) + '</td></tr>').join("");
+  $("all").innerHTML = all.sort((a, b) => a.r.lvl - b.r.lvl || a.per - b.per).map((c) => '<tr class="' + (room(c) < (c.r.minActs || MIN_ACTS) ? "thin" : "") + (used.has(c.r) ? " best" : "") + '"><td>' + c.r.lvl + '</td><td>' + (used.has(c.r) ? "★ " : "") + esc(c.r.name) + '</td><td class="num">' + (+c.xp.toFixed(1)) + '</td><td class="num">' + gp(c.net) + '</td><td class="num ' + (c.per < 0 ? "pos" : "") + '">' + c.per.toFixed(1) + '</td><td class="num">' + fmt(c.perDay) + '</td></tr>').join("");
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ago = (t) => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + "m ago" : Math.round(m / 60) + "h ago"; };
@@ -289,15 +350,22 @@ function fillXp() {
   const a = S.hiscores && S.hiscores.accounts && S.hiscores.accounts[$("acct").value], sk = a && a.skills && a.skills[S.skill];
   if (sk && sk.xp >= 0) { $("curXp").value = sk.xp.toLocaleString("en-GB"); S.hsAt = a.at; } else S.hsAt = 0;
 }
+function methods(want) {
+  const sk = SKILLS[S.skill], box = $("methodBox"), sel = $("method");
+  box.hidden = !sk.choose; if (!sk.choose) { sel.innerHTML = ""; return; }
+  $("methodName").textContent = sk.name + " at";
+  sel.innerHTML = sk.choose.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join("");
+  if (want && sk.choose.some(([v]) => v === want)) sel.value = want;
+}
 function tabs() {
   $("tabs").innerHTML = ""; for (const k of Object.keys(SKILLS)) { const b = document.createElement("button"); b.type = "button"; b.role = "tab"; b.textContent = SKILLS[k].name;
-    b.setAttribute("aria-selected", String(k === S.skill)); b.addEventListener("click", () => { S.skill = k; tabs(); fillXp(); plan(); }); $("tabs").appendChild(b); }
+    b.setAttribute("aria-selected", String(k === S.skill)); b.addEventListener("click", () => { S.skill = k; tabs(); methods(); fillXp(); plan(); }); $("tabs").appendChild(b); }
 }
 async function start() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("hcskills") || "{}"); } catch (e) {}
   S.skill = SKILLS[saved.skill] ? saved.skill : "herblore";
   if (saved.acct) $("acct").value = saved.acct; if (saved.target) $("target").value = saved.target; if (saved.mode) $("mode").value = saved.mode; if (saved.days) $("days").value = saved.days; if (saved.cash) $("cash").value = saved.cash;
-  tabs();
+  tabs(); methods(saved.method);
   try {
     const [map, d24, lat, hs] = await Promise.all([fetch(MAP).then((r) => r.json()), fetch(HC + "24h").then((r) => r.json()), fetch(HC + "latest").then((r) => r.json()),
       fetch(HISCORES, { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null)]);
@@ -308,7 +376,7 @@ async function start() {
     fillXp(); plan();
   } catch (e) { $("plan").textContent = "Couldn't load the prices: " + e.message; }
 }
-for (const id of ["curXp", "target", "mode", "days", "cash"]) $(id).addEventListener("change", plan);
+for (const id of ["curXp", "target", "mode", "days", "cash", "method"]) $(id).addEventListener("change", plan);
 $("acct").addEventListener("change", () => { fillXp(); plan(); });
 start();
 window.SKILLDBG = { S, SKILLS, P, cost };
