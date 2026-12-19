@@ -1078,3 +1078,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   waiting sale of the item (others still only take a sale up to 10 minutes before them; older waiting sales are now
   kept for a later screenshot buy rather than dropped). Sam: 638 Magic logs showed unlisted though sold — the sale was
   recorded by RuneLite at 11:13 and the buy added from a screenshot at 14:52.
+- Dec 19, 2026 (board): when the trades at exactly a bid's price since it was last seen cover all of it (the estimate
+  "maybe", bar all blue), the slot says "Maybe bought? List N at X" (listing price as for a probable fill) and Done
+  lists it; a listing likewise says "Maybe sold? Collect". Sam: Tome of Water (empty), a bid for 1 with 1 traded at
+  its price, gave no listing suggestion.

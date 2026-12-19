@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261219a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261219c"></script>
+<script src="ge-shot.js?v=20261219y"></script>
 <script src="tools/trades.js?v=20261219z"></script>
 <script>
 {
@@ -1739,13 +1739,18 @@ function renderOffers() {
       : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
     // Dec 17 (Sam): the slot says exactly what to do, with the price
     const at = (v) => v ? " " + full(v) : "", bought = o.buy && o.qty > 0 ? o.qty.toLocaleString("en-GB") : "";
-    const short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : "Sold? Collect")
+    let short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : "Sold? Collect")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
       : adv.act === "switch" ? (bought ? "Cancel, list " + bought + (listAt ? " at " + full(listAt) : "") + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
       : adv.act === "cancel" ? (bought ? "Cancel, list " + bought + (listAt ? " at " + full(listAt) : "") : "Cancel") : "";
+    // Dec 19 (Sam: Tome of Water, a bid for 1 with 1 traded at exactly its price: "why no suggestion to list"): when the
+    // trades at the bid's price cover all of it, it may well be bought: say what to list it at, if so
+    const maybeAll = !done && ef && ef.est === "maybe" && ef.qty >= o.asked && adv.act === "keep" && !isDisO(o);
+    if (maybeAll && o.buy) { short = "Maybe bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : ""); label = "Maybe bought: list " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : ""); newP = listAt; }
+    if (maybeAll && !o.buy) { short = "Maybe sold? Collect"; label = "Maybe sold: collect"; }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
   }
@@ -2130,7 +2135,7 @@ function undoDone(a) {
 function doneOf(x, si, acct) {
   const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
   if (x.cls === "dis") return null;
-  if (x.done) {
+  if (x.done || (x.maybeAll && o.buy)) {
     if (o.buy) return x.listAt ? { label: "Done: listed " + n(o.asked) + " at " + full(x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + n(o.asked) + " " + x.name + " at " + full(x.listAt), cash: 0 } : null;
     // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
     // inventory. General rule"): what had sold when last seen is already in the coin stack, so only the rest is added
