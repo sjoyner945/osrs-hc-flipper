@@ -541,3 +541,13 @@ test("a screenshot buy matches a sale recorded before the screenshot (unlisted a
   // an ordinary buy long after the sale still doesn't take it
   assert.equal(T.flipsOf([Object.assign({}, buy, { fromShot: false, manual: false }), sale], (p) => p).length, 0);
 });
+
+test("flipsOf: a sale comes off its own account's buys, not another account's older stock", () => {
+  const T = require("../tools/trades.js");
+  const offers = [
+    { uuid: "a", id: "20718", acct: "Hal Raiser", buy: true, qty: 82, price: 3539, start: 1000, at: 1100, closed: true },
+    { uuid: "b", id: "20718", acct: "Flipping Hal", buy: true, qty: 2, price: 2756, start: 5000, at: 5000, closed: true, manual: true, fromShot: true },
+    { uuid: "c", id: "20718", acct: "Flipping Hal", buy: false, qty: 2, price: 2755, start: 5000, at: 5000, closed: true, manual: true, fromShot: true }];
+  const f = T.flipsOf(offers, (p) => p);
+  assert.equal(f.length, 1); assert.equal(f[0].buyUuid, "b"); assert.equal(f[0].profit, -2);
+});

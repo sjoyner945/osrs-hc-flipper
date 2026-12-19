@@ -1099,3 +1099,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   read from the image made bigger to the usual size, with a paler "warm" ink test for its text (the image had been
   through a chat app), and its names are read the same way. The price each is the first number after "=" (not "each"
   misread as a number). Every earlier screenshot reads the same as before.
+
+- Dec 19 (Sam: Flipping Hal's Burnt page flip, bought 2 at 2,756 and sold 2 at 2,755, showed a 1,568 loss): profit
+  matching (flipsOf) now takes each sale off the same account's buys only. It had taken Hal Raiser's older Burnt pages
+  bought at 3,539. The held-since date for a listing (withHeldSince) also only looks at the same account's buys.

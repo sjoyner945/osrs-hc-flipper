@@ -486,7 +486,7 @@ function unlistedOf(offers, open, now, hours, ended) {
 // (for the ladder in adviseOffer). offers: offersOf.
 function withHeldSince(open, offers) {
   return open.map((o) => { if (o.buy) return o;
-    const b = offers.filter((x) => x.buy && x.closed && x.id === String(o.id) && x.at <= (o.start || Infinity)).reduce((m, x) => Math.max(m, x.at), 0);
+    const b = offers.filter((x) => x.buy && x.closed && x.id === String(o.id) && (!o.acct || !x.acct || x.acct === o.acct) && x.at <= (o.start || Infinity)).reduce((m, x) => Math.max(m, x.at), 0);
     return b ? Object.assign({}, o, { heldSince: b }) : o; });
 }
 // listing advice for stock bought but not listed: the screener's list price (what buyers pay), against the average cost
@@ -505,22 +505,24 @@ function flipsOf(offers, net) {
   // was still filling is matched (by last-update time the sale came first and went unmatched). Sales with no stock to
   // match wait in a running list and take a buy placed up to 10 minutes after them (clock slop); anything left is stock
   // bought before tracking (flips.unmatched units).
-  const lots = new Map(), wait = new Map(), flips = [], SLOP = 600;
+  // Dec 19 (Sam: Flipping Hal's Burnt page flip, bought 2 at 2,756 and sold at 2,755, showed -1,568): each account's
+  // sales come off that account's own buys only (it had taken Hal Raiser's older Burnt pages at 3,539)
+  const lots = new Map(), wait = new Map(), flips = [], SLOP = 600, key = (o) => (o.acct || "") + "|" + o.id;
   const ev = offers.map((o) => ({ o, t: o.buy ? (o.start || o.at) : (o.at || o.start) })).sort((a, b) => a.t - b.t || (a.o.buy ? -1 : 1));
   const flip = (sale, lot, n) => flips.push({ id: sale.id, qty: n, buy: lot.price, sell: sale.price, bought: lot.start, sold: sale.at, buyUuid: lot.uuid, saleUuid: sale.uuid, profit: n * (net(sale.price, sale.id) - lot.price) });
   for (const { o, t } of ev) {
     if (o.buy) {
-      const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(o.id) || [];
+      const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(key(o)) || [];
       // a screenshot buy (its real time unknown, at or before the screenshot) takes any waiting sale; others only one
       // up to 10 minutes before them. Sales too old for one buy stay waiting for a screenshot buy.
       for (let k = 0; k < w.length && lot.qty > 0;) { const s0 = w[k]; if (!o.fromShot && t - s0.t > SLOP) { k++; continue; }
         const n = Math.min(lot.qty, s0.left); flip(s0.o, lot, n); lot.qty -= n; s0.left -= n; if (!s0.left) w.splice(k, 1); else k++; }
-      if (lot.qty > 0) (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push(lot);
+      if (lot.qty > 0) (lots.get(key(o)) || lots.set(key(o), []).get(key(o))).push(lot);
       continue;
     }
-    let left = o.qty; const q = lots.get(o.id) || [];
+    let left = o.qty; const q = lots.get(key(o)) || [];
     while (left > 0 && q.length) { const lot = q[0], n = Math.min(left, lot.qty); flip(o, lot, n); lot.qty -= n; left -= n; if (!lot.qty) q.shift(); }
-    if (left > 0) (wait.get(o.id) || wait.set(o.id, []).get(o.id)).push({ o, t, left });
+    if (left > 0) (wait.get(key(o)) || wait.set(key(o), []).get(key(o))).push({ o, t, left });
   }
   flips.unmatched = [...wait.values()].reduce((s, w) => s + w.reduce((a, x) => a + x.left, 0), 0);
   return flips;
