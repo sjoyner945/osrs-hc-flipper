@@ -1710,6 +1710,7 @@ function renderOffers() {
   const estOf = (o) => { const k = o.fromShot && o.seen ? o.seen : syncOf(acctOf(o)); return k ? Trades.estFill(o, fiveArr, D.latest, Math.max(k, o.start || 0)) : null; };
   // one entry per open offer, with its advice
   const offs = [];
+  const listAt0 = (o) => (E.all[o.id] && E.all[o.id].sell) || (D.latest[o.id] && D.latest[o.id].high) || null;
   let fi = 0;
   for (const o of RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
     // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
@@ -1727,9 +1728,11 @@ function renderOffers() {
     if (adv.alt) { if (queue) { q.shift(); adv = Object.assign({}, adv, { price: adv.alt.buy || adv.price }); } else fi++; }
     const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
-      : adv.act === "switch" ? (partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + ", switch" : "Switch") : partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") : "Cancel";
+      : adv.act === "switch" ? (partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + (listAt0(o) ? " at " + full(listAt0(o)) : "") + ", switch" : "Switch") : partial ? "Cancel rest, list " + o.qty.toLocaleString("en-GB") + (listAt0(o) ? " at " + full(listAt0(o)) : "") : "Cancel";
     let cls = isDisO(o) ? "dis" : adv.act === "keep" ? "ok" : adv.act === "switch" || adv.act === "cancel" || adv.exit ? "bad" : "adj", newP = adv.price, alt = adv.alt;
-    const listAt = (E.all[o.id] && E.all[o.id].sell) || null;
+    // Dec 19 (Sam: "if you show expected fully bought then should show what to list at"): the screener's list price, or
+    // for an item it doesn't list now, what buyers last paid
+    const listAt = (E.all[o.id] && E.all[o.id].sell) || (D.latest[o.id] && D.latest[o.id].high) || null;
     if (done) { label = o.buy ? "Probably bought: list " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : "Probably sold" + (nextUp ? ": buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : ": collect");
       cls = "ok"; newP = o.buy ? listAt : nextUp ? nextUp.buy : null; alt = nextUp; }
     const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE" + (o.buy ? (listAt ? ", collect and list them at " + full(listAt) + ". " : ", collect and list them. ") : nextUp ? ", collect the coins and buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) + ". " : " and collect the coins. ")
@@ -1739,8 +1742,8 @@ function renderOffers() {
     const short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.q.toLocaleString("en-GB") + " " + nextUp.name + " at " + full(nextUp.buy) : "Sold? Collect")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
-      : adv.act === "switch" ? (bought ? "Cancel, list " + bought + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
-      : adv.act === "cancel" ? (bought ? "Cancel, list " + bought : "Cancel") : "";
+      : adv.act === "switch" ? (bought ? "Cancel, list " + bought + (listAt ? " at " + full(listAt) : "") + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt && alt.q ? alt.q.toLocaleString("en-GB") + " " : "") + (alt ? alt.name : "the pick") + (newP ? " at" + at(newP) : ""))
+      : adv.act === "cancel" ? (bought ? "Cancel, list " + bought + (listAt ? " at " + full(listAt) : "") : "Cancel") : "";
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
     offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
@@ -1813,8 +1816,8 @@ function renderOffers() {
           detail.appendChild(act);
           const w = mk("p", "gdwhy", x.why); detail.appendChild(w);
           const btns = mk("div", "gdbtns");
-          const dn = doneOf(x); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
-            nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash)); btns.appendChild(nb); }
+          const dn = doneOf(x, i, a); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
+            nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra)); btns.appendChild(nb); }
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
           const db = mk("button", "lockbtn", x.dis ? "Undo" : "Not for flipping"); db.type = "button";
           db.addEventListener("click", () => { const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
@@ -2081,11 +2084,12 @@ function editSlots(a) {
 // game. The slot changes (a new item or price, or cleared), timed now, and the account's cash moves by what the game
 // would take or give back: a bid takes its coins, a cancelled or lowered bid gives the unfilled part back, a sale
 // collected gives its takings after tax. Cash only moves if the account's cash box has a number in it.
-function setSlot(a, i, fields, msg, cash) {
+function setSlot(a, i, fields, msg, cash, extra) {
   const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
   // Dec 18 (Sam: "accidentally said done ... how to undo?"): the slots and cash before this Done, for Undo (30 minutes)
   try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct: a, t, msg, slots: sl.filter((x) => x && x.id && x.asked > 0), cash: acctCashRaw()[a], main: $("cash").value })); } catch (e) {}
   sl[i] = fields ? Object.assign({ slot: i }, fields.id && sl[i] && String(fields.id) !== sl[i].id ? {} : sl[i] || {}, fields, { since: null, last: null, seen: null }) : null;
+  if (extra) { const j = sl.findIndex((y, k) => !y && k !== i); if (j >= 0) sl[j] = Object.assign({ slot: j }, extra, { since: null, last: null, seen: null }); }
   const raw = acctCashRaw(); let cashMsg = "";
   if (cash && raw[a] != null && String(raw[a]).trim() !== "") { const v = Math.max(0, Math.round(amount(raw[a]) + cash)); sharedSet("acctCash", Object.assign({}, raw, { [a]: String(v) })); syncCashFree(); cashMsg = " · cash now " + full(v); }
   // Dec 19 (Sam: "when I click done for changing an offer it should automatically change cash stack"): an account with
@@ -2108,7 +2112,7 @@ function undoDone(a) {
   toast("Undone: " + u.msg);
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
-function doneOf(x) {
+function doneOf(x, si, acct) {
   const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
   if (x.cls === "dis") return null;
   if (x.done) {
@@ -2117,6 +2121,16 @@ function doneOf(x) {
     if (x.alt) return { label: "Done: collected, bid " + x.alt.name, slot: { id: String(x.alt.id), name: x.alt.name, buy: true, qty: 0, asked: x.alt.q, price: x.alt.buy, approx: false },
       msg: "sold " + x.name + ", bid " + n(x.alt.q) + " " + x.alt.name + " at " + full(x.alt.buy), cash: got - x.alt.q * x.alt.buy };
     return { label: "Done: collected", slot: null, msg: "sold " + x.name, cash: got };
+  }
+  // Dec 19 (Sam: "similar for partial buys and request to change item"): a bid cancelled with some bought: the slot lists
+  // what was bought at the list price; a switch's new bid goes in a free slot of the account if there is one
+  if (o.buy && o.qty > 0 && (x.act === "cancel" || x.act === "switch") && x.listAt) {
+    const listSlot = { id: String(o.id), name: x.name, buy: false, qty: 0, asked: o.qty, price: x.listAt, approx: false };
+    const sl = boardSlots(acct || x.acct), free = sl.findIndex((y, j) => !y && j !== si), alt = x.act === "switch" && x.alt ? x.alt : null, p = alt ? x.price || alt.buy : 0;
+    const extra = alt && free >= 0 ? { id: String(alt.id), name: alt.name, buy: true, qty: 0, asked: alt.q, price: p, approx: false } : null;
+    return { label: "Done: listed " + n(o.qty) + " at " + full(x.listAt) + (extra ? ", bid " + alt.name : ""), slot: listSlot, extra,
+      msg: "cancelled the rest, listed " + n(o.qty) + " " + x.name + " at " + full(x.listAt) + (extra ? "; bid " + n(alt.q) + " " + alt.name + " at " + full(p) : alt ? " (no free slot for " + alt.name + " yet)" : ""),
+      cash: left * o.price - (extra ? alt.q * p : 0) };
   }
   if (x.act === "switch" && x.alt) { const p = x.price || x.alt.buy;
     return { label: "Done: switched to " + x.alt.name, slot: { id: String(x.alt.id), name: x.alt.name, buy: true, qty: 0, asked: x.alt.q, price: p, approx: false },

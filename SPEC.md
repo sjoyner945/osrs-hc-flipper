@@ -1047,3 +1047,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (setSlot) moved an account's cash only when that account's own cash box had a number; now, when no account has its
   own cash, it moves the main Cash box instead (and Undo puts it back); when another account has cash of its own, the
   toast says this one's cash wasn't changed. A listing's price change still moves no coins (they come when it sells).
+- Dec 19, 2026 (Sam: "if you show expected fully bought then should show what to list at and give option to click that
+  automatically. Similar for partial buys and request to change item"). The board's list price (listAt) falls back to
+  what buyers last paid (latest high) when the screener has no list price for the item, so "Probably bought: list N at
+  P" always has a price and a Done. A part-filled bid told to cancel or switch says the price to list what was bought
+  ("Cancel rest, list 1,200 at 126"), and its Done turns the slot into that listing, puts the switch's new bid in the
+  account's first free slot (setSlot's extra), and moves cash by the unfilled part back minus the new bid.
