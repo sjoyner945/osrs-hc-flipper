@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261219a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261219v"></script>
+<script src="ge-shot.js?v=20261219w"></script>
 <script src="tools/trades.js?v=20261219z"></script>
 <script>
 {
@@ -1589,7 +1589,7 @@ async function rtLoad(force) {
       const sl = await rxList(key, "slots"), sf = ((sl && sl.ok && sl.files) || []).filter((f) => /^slots-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f.name));
       RT.slotCache = RT.slotCache || {};
       const parsed = await Promise.all(sf.map(async (f) => { let c = RT.slotCache[f.name];
-        if (!c || c.updated !== f.updated) c = RT.slotCache[f.name] = { updated: f.updated, snaps: jsonLines(await rxText(key, "slots", f)) };
+        if (!c || c.updated !== f.updated) c = RT.slotCache[f.name] = { updated: RT.offline ? null : f.updated, snaps: jsonLines(await rxText(key, "slots", f)) };
         return c.snaps; }));
       for (const c of parsed) for (const x of c) snaps.push(x);
     } catch (e) { /* the slot history is optional */ }
@@ -2182,10 +2182,12 @@ function setAcctCash(raw) {
 // edits live in the receiver's views folder as views-1970-01-01.jsonl (see Trades.applyEdits); ones sent from this page
 // wait in RT.pending until the file has them
 RT.pending = []; RT.gapSeries = {}; RT.gapAt = {}; RT.tapeN = 50;
+// Dec 19 (Sam's missing Atlatl dart sale): the first pass reads the copies kept on this device, which can be older than
+// the list says, so what it reads is not marked as up to date; the second pass then checks it (no download if it is)
 async function rtEditsLoad(key) {
   try {
     const vl = await rxList(key, "views"), f = ((vl && vl.ok && vl.files) || []).find((x) => x.name === Trades.MANUAL_FILE);
-    if (f && (!RT.editFile || RT.editFile.updated !== f.updated)) RT.editFile = { updated: f.updated, lines: jsonLines(await rxText(key, "views", f)) };
+    if (f && (!RT.editFile || RT.editFile.updated !== f.updated)) RT.editFile = { updated: RT.offline ? null : f.updated, lines: jsonLines(await rxText(key, "views", f)) };
   } catch (e) { /* edits are optional */ }
 }
 const rtEditLines = () => { const file = (RT.editFile && RT.editFile.lines) || [], have = new Set(file.map((e) => e.eid));

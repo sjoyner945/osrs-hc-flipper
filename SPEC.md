@@ -1088,3 +1088,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   splits into two ink lines ("Atlatl dart" sold for 184 read as nothing).
 - Dec 19, 2026 (ge-shot History): the name is read from 0.20 to 0.53 of the window's width, short of the item picture's
   stack number (Atlatl dart sold 1 read its name as "1").
+
+- Dec 19 (Sam's missing Atlatl dart sale): the trade page's first pass reads the trade files kept on this device. It no
+  longer marks those copies as up to date, so the second pass downloads any file that changed since (the trade edits
+  file had kept an older copy, so a saved screenshot trade stayed hidden on reload).
