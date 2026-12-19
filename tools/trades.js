@@ -426,9 +426,14 @@ function adviseOffer(o, r, now, alt, net, rule) {
   // rule.sellUp (while selling, relist the rest at what buyers pay now when that is this share or more above the listing)
   const cost = o.cost != null ? o.cost : o.lots && o.lots.length ? (() => { let q = 0, c = 0; for (const l of o.lots) { const left = l.qty - (l.sold || 0); q += left; c += left * l.price; } return q > 0 ? c / q : null; })() : null;
   const floorOf = () => { if (!rule.sellFloor || cost == null) return null; const want = cost * (1 + rule.sellFloor); let p = Math.ceil(want); while (net(p, o.id) < want) p += Math.max(1, Math.ceil(p * 0.002)); return p; };
+  // Dec 19 (Sam, Jug of wine listed at 136 on mobile, told to relist at 126 while buyers had paid 136 seven minutes
+  // before): an account played away from RuneLite shows no fills, so a buyer paying the listing's price or more in the
+  // past hour (most likely this listing selling) keeps it rather than cutting it to the hour's typical price
+  const paidHere = r.lastHi != null && r.lastHiAt != null && now - r.lastHiAt < SWAP && r.lastHi >= o.price;
   if (!recentSale) {
     // worth a relist: 1 gp under 100 gp, else 2 gp or 0.5%, whichever is more
     let to = r.sell; const min = o.price < 100 ? 1 : Math.max(2, 0.005 * o.price);
+    if (to < o.price && paidHere) return { act: "keep", text: "Buyers paid " + r.lastHi.toLocaleString("en-GB") + " " + m(now - r.lastHiAt) + "m ago, at or above your listing (most likely it selling): keep it at " + o.price.toLocaleString("en-GB") };
     if (to < o.price) {
       if (rule.sellPatience && since < rule.sellPatience) to = o.price;
       const fl = floorOf(); if (fl != null && to < fl) to = Math.min(o.price, fl);

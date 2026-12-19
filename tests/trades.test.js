@@ -523,3 +523,11 @@ test("Dec 18: a listing back for the amount left, or live on the newest screensh
   assert.equal(T.liveOnScreens(v, screens).length, 0);
   assert.equal(T.liveOnScreens(v, { "Hal Raiser": screens["Flipping Hal"] }).length, 1);
 });
+
+test("Dec 19: a listing that buyers paid within the hour is kept, not cut to the hour's typical price (Jug of wine)", () => {
+  const now = 1797670000, o = { id: "1993", buy: false, price: 136, asked: 4580, qty: 0, start: now - 5400, at: now - 5400 };
+  const r = { ok: true, buy: 75, sell: 126, curHi: 126, curLo: 75, p4h: 0, failed: [], lastHi: 136, lastHiAt: now - 420 };
+  assert.equal(T.adviseOffer(o, r, now, null, (p) => p, T.ruleFor("hc")).act, "keep");
+  assert.equal(T.adviseOffer(o, Object.assign({}, r, { lastHi: 120 }), now, null, (p) => p, T.ruleFor("hc")).act, "lower");
+  assert.equal(T.adviseOffer(o, Object.assign({}, r, { lastHiAt: now - 4000 }), now, null, (p) => p, T.ruleFor("hc")).act, "lower");
+});

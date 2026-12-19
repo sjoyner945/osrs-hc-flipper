@@ -1038,3 +1038,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   from below (the cosmic rune under "21"), the line is cut at the highest bottom of the full-height glyphs and read
   again (which also splits the touching "16"); and the "6" of Sam's "56" is added to the stack shapes (4 sixes now).
   His 18 Dec 21:58 screenshot now reads every slot right (56, 869, 9284, 309, 1280, 1123, 1621, 1 × 1.5M; 274 coins).
+- Dec 19, 2026 (Sam: "My offer is the 136, telling me to reprice"; Jug of wine listed at 136 on Flipping Hal, played on
+  mobile, told to relist at 126 while buyers had paid 136 seven minutes before). The screener's rows carry lastHi and
+  lastHiAt (the wiki's latest instant-buy price and time); adviseOffer keeps a listing instead of cutting it when a
+  buyer paid its price or more within the hour (most likely the listing itself selling: an account played away from
+  RuneLite shows no fills, so "sold in the past hour" alone can't see it).
