@@ -1067,3 +1067,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   first); a row cut by the list's top or bottom edge is skipped ("Sold:" shorter than the shortest whole one: Amulet of
   air read as 1 for 485,362); a price each the game rounds (588,010 for 56 "= 10,500 each") gives the nearest whole
   quantity, and total = quantity × each within that rounding no longer needs checking.
+- Dec 19, 2026 (screenshots, Sam: "same size and exact same position each time ... a heading that should make it easy
+  to tell history or live trades"): `GEShot.kindOf` tells the screens apart by the heading's width ("Grand Exchange
+  Trade History" spans ~0.40 of the window, "Grand Exchange" ~0.21; split at 0.32), so a History shot goes straight to
+  the History reader; the window found is kept (localStorage hcvalue.geWin, per screen size) and reused while its top
+  and bottom borders are still there. A History row whose name didn't match (or only unsurely) takes the item of the
+  account's recorded trade with the same side, quantity and price each ("Cosl L" → Coal).

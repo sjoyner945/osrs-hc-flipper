@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261219a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261219b"></script>
+<script src="ge-shot.js?v=20261219c"></script>
 <script src="tools/trades.js?v=20261219a"></script>
 <script>
 {
@@ -1930,6 +1930,13 @@ async function shotRead(acct, file) {
   try {
     const img = await loadImage(file), c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
     const g = c.getContext("2d"); g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, c.width, c.height).data;
+    // Dec 19 (Sam): the window sits in the same place every time, and its heading says which screen it is ("Grand
+    // Exchange Trade History" or "Grand Exchange"): the window last found is remembered for this screen size
+    let hint = null; try { hint = JSON.parse(localStorage.getItem("hcvalue.geWin") || "null"); } catch (e) {}
+    const k = GEShot.kindOf(px, c.width, c.height, hint);
+    if (k && k.win && !k.win.fromHint) try { localStorage.setItem("hcvalue.geWin", JSON.stringify({ w: c.width, h: c.height, win: k.win })); } catch (e) {}
+    RT.shotHint = hint;
+    if (k && k.kind === "history") { await shotReadHistory(acct, file, px, c.width, c.height); return; }
     const r = GEShot.read(px, c.width, c.height);
     if (!r.slots.length) { await shotReadHistory(acct, file, px, c.width, c.height); return; }
     RT.shot.msg = "Reading the item names…"; renderOffers();
@@ -1959,7 +1966,7 @@ async function shotRead(acct, file) {
 // Dec 17 (Sam): the History tab's rows become trades of the account (manual trades, shared like the trade tape's own),
 // timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked
 async function shotReadHistory(acct, file, px, w, h) {
-  const hr = GEShot.readHistory(px, w, h);
+  const hr = GEShot.readHistory(px, w, h, null, RT.shotHint);
   if (!hr || !hr.rows.length) throw new Error("couldn't find the GE slots or the History rows in it. Screenshot the Grand Exchange window or its History tab.");
   RT.shot.msg = "Reading the History tab…"; renderOffers();
   const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
@@ -1969,6 +1976,13 @@ async function shotReadHistory(acct, file, px, w, h) {
   }
   await worker.terminate();
   const at = Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000), seen = RT.offers || [];
+  // Dec 19 (Sam's "Coal" read as "Cosl L"): a name that matched nothing, or only unsure, is the account's recorded
+  // trade with the same side, quantity and price each when there is one (that trade's item)
+  const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
+  for (const x of hr.rows) if (!x.id || x.check) {
+    const o = seen.find((o) => (o.acct || first) === acct && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= Math.max(1, 0.0005 * (x.each || 0)) && at - (o.at || o.start || 0) < 3 * 86400);
+    if (o && x.qty && x.each && Math.abs(x.total - x.qty * x.each) <= x.qty) { x.id = String(o.id); x.name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || x.name; x.check = false; }
+  }
   RT.shot = { acct, at, kind: "history", rows: hr.rows.map((x, i) => {
     const dup = seen.some((o) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 3 * 86400);
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
