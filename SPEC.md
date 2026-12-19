@@ -1086,3 +1086,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   5-minute buyer averages, then the latest trade (Tome of Water read "list at 999,999" from one stray trade).
 - Dec 19, 2026 (ge-shot History): a one-item row (a total and no "= each") reads as 1 at the total even when the name
   splits into two ink lines ("Atlatl dart" sold for 184 read as nothing).
+- Dec 19, 2026 (ge-shot History): the name is read from 0.20 to 0.53 of the window's width, short of the item picture's
+  stack number (Atlatl dart sold 1 read its name as "1").

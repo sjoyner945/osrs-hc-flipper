@@ -271,7 +271,8 @@
       const nums = (words) => words.map((t) => t.replace(/[^\d,.KM]/g, "")).filter((t) => /^\d{1,3}(,\d{3})*$/.test(t));
       const totalW = ml[0] ? nums(lineText(mBox, ml[0])) : [], eachW = ml[1] ? nums(lineText(mBox, ml[1])) : [];
       // name and quantity: two lines in the middle
-      const nBox = inkBox(px, w, h, [X(0.2), yc - rh, X(0.55), yc + rh], "orange"), nl = lines(nBox, th);
+      // (Dec 19: to 0.53 of the width, short of the item picture's stack number: "Atlatl dart" sold 1 read as "1")
+      const nBox = inkBox(px, w, h, [X(0.2), yc - rh, X(0.53), yc + rh], "orange"), nl = lines(nBox, th);
       const qW = nl[1] ? nums(lineText(nBox, nl[1])) : [];
       const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[eachW.length - 1].replace(/,/g, "") : null;
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
@@ -284,7 +285,7 @@
       // the name's line; when the name and "x N" lines touch, its top half
       const n0 = nl[0] ? (nl[0][1] - nl[0][0] > 2 * 0.03 * win.H ? [nl[0][0], Math.round(nl[0][0] + 0.5 * (nl[0][1] - nl[0][0]))] : nl[0]) : null;
       rows.push({ side: gC > 10 && gC > oC / 3 ? "buy" : "sell", qty, each, total, check: check || gC + oC < 10,
-        nameBox: n0 ? [X(0.2), nBox.y0 + n0[0] - 3, X(0.55), nBox.y0 + n0[1] + 3] : [X(0.2), yc - rh, X(0.55), yc],
+        nameBox: n0 ? [X(0.2), nBox.y0 + n0[0] - 3, X(0.53), nBox.y0 + n0[1] + 3] : [X(0.2), yc - rh, X(0.53), yc],
         raw: { total: ml[0] ? lineWords(mBox, ml[0]) : [], each: ml[1] ? lineWords(mBox, ml[1]) : [], qty: nl[1] ? lineWords(nBox, nl[1]) : [] } });
     }
     return { rows, win };
