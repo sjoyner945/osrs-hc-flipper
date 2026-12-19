@@ -279,7 +279,7 @@
       // the price each is rounded when it isn't whole (588,010 for 56 "= 10,500 each"): the nearest whole quantity
       if (!qty && total && each) { const q = Math.round(total / each); if (q > 0 && Math.abs(q * each - total) <= q) qty = q; }
       // Dec 18 (Sam: one Willow log sold for 202): a single item shows only the total, with no "x N" or "= each" line
-      if (total && !each && !qW.length && ml.length === 1 && nl.length === 1) { qty = 1; each = total; }   // the total and price each agree: trust them over a misread quantity
+      if (total && !each && !qW.length && ml.length === 1) { qty = 1; each = total; }   // (Dec 19: the name can split into two ink lines, "Atlatl dart")   // the total and price each agree: trust them over a misread quantity
       const check = !(qty && each && Math.abs(total - qty * each) <= Math.max(0, qty - 1));
       // the name's line; when the name and "x N" lines touch, its top half
       const n0 = nl[0] ? (nl[0][1] - nl[0][0] > 2 * 0.03 * win.H ? [nl[0][0], Math.round(nl[0][0] + 0.5 * (nl[0][1] - nl[0][0]))] : nl[0]) : null;

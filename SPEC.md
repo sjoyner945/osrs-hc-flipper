@@ -1084,3 +1084,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   its price, gave no listing suggestion.
 - Dec 19, 2026 (board): the list price for an item the screener doesn't list now is the middle of the last 4 hours'
   5-minute buyer averages, then the latest trade (Tome of Water read "list at 999,999" from one stray trade).
+- Dec 19, 2026 (ge-shot History): a one-item row (a total and no "= each") reads as 1 at the total even when the name
+  splits into two ink lines ("Atlatl dart" sold for 184 read as nothing).
