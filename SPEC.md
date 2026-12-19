@@ -1043,3 +1043,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   lastHiAt (the wiki's latest instant-buy price and time); adviseOffer keeps a listing instead of cutting it when a
   buyer paid its price or more within the hour (most likely the listing itself selling: an account played away from
   RuneLite shows no fills, so "sold in the past hour" alone can't see it).
+- Dec 19, 2026 (Sam: "when I click done for changing an offer it should automatically change cash stack"). Done
+  (setSlot) moved an account's cash only when that account's own cash box had a number; now, when no account has its
+  own cash, it moves the main Cash box instead (and Undo puts it back); when another account has cash of its own, the
+  toast says this one's cash wasn't changed. A listing's price change still moves no coins (they come when it sells).
