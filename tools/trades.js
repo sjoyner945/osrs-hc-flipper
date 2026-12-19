@@ -461,7 +461,10 @@ function unlistedOf(offers, open, now, hours, ended) {
   // Lots start at the buy's start, so stock collected from a buy still filling can be sold before that buy ends.
   const lots = new Map(), outs = new Map(), from = now - (hours || 48) * 3600;
   const push = (m, id, x) => (m.get(id) || m.set(id, []).get(id)).push(x);
-  for (const o of offers) if (o.buy && o.closed && o.qty > 0) push(lots, o.id, { qty: o.qty, price: o.price, at: o.at, start: o.start || o.at, name: o.name });
+  // Dec 19 (Sam: "Bought, not listed looks wrong": 638 Magic logs whose sale RuneLite recorded at 11:13, but whose buy
+  // was added from a screenshot at 14:52): a screenshot trade happened at or before the screenshot, at a time we don't
+  // know, so a screenshot buy counts as starting before any sale
+  for (const o of offers) if (o.buy && o.closed && o.qty > 0) push(lots, o.id, { qty: o.qty, price: o.price, at: o.at, start: o.fromShot ? 0 : (o.start || o.at), name: o.name });
   for (const o of offers) if (!o.buy && o.qty > 0) push(outs, o.id, { qty: o.qty, at: o.at || o.start });
   for (const o of open || []) if (!o.buy && o.asked - o.qty > 0) push(outs, o.id, { qty: o.asked - o.qty, at: now });   // listed now counts as handled
   for (const v of ended || []) push(outs, v.id, { qty: v.left, at: v.gone });
@@ -508,7 +511,10 @@ function flipsOf(offers, net) {
   for (const { o, t } of ev) {
     if (o.buy) {
       const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(o.id) || [];
-      while (lot.qty > 0 && w.length) { const s0 = w[0]; if (t - s0.t > SLOP) { w.shift(); continue; } const n = Math.min(lot.qty, s0.left); flip(s0.o, lot, n); lot.qty -= n; s0.left -= n; if (!s0.left) w.shift(); }
+      // a screenshot buy (its real time unknown, at or before the screenshot) takes any waiting sale; others only one
+      // up to 10 minutes before them. Sales too old for one buy stay waiting for a screenshot buy.
+      for (let k = 0; k < w.length && lot.qty > 0;) { const s0 = w[k]; if (!o.fromShot && t - s0.t > SLOP) { k++; continue; }
+        const n = Math.min(lot.qty, s0.left); flip(s0.o, lot, n); lot.qty -= n; s0.left -= n; if (!s0.left) w.splice(k, 1); else k++; }
       if (lot.qty > 0) (lots.get(o.id) || lots.set(o.id, []).get(o.id)).push(lot);
       continue;
     }

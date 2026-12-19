@@ -531,3 +531,13 @@ test("Dec 19: a listing that buyers paid within the hour is kept, not cut to the
   assert.equal(T.adviseOffer(o, Object.assign({}, r, { lastHi: 120 }), now, null, (p) => p, T.ruleFor("hc")).act, "lower");
   assert.equal(T.adviseOffer(o, Object.assign({}, r, { lastHiAt: now - 4000 }), now, null, (p) => p, T.ruleFor("hc")).act, "lower");
 });
+
+test("a screenshot buy matches a sale recorded before the screenshot (unlisted and flips)", () => {
+  const buy = { uuid: "b", id: "1513", buy: true, closed: true, qty: 638, price: 701, at: 5000, start: 5000, manual: true, fromShot: true };
+  const sale = { uuid: "s", id: "1513", buy: false, closed: true, qty: 638, price: 699, at: 2000, start: 1900 };
+  assert.equal(T.unlistedOf([buy, sale], [], 6000, 48).length, 0);
+  const f = T.flipsOf([buy, sale], (p) => p);
+  assert.equal(f.length, 1); assert.equal(f[0].qty, 638); assert.equal(f.unmatched, 0);
+  // an ordinary buy long after the sale still doesn't take it
+  assert.equal(T.flipsOf([Object.assign({}, buy, { fromShot: false, manual: false }), sale], (p) => p).length, 0);
+});

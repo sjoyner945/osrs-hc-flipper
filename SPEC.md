@@ -1073,3 +1073,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the History reader; the window found is kept (localStorage hcvalue.geWin, per screen size) and reused while its top
   and bottom borders are still there. A History row whose name didn't match (or only unsurely) takes the item of the
   account's recorded trade with the same side, quantity and price each ("Cosl L" → Coal).
+- Dec 19, 2026 (`unlistedOf`, `flipsOf`): a screenshot trade happened at or before its screenshot, at an unknown time,
+  so a screenshot buy counts as starting before any sale for "Bought, not listed", and in profit matching it takes any
+  waiting sale of the item (others still only take a sale up to 10 minutes before them; older waiting sales are now
+  kept for a later screenshot buy rather than dropped). Sam: 638 Magic logs showed unlisted though sold — the sale was
+  recorded by RuneLite at 11:13 and the buy added from a screenshot at 14:52.
