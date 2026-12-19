@@ -1062,3 +1062,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   be dark lines of the same length; in Sam's screenshots the bottom one runs on into the inventory panel's dark edge
   (1,238 px against 1,021). Now the lines need the same start and the window takes the shorter one's end. Both of his
   10:28 screenshots read all 10 trades (sides, quantities, totals, prices each).
+- Dec 19, 2026 (ge-shot History, Sam's six Flipping Hal shots): the window is the widest pair of borders where either
+  end may run on into something dark (five of six weren't read: a plant beside the window, or a narrower pair matched
+  first); a row cut by the list's top or bottom edge is skipped ("Sold:" shorter than the shortest whole one: Amulet of
+  air read as 1 for 485,362); a price each the game rounds (588,010 for 56 "= 10,500 each") gives the nearest whole
+  quantity, and total = quantity × each within that rounding no longer needs checking.

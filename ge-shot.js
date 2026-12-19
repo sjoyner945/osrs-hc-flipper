@@ -213,12 +213,16 @@
     // Dec 19 (Sam: two History screenshots not read): a border can run on into something dark next to the window (the
     // bottom one into the inventory panel's edge), so the two lines need the same start and one end within the other's
     // reach, and the window is the shorter of them
+    // and either end can run on (Dec 19, later: the bottom one also into a dark plant on the left), so one end must
+    // match and the window is where the two lines overlap
+    // the widest such pair (a line broken by something in front of the border pairs up narrower)
+    let best = null;
     for (const [y, s0, e0] of runs) for (const [y2, s2, e2] of runs) {
-      if (Math.abs(s2 - s0) > 4) continue;
-      const e = Math.abs(e2 - e0) <= 4 ? e0 : e2 > e0 ? e0 : e2;   // equal, or the shorter line's end
-      if (y2 - y > 0.4 * (e - s0) && y2 - y < 0.9 * (e - s0) && e - s0 >= 0.3 * w) return { x0: s0, x1: e, y0: y, y1: y2, W: e - s0, H: y2 - y };
+      if (Math.abs(s2 - s0) > 4 && Math.abs(e2 - e0) > 4) continue;
+      const x0 = Math.max(s0, s2), e = Math.min(e0, e2);
+      if (y2 - y > 0.4 * (e - x0) && y2 - y < 0.9 * (e - x0) && e - x0 >= 0.3 * w && (!best || e - x0 > best.W)) best = { x0, x1: e, y0: y, y1: y2, W: e - x0, H: y2 - y };
     }
-    return null;
+    return best;
   }
   function lines(box, minH) { const { v, W, H } = box, rows = [];
     let st = -1; for (let y = 0; y <= H; y++) { let on = false; if (y < H) for (let x = 0; x < W; x++) if (v[y * W + x] > 0.3) { on = true; break; }
@@ -229,7 +233,13 @@
     const X = (f) => win.x0 + f * win.W, Y = (f) => win.y0 + f * win.H;
     // side words ("Sold:" / "Bought:") in the left column
     const sideBox = inkBox(px, w, h, [X(0.075), Y(0.1), X(0.17), Y(0.97)], "orange"), th = 0.022 * win.H;
-    const sides = lines(sideBox, th);
+    // Dec 19 (Sam: Amulet of air read again as "1 for 485,362" from the half-row at the bottom): a row cut by the
+    // window's edge has a shorter "Sold:"/"Bought:" word; those are skipped
+    // ("Bought:" is taller than "Sold:" for its g, so a line counts as cut only at the top or bottom edge and shorter than
+    // the shortest whole one)
+    const sides0 = lines(sideBox, th), edge = 0.03 * win.H, atEdge = ([a, b]) => a <= edge || b >= sideBox.H - edge;
+    const whole = sides0.filter((l) => !atEdge(l)).map(([a, b]) => b - a), hMin = whole.length ? Math.min(...whole) : 0;
+    const sides = sides0.filter((l) => !(atEdge(l) && l[1] - l[0] < 0.9 * hMin));
     const rows = [];
     for (const [a, b] of sides) {
       const yc = sideBox.y0 + (a + b) / 2, rh = 0.075 * win.H;
@@ -250,9 +260,11 @@
       const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[eachW.length - 1].replace(/,/g, "") : null;
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
       if (total && each && total % each === 0 && qty !== total / each) qty = total / each;
+      // the price each is rounded when it isn't whole (588,010 for 56 "= 10,500 each"): the nearest whole quantity
+      if (!qty && total && each) { const q = Math.round(total / each); if (q > 0 && Math.abs(q * each - total) <= q) qty = q; }
       // Dec 18 (Sam: one Willow log sold for 202): a single item shows only the total, with no "x N" or "= each" line
       if (total && !each && !qW.length && ml.length === 1 && nl.length === 1) { qty = 1; each = total; }   // the total and price each agree: trust them over a misread quantity
-      const check = !(qty && each && total === qty * each);
+      const check = !(qty && each && Math.abs(total - qty * each) <= Math.max(0, qty - 1));
       // the name's line; when the name and "x N" lines touch, its top half
       const n0 = nl[0] ? (nl[0][1] - nl[0][0] > 2 * 0.03 * win.H ? [nl[0][0], Math.round(nl[0][0] + 0.5 * (nl[0][1] - nl[0][0]))] : nl[0]) : null;
       rows.push({ side: gC > 10 && gC > oC / 3 ? "buy" : "sell", qty, each, total, check: check || gC + oC < 10,
