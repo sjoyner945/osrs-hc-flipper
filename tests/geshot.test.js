@@ -39,3 +39,13 @@ test("Dec 19: the History window is found when its bottom border runs on into th
   const win = G.findWindow(px, w, h);
   assert.ok(win); assert.equal(win.x0, 100); assert.equal(win.x1, 360); assert.equal(win.y0, 50); assert.ok(win.y1 >= 250);
 });
+
+test("ge-shot: the History window is the pair of borders matching at both ends, not black sky lined up on one side", () => {
+  const w = 1600, h = 746, px = new Uint8ClampedArray(w * h * 4);
+  const set = (x, y, v) => { const i = (y * w + x) * 4; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, y < 72 && x >= 457 && x <= 1321 ? 5 : 120);   // sky
+  for (let x = 461; x <= 1164; x++) { set(x, 240, 5); set(x, 680, 5); }   // the window's top and bottom borders
+  for (let x = 1165; x <= 1168; x++) set(x, 680, 5);
+  const win = G.findWindow(px, w, h);
+  assert.equal(win.y0, 240); assert.equal(win.y1, 680); assert.equal(win.x0, 461);
+});

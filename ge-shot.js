@@ -12,6 +12,8 @@
   // text colours: the price and names are orange, a stack's number on the item icon yellow (white from 100K, green from 10M)
   const INK = {
     orange: (r, g, b) => clamp((r - b - 40) / 120) * clamp((r - 90) / 100),
+    // Dec 19: paler orange text (a smaller screen's image sent through a chat app): light and warm
+    warm: (r, g, b) => clamp((r - 110) / 80) * clamp((r - b - 25) / 50),
     stack: (r, g, b) => Math.max(INK.yellow(r, g, b), INK.white(r, g, b), INK.green(r, g, b)),
     yellow: (r, g, b) => clamp((Math.min(r, g) - b - 40) / 100),
     // white (stacks from 100K) comes out greyish on a phone: light and unsaturated
@@ -223,12 +225,17 @@
     // and either end can run on (Dec 19, later: the bottom one also into a dark plant on the left), so one end must
     // match and the window is where the two lines overlap
     // the widest such pair (a line broken by something in front of the border pairs up narrower)
+    // Dec 19 (Sam's Hal Raiser History shot, a smaller phone screen with black sky above the game): a pair whose lines
+    // match at both ends (the window's own borders) comes before one matching at one end only (the sky's edge happened
+    // to line up with the window's left side)
     let best = null;
     for (const [y, s0, e0] of runs) for (const [y2, s2, e2] of runs) {
       if (Math.abs(s2 - s0) > 4 && Math.abs(e2 - e0) > 4) continue;
-      const x0 = Math.max(s0, s2), e = Math.min(e0, e2);
-      if (y2 - y > 0.4 * (e - x0) && y2 - y < 0.9 * (e - x0) && e - x0 >= 0.3 * w && (!best || e - x0 > best.W)) best = { x0, x1: e, y0: y, y1: y2, W: e - x0, H: y2 - y };
+      const x0 = Math.max(s0, s2), e = Math.min(e0, e2), both = Math.abs(s2 - s0) <= 4 && Math.abs(e2 - e0) <= 4;
+      if (y2 - y > 0.4 * (e - x0) && y2 - y < 0.9 * (e - x0) && e - x0 >= 0.3 * w
+        && (!best || (both && !best.both) || (both === best.both && e - x0 > best.W))) best = { x0, x1: e, y0: y, y1: y2, W: e - x0, H: y2 - y, both };
     }
+    if (best) delete best.both;
     return best;
   }
   function lines(box, minH) { const { v, W, H } = box, rows = [];
@@ -244,11 +251,26 @@
     const span = a < 0 ? 0 : (b - a) / win.W;
     return { win, span, kind: span > 0.32 ? "history" : span > 0.1 ? "offers" : null };
   }
-  function readHistory(px, w, h, templates, hint) {
+  // Dec 19 (Sam's Hal Raiser History shot, from a smaller phone screen): the image made bigger by f (smooth), so a small
+  // window's text is about the size of the text the glyph shapes were learnt from
+  function scaled(px, w, h, f) {
+    const W = Math.round(w * f), H = Math.round(h * f), out = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) { const sy = Math.min(h - 1, (y + 0.5) / f - 0.5), y0 = Math.max(0, Math.floor(sy)), y1 = Math.min(h - 1, y0 + 1), fy = Math.max(0, sy - y0);
+      for (let x = 0; x < W; x++) { const sx = Math.min(w - 1, (x + 0.5) / f - 0.5), x0 = Math.max(0, Math.floor(sx)), x1 = Math.min(w - 1, x0 + 1), fx = Math.max(0, sx - x0);
+        const o = (y * W + x) * 4, a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, c = (y1 * w + x0) * 4, d = (y1 * w + x1) * 4;
+        for (let k = 0; k < 4; k++) out[o + k] = (px[a + k] * (1 - fx) + px[b + k] * fx) * (1 - fy) + (px[c + k] * (1 - fx) + px[d + k] * fx) * fy; } }
+    return { px: out, w: W, h: H };
+  }
+  function readHistory(px, w, h, templates, hint, asIs, ink) {
+    const OR = ink || "orange";
     const T = templates || TEMPLATES, win = findWindow(px, w, h, hint); if (!win) return null;
+    if (win.W < 850 && !asIs) { const f = 1020 / win.W, s = scaled(px, w, h, f), r = readHistory(s.px, s.w, s.h, templates, null, true, "warm");
+      if (r) { const k = (v) => v / f; r.win = win; r.ink = "warm"; r.zoom = f;
+        for (const row of r.rows) if (row.nameBox) row.nameBox = row.nameBox.map(k);
+        return r; } }
     const X = (f) => win.x0 + f * win.W, Y = (f) => win.y0 + f * win.H;
     // side words ("Sold:" / "Bought:") in the left column
-    const sideBox = inkBox(px, w, h, [X(0.075), Y(0.1), X(0.17), Y(0.97)], "orange"), th = 0.022 * win.H;
+    const sideBox = inkBox(px, w, h, [X(0.075), Y(0.1), X(0.17), Y(0.97)], OR), th = 0.022 * win.H;
     // Dec 19 (Sam: Amulet of air read again as "1 for 485,362" from the half-row at the bottom): a row cut by the
     // window's edge has a shorter "Sold:"/"Bought:" word; those are skipped
     // ("Bought:" is taller than "Sold:" for its g, so a line counts as cut only at the top or bottom edge and shorter than
@@ -265,16 +287,16 @@
         const i = (y * w + x) * 4, r = px[i], g = px[i + 1], bl = px[i + 2];
         if (g > 150 && g > r + 12 && bl < 100) gC++; else if (r > 170 && r > g + 50 && g > 70 && bl < 60) oC++; }
       // money: two lines, the total and "= each"
-      const mBox = inkBox(px, w, h, [X(0.62), yc - rh, X(0.94), yc + rh], "orange"), ml = lines(mBox, th);
-      const lineWords = (box, [l0, l1]) => glyphs(inkBox(px, w, h, [box.x0, box.y0 + l0 - 2, box.x0 + box.W - 1, box.y0 + l1 + 2], "orange")).words;
+      const mBox = inkBox(px, w, h, [X(0.62), yc - rh, X(0.94), yc + rh], OR), ml = lines(mBox, th);
+      const lineWords = (box, [l0, l1]) => glyphs(inkBox(px, w, h, [box.x0, box.y0 + l0 - 2, box.x0 + box.W - 1, box.y0 + l1 + 2], OR)).words;
       const lineText = (box, l) => lineWords(box, l).map((wd) => readWord(wd, T.price));
       const nums = (words) => words.map((t) => t.replace(/[^\d,.KM]/g, "")).filter((t) => /^\d{1,3}(,\d{3})*$/.test(t));
       const totalW = ml[0] ? nums(lineText(mBox, ml[0])) : [], eachW = ml[1] ? nums(lineText(mBox, ml[1])) : [];
       // name and quantity: two lines in the middle
       // (Dec 19: to 0.53 of the width, short of the item picture's stack number: "Atlatl dart" sold 1 read as "1")
-      const nBox = inkBox(px, w, h, [X(0.2), yc - rh, X(0.53), yc + rh], "orange"), nl = lines(nBox, th);
+      const nBox = inkBox(px, w, h, [X(0.2), yc - rh, X(0.53), yc + rh], OR), nl = lines(nBox, th);
       const qW = nl[1] ? nums(lineText(nBox, nl[1])) : [];
-      const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[eachW.length - 1].replace(/,/g, "") : null;
+      const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[0].replace(/,/g, "") : null;   // (Dec 19: the first number after "=", not "each" misread as one)
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
       if (total && each && total % each === 0 && qty !== total / each) qty = total / each;
       // the price each is rounded when it isn't whole (588,010 for 56 "= 10,500 each"): the nearest whole quantity

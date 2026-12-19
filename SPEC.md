@@ -1092,3 +1092,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 19 (Sam's missing Atlatl dart sale): the trade page's first pass reads the trade files kept on this device. It no
   longer marks those copies as up to date, so the second pass downloads any file that changed since (the trade edits
   file had kept an older copy, so a saved screenshot trade stayed hidden on reload).
+
+- Dec 19 (Sam's Hal Raiser History screenshot, "Not working"): a smaller phone screen (1600 × 746) with black sky above
+  the game. The window is now the pair of dark lines that match at both ends (the window's own borders) before a pair
+  matching at one end only (the sky's edge lined up with the window's left side). A small window (under 850 px wide) is
+  read from the image made bigger to the usual size, with a paler "warm" ink test for its text (the image had been
+  through a chat app), and its names are read the same way. The price each is the first number after "=" (not "each"
+  misread as a number). Every earlier screenshot reads the same as before.

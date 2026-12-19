@@ -429,7 +429,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261219a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261219w"></script>
+<script src="ge-shot.js?v=20261219x"></script>
 <script src="tools/trades.js?v=20261219z"></script>
 <script>
 {
@@ -1907,8 +1907,8 @@ function shotInput() { let f = document.getElementById("shotFile");
 function shotKnown(acct) { const now = Date.now() / 1000, first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
   const m = new Map(); for (const o of (RT.offers || []).concat(RT.open || [])) if ((o.acct || first) === acct && now - (o.at || o.start || 0) < 3 * 86400) { const k = String(o.id); if (!m.has(k)) m.set(k, []); m.get(k).push(o.price); }
   return m; }
-function shotNameCanvas(px, w, h, box) {
-  const ink = GEShot.inkBox(px, w, h, box, "orange"), k = 4, c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
+function shotNameCanvas(px, w, h, box, kind, zoom) {   // (Dec 19: paler, smaller text from a smaller screen: "warm" ink, drawn bigger)
+  const ink = GEShot.inkBox(px, w, h, box, kind || "orange"), k = Math.round(4 * (zoom || 1)), c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
   const sg = small.getContext("2d"), im = sg.createImageData(ink.W, ink.H);
   for (let i = 0; i < ink.v.length; i++) { const on = ink.v[i] > 0.25 ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = on; im.data[i * 4 + 3] = 255; }
@@ -1980,7 +1980,7 @@ async function shotReadHistory(acct, file, px, w, h) {
   RT.shot.msg = "Reading the History tab…"; renderOffers();
   const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
   for (const row of hr.rows) {
-    const text = (await worker.recognize(shotNameCanvas(px, w, h, row.nameBox))).data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, shotKnown(acct));
+    const text = (await worker.recognize(shotNameCanvas(px, w, h, row.nameBox, hr.ink, hr.zoom))).data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, shotKnown(acct));
     row.id = m ? m.id : ""; row.name = m ? m.n : text; if (!m || !m.sure) row.check = true;
   }
   await worker.terminate();
