@@ -1058,3 +1058,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   its items in the inventory. Done "collected" on a sale now adds only what sold since it was last seen ((asked − sold)
   × price after tax), not the whole sale; a cancelled part-filled bid lists what was bought from the inventory (as
   before).
+- Dec 19, 2026 (Sam: two History screenshots not recognised). findWindow needed the window's top and bottom borders to
+  be dark lines of the same length; in Sam's screenshots the bottom one runs on into the inventory panel's dark edge
+  (1,238 px against 1,021). Now the lines need the same start and the window takes the shorter one's end. Both of his
+  10:28 screenshots read all 10 trades (sides, quantities, totals, prices each).

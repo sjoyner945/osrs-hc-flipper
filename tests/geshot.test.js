@@ -31,3 +31,11 @@ test("Dec 18: 1.5M read without its dot, and a buy of one (no number, picture ma
   assert.equal(G.fixPrice("1.5M"), "1.5M"); assert.equal(G.fixPrice("3,087"), "3,087"); assert.equal(G.fixPrice("999K"), "999K");
   assert.equal(G.cleanQty(",7"), ""); assert.equal(G.cleanQty(".1"), ""); assert.equal(G.cleanQty("869"), "869");
 });
+
+test("Dec 19: the History window is found when its bottom border runs on into the inventory panel's edge", () => {
+  const w = 600, h = 300, px = new Uint8ClampedArray(w * h * 4).fill(200);
+  const line = (y, x0, x1) => { for (let x = x0; x <= x1; x++) { const i = (y * w + x) * 4; px[i] = px[i + 1] = px[i + 2] = 20; } };
+  line(50, 100, 360); line(51, 100, 360); line(250, 100, 520); line(251, 100, 520);   // the bottom line runs on to x 520
+  const win = G.findWindow(px, w, h);
+  assert.ok(win); assert.equal(win.x0, 100); assert.equal(win.x1, 360); assert.equal(win.y0, 50); assert.ok(win.y1 >= 250);
+});

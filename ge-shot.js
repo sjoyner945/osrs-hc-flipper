@@ -210,8 +210,14 @@
     const dark = (i) => px[i] + px[i + 1] + px[i + 2] < 110, runs = [];
     for (let y = 0; y < h; y++) { let x = 0;
       while (x < w) { if (dark((y * w + x) * 4)) { const s0 = x; while (x < w && dark((y * w + x) * 4)) x++; if (x - s0 >= 0.3 * w) runs.push([y, s0, x - 1]); } else x++; } }
-    for (const [y, s0, e0] of runs) for (const [y2, s2, e2] of runs)
-      if (y2 - y > 0.4 * (e0 - s0) && y2 - y < 0.9 * (e0 - s0) && Math.abs(s2 - s0) <= 4 && Math.abs(e2 - e0) <= 4) return { x0: s0, x1: e0, y0: y, y1: y2, W: e0 - s0, H: y2 - y };
+    // Dec 19 (Sam: two History screenshots not read): a border can run on into something dark next to the window (the
+    // bottom one into the inventory panel's edge), so the two lines need the same start and one end within the other's
+    // reach, and the window is the shorter of them
+    for (const [y, s0, e0] of runs) for (const [y2, s2, e2] of runs) {
+      if (Math.abs(s2 - s0) > 4) continue;
+      const e = Math.abs(e2 - e0) <= 4 ? e0 : e2 > e0 ? e0 : e2;   // equal, or the shorter line's end
+      if (y2 - y > 0.4 * (e - s0) && y2 - y < 0.9 * (e - s0) && e - s0 >= 0.3 * w) return { x0: s0, x1: e, y0: y, y1: y2, W: e - s0, H: y2 - y };
+    }
     return null;
   }
   function lines(box, minH) { const { v, W, H } = box, rows = [];
