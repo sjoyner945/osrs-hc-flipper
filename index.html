@@ -2083,7 +2083,8 @@ function editSlots(a) {
 // Dec 18 (Sam: "a way to say done on a new slot suggestion ... and adjust cash"): one tap when the advice is done in the
 // game. The slot changes (a new item or price, or cleared), timed now, and the account's cash moves by what the game
 // would take or give back: a bid takes its coins, a cancelled or lowered bid gives the unfilled part back, a sale
-// collected gives its takings after tax. Cash only moves if the account's cash box has a number in it.
+// collected gives its takings after tax (only the part sold since it was last seen: part-fills already shown are taken
+// as collected, Dec 19). Cash only moves if the account's cash box has a number in it.
 function setSlot(a, i, fields, msg, cash, extra) {
   const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
   // Dec 18 (Sam: "accidentally said done ... how to undo?"): the slots and cash before this Done, for Undo (30 minutes)
@@ -2117,7 +2118,9 @@ function doneOf(x, si, acct) {
   if (x.cls === "dis") return null;
   if (x.done) {
     if (o.buy) return x.listAt ? { label: "Done: listed " + n(o.asked) + " at " + full(x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + n(o.asked) + " " + x.name + " at " + full(x.listAt), cash: 0 } : null;
-    const got = o.asked * net(o.price, o.id);
+    // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
+    // inventory. General rule"): what had sold when last seen is already in the coin stack, so only the rest is added
+    const got = left * net(o.price, o.id);
     if (x.alt) return { label: "Done: collected, bid " + x.alt.name, slot: { id: String(x.alt.id), name: x.alt.name, buy: true, qty: 0, asked: x.alt.q, price: x.alt.buy, approx: false },
       msg: "sold " + x.name + ", bid " + n(x.alt.q) + " " + x.alt.name + " at " + full(x.alt.buy), cash: got - x.alt.q * x.alt.buy };
     return { label: "Done: collected", slot: null, msg: "sold " + x.name, cash: got };

@@ -1053,3 +1053,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   P" always has a price and a Done. A part-filled bid told to cancel or switch says the price to list what was bought
   ("Cancel rest, list 1,200 at 126"), and its Done turns the slot into that listing, puts the switch's new bid in the
   account's first free slot (setSlot's extra), and moves cash by the unfilled part back minus the new bid.
+- Dec 19, 2026 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
+  inventory. General rule"). A part-fill already shown in a slot is taken as collected: its coins are in the coin stack,
+  its items in the inventory. Done "collected" on a sale now adds only what sold since it was last seen ((asked − sold)
+  × price after tax), not the whole sale; a cancelled part-filled bid lists what was bought from the inventory (as
+  before).
