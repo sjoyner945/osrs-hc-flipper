@@ -1082,3 +1082,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   "maybe", bar all blue), the slot says "Maybe bought? List N at X" (listing price as for a probable fill) and Done
   lists it; a listing likewise says "Maybe sold? Collect". Sam: Tome of Water (empty), a bid for 1 with 1 traded at
   its price, gave no listing suggestion.
+- Dec 19, 2026 (board): the list price for an item the screener doesn't list now is the middle of the last 4 hours'
+  5-minute buyer averages, then the latest trade (Tome of Water read "list at 999,999" from one stray trade).
