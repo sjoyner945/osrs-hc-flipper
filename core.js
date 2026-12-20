@@ -45,7 +45,11 @@ const FACTORS = [
   ["jumpF", "Calm last hour", 0, "How far the past hour's prices sit from the rest of the 4h window, ÷ price; lower is calmer (was check 10)"],
   ["swingF", "Steady hourly prices", 0, "Biggest hour-to-hour swing over the last 4h, ÷ price; lower is steadier (was check 12)"],
   ["slideF", "Not sliding", 0, "Expected fall over the hold ÷ margin; lower means less of the margin lost to a falling price (was check 13)"],
-  ["evF", "Expected margin kept", 0, "Expected margin after the chance the listing doesn't sell and is cut ÷ margin; higher is better (was check 14)"]
+  ["evF", "Expected margin kept", 0, "Expected margin after the chance the listing doesn't sell and is cut ÷ margin; higher is better (was check 14)"],
+  // Dec 20 (Sam, from a "quant models" chart): weight 0 until tested; lower is better for each (scored as the negative)
+  ["snapF", "Snaps back fast", 0, "Hours for a price move away from the week's average to halve (Ornstein-Uhlenbeck half-life); lower is better"],
+  ["ewmaF", "Recent swings", 0, "Recent-weighted hourly price swings (EWMA, recent hours count most) over the hold, × buy ÷ margin; lower is better"],
+  ["impactF", "Size cost", 0, "Expected price move from an order this size (square-root rule: daily swing × √(quantity ÷ 24h units)) ÷ margin; lower is better"]
 ];
 // Dec 10 (Sam): Hardcore's weights follow the time to Edd's next check, keyed by the gap in minutes; each set changes only
 // the factors it names, the rest keep the table's weight. The main game keeps the table. From the weight search
@@ -536,6 +540,30 @@ function engine(S, O) {
       if (rets.length >= 20) { rets.sort((a, b) => a - b); r.q05 = pctl(rets, 0.05); r.crash = Math.max(0, -r.q05) * r.buy / r.margin; r.worst = worst[0]; r.worstAt = worst[1]; }
       if (worst && Math.exp(worst[0]) - 1 < -NF.CRASH_TAG) r.chips.push(["bad", "crashed this week"]);
     }
+    // Dec 20 (Sam, from a "quant models" chart): three measures from the same 7 days of two-sided hourly mids, weight 0
+    // until tested (tools/analysis/factor-table.js, factor-curves.js).
+    //  snapH (Ornstein-Uhlenbeck): hours for a move away from the week's average to halve; from the hour-to-hour pull back
+    //    phi (x(t+1) ≈ phi·x(t), x = log mid − the week's mean log mid), half-life = ln ½ ÷ ln phi; phi ≤ 0 → ½ hour,
+    //    phi ≥ 1 (no pull back) → 168 (a week)
+    //  ewmaRisk (EWMA volatility, λ 0.94 an hour): recent-weighted hourly swing × √(hold hours) × buy ÷ margin, like crash
+    //  impact (square-root market impact): the daily swing × √(quantity ÷ the quieter side's 24h units) × buy ÷ margin,
+    //    the share of the margin an order that size is expected to move the price against you
+    r.snapH = r.ewmaRisk = r.impact = null;
+    if (h7) {
+      const lm = []; S.hist7.ts.forEach((t, i) => { lm.push(h7[0][i] && h7[1][i] ? Math.log((h7[0][i] + h7[1][i]) / 2) : null); });
+      const have = lm.filter((x) => x != null);
+      if (have.length >= 48) {
+        const mu = mean(have); let sxy = 0, sxx = 0, n = 0, v = null, sr = 0, sr2 = 0, nr = 0;
+        for (let i = 0; i + 1 < lm.length; i++) { if (lm[i] == null || lm[i + 1] == null) continue;
+          const a = lm[i] - mu, b = lm[i + 1] - mu, ret = lm[i + 1] - lm[i]; sxy += a * b; sxx += a * a; n++;
+          v = v == null ? ret * ret : 0.94 * v + 0.06 * ret * ret; sr += ret; sr2 += ret * ret; nr++; }
+        if (n >= 24 && sxx > 0) { const phi = sxy / sxx; r.snapH = phi <= 0 ? 0.5 : phi >= 1 ? 168 : Math.min(168, Math.max(0.5, Math.log(0.5) / Math.log(phi))); }
+        const H = r.crashH || 4;
+        if (v != null && r.margin > 0) r.ewmaRisk = Math.sqrt(v) * Math.sqrt(H) * r.buy / r.margin;
+        const daySd = nr >= 24 ? Math.sqrt(Math.max(0, sr2 / nr - (sr / nr) ** 2)) * Math.sqrt(24) : null, side24 = Math.min(h24, l24);
+        if (daySd != null && r.margin > 0 && r.Q > 0 && side24 > 0) r.impact = daySd * Math.sqrt(r.Q / side24) * r.buy / r.margin;
+      }
+    }
     // F2: cheapness relative to the market index (logged next to factor 8, which stays absolute for now)
     r.zRel = null; const ix = cache.index;
     if (h7 && ix) { const xs = []; ix.ts.forEach((t, i) => { const lo = h7[0][i], hi = h7[1][i]; if (lo && hi) xs.push(Math.log((lo + hi) / 2) - Math.log(ix.v[i])); });
@@ -652,7 +680,8 @@ function engine(S, O) {
       buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
       sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
       sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null,
-      jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF };
+      jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF,
+      snapF: (r) => r.snapH == null ? null : -r.snapH, ewmaF: (r) => r.ewmaRisk == null ? null : -r.ewmaRisk, impactF: (r) => r.impact == null ? null : -r.impact };
     const tot = FACTORS.reduce((s, [k]) => s + WT[k], 0);
     noWeights = !(tot > 0);
     list.forEach((r) => r.score = 0);

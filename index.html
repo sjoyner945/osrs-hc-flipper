@@ -427,7 +427,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261219a"></script>
+<script src="core.js?v=20261220a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
 <script src="tools/trades.js?v=20261219za"></script>
@@ -842,7 +842,7 @@ const WHY = { profit: "big profit", roi: "big margin for its price", nowroi: "wi
   speed: "fills fast", trend: "price rising", alch: "close to alch value (a floor)", steady: "trades steadily all the time", persist: "margin there most hours this week",
   flow: "buyers busier than usual", crash: "low crash risk", buyAct: "buyers active all day", buyAct1: "buyers active this hour", buyFresh: "bought by someone just now",
   sellTight: "sellers' price steady", buyDir: "buyers' prices rising", gpMargin: "big gp margin", sizeFit: "easy to sell the stack", volLim: "trades far more than its buy limit",
-  jumpF: "calm last hour", swingF: "steady hour to hour", slideF: "margin not slipping", evF: "margin likely to last" };
+  jumpF: "calm last hour", swingF: "steady hour to hour", slideF: "margin not slipping", evF: "margin likely to last", snapF: "snaps back fast", ewmaF: "calm lately", impactF: "small for the market" };
 function whyOf(r) {
   const tot = FACTORS.reduce((s, [k]) => s + (W[k] || 0), 0) || 1;
   const parts = FACTORS.filter(([k]) => W[k] > 0 && r["f_" + k] != null).map(([k, label]) => ({ k, label, f: r["f_" + k], lift: W[k] / tot * (r["f_" + k] - 0.5) }))
@@ -873,7 +873,10 @@ const FVAL = {
   jumpF: (r) => [r.jumpSize == null ? null : -r.jumpSize, r.jumpSize == null ? "–" : (r.jumpSize * 100).toFixed(1) + "% from the 4h middle in the last hour"],
   swingF: (r) => [r.swingF == null ? null : -r.swingF, r.swingF == null ? "–" : Math.round(r.swingF * 100) + "% hour-to-hour swing in 4h"],
   slideF: (r) => [r.slideF == null ? null : -r.slideF, r.slideF == null ? "–" : Math.round(r.slideF * 100) + "% of the margin lost to the slide"],
-  evF: (r) => [r.evF, r.evF == null ? "–" : Math.round(r.evF * 100) + "% of the margin expected to be kept"]
+  evF: (r) => [r.evF, r.evF == null ? "–" : Math.round(r.evF * 100) + "% of the margin expected to be kept"],
+  snapF: (r) => [r.snapH == null ? null : -r.snapH, r.snapH == null ? "–" : (r.snapH >= 168 ? "doesn't snap back this week" : hrs(r.snapH) + " for a price move to halve")],
+  ewmaF: (r) => [r.ewmaRisk == null ? null : -r.ewmaRisk, r.ewmaRisk == null ? "–" : Math.round(r.ewmaRisk * 100) + "% of the margin in a typical recent swing over the hold"],
+  impactF: (r) => [r.impact == null ? null : -r.impact, r.impact == null ? "–" : Math.round(r.impact * 100) + "% of the margin lost to your order's size"]
 };
 // a factor without a display entry shows "–" rather than breaking the pop-out (Dec 7: seven new factors broke it)
 const fval = (k, r) => { try { return FVAL[k] ? FVAL[k](r) : [null, "–"]; } catch (e) { return [null, "–"]; } };

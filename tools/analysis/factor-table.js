@@ -23,7 +23,8 @@ const VAL = { profit: (r) => r.p4h, roi: (r) => r.roi, nowroi: (r) => r.nowRoi, 
   buyAct: (r) => r.buyAct, buyAct1: (r) => r.buyAct1, buyFresh: (r) => r.buyAge == null ? null : -r.buyAge,
   sellTight: (r) => r.sellSpread == null ? null : -r.sellSpread, buyDir: (r) => r.buyDir, gpMargin: (r) => r.margin,
   sizeFit: (r) => r.sizeH == null ? null : -r.sizeH, volLim: (r) => r.limit > 0 && r.VL != null && r.VH != null ? Math.min(r.VL, r.VH) / r.limit : null,
-  jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF };
+  jumpF: (r) => r.jumpSize == null ? null : -r.jumpSize, swingF: (r) => r.swingF == null ? null : -r.swingF, slideF: (r) => r.slideF == null ? null : -r.slideF, evF: (r) => r.evF,
+  snapF: (r) => r.snapH == null ? null : -r.snapH, ewmaF: (r) => r.ewmaRisk == null ? null : -r.ewmaRisk, impactF: (r) => r.impact == null ? null : -r.impact };
 // LEAN=1 (Dec 16, Sam): checks 9-14 and 16 left out, min 3 sold and bought, affordable up to the 25% cap
 const LEAN = process.env.LEAN === "1" ? { skipChecks: [9, 10, 11, 12, 13, 14, 16], minVol: 3, afford: "cap" } : {};
 const keys = Core.FACTORS.map(([k]) => k).filter((k) => VAL[k]);

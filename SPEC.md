@@ -1115,3 +1115,25 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   a 0. The white 6 as Chrome decodes it is now one of the glyph shapes; Node readings of all 20 are unchanged. In the
   page, all 16 History screenshots read right but for one name (Coal sold 4,000 at 207 matched as Steel cannonball,
   as Flipping Hal sold Steel cannonballs at 207 on 17 Dec; it was already recorded as Coal, so nothing was saved).
+- Dec 20 (Sam, from a "15 quant models" chart: which are worth testing). Three new factors at weight 0 (no pick
+  changes), all from the 7 days of two-sided hourly mids crash risk uses, lower is better for each:
+  - snapF "Snaps back fast" (Ornstein-Uhlenbeck): hours for a move away from the week's average to halve
+    (half-life = ln ½ ÷ ln phi, phi the hour-to-hour pull back; ½h if phi ≤ 0, 168h if phi ≥ 1), r.snapH.
+  - ewmaF "Recent swings" (EWMA volatility, λ 0.94 an hour): recent-weighted hourly swing × √(hold) × buy ÷ margin,
+    r.ewmaRisk.
+  - impactF "Size cost" (square-root market impact): daily swing × √(quantity ÷ the quieter side's 24h units) × buy ÷
+    margin, r.impact.
+  Not taken up from the chart: microprice and Almgren-Chriss (need an order book or sliced orders; the GE has neither),
+  Markowitz, Black-Litterman, DCC-GARCH (portfolio balancing; the 25% cap does that job), VECM and dynamic factors
+  (few items move together), random forest, boosting, SVM (too little history, opaque); HMM and Kalman overlap the
+  market index, dump detection and the median-of-five-minutes prices.
+  Factor test (factor-table.js LEAN=1 FILL=strict, every 5 minutes 8–20 Dec, 3,387 moments; factor-curves.js, items
+  passing the checks; the new factors need 48 hours of history, so 12 days): recent swings top 3 bands beat the bottom
+  3 on 12/12 days (−4k a trade in the worst band, 26–28k in the best), size cost 12/12 (−5k to 24–28k), snaps back
+  fast 1/12 (the slow end did better, 16k vs 12k). Overlap (tools/analysis/factor-overlap.py, rank correlations):
+  recent swings and size cost 0.87 with each other and 0.86 / 0.85 with crash risk; snaps back fast at most 0.24 with
+  anything (traded volume −0.24). Beyond the closest factor (tools/analysis/factor-within.py, better half vs worse half
+  within fifths of the other): recent swings within crash 12/12 days (+8.9k a trade), size cost within crash 11/12
+  (+7.1k), size cost within recent swings 10/12 (+4.1k); snaps back fast within traded volume 4/12 (−0.9k), within
+  crash 0/12 (−3.9k): its effect is mostly lower traded volume. Next: fit weights with the two that hold (fit-table.js)
+  and play them in Edd's game (fix-test.js) before any weight changes.
