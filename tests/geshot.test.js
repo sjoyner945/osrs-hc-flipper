@@ -49,3 +49,20 @@ test("ge-shot: the History window is the pair of borders matching at both ends, 
   const win = G.findWindow(px, w, h);
   assert.equal(win.y0, 240); assert.equal(win.y1, 680); assert.equal(win.x0, 461);
 });
+
+test("Dec 20: stack numbers on gold pictures (coins 1,664K and 51,913, Gold ore 3418, Teak plank 463) read right", () => {
+  // crops of the number areas from Sam's 20 Dec Flipping Hal screenshots (tests/fixtures/ge-shot-dec20.json.gz: the
+  // box read() looks in, or for coins its left part); no names or chat in them
+  const zlib = require("node:zlib"), fs = require("node:fs"), path = require("node:path");
+  const crops = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "ge-shot-dec20.json.gz"))));
+  for (const c of crops) {
+    const px = new Uint8ClampedArray(zlib.inflateSync(Buffer.from(c.data, "base64"))), box = [0, 0, c.W - 1, c.H - 1];
+    if (c.kind === "qty") {
+      const g = G.readQty(px, c.W, c.H, box, c.L, G.TEMPLATES);
+      assert.equal(G.readWord(g.words[0], G.TEMPLATES.stack), c.want, c.shot + " slot " + c.slot);
+    } else {
+      const coins = G.readCoins(px, c.W, c.H, box, c.L, G.TEMPLATES);
+      assert.equal(coins && coins.text, c.want, c.shot + " coins");
+    }
+  }
+});

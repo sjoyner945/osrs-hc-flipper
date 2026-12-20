@@ -1103,3 +1103,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 19 (Sam: Flipping Hal's Burnt page flip, bought 2 at 2,756 and sold 2 at 2,755, showed a 1,568 loss): profit
   matching (flipsOf) now takes each sale off the same account's buys only. It had taken Hal Raiser's older Burnt pages
   bought at 3,539. The held-since date for a listing (withHeldSince) also only looks at the same account's buys.
+
+- Dec 20 (Sam's 20 Flipping Hal screenshots: History all right, four stack numbers wrong): coins 1,664K read as 1,
+  51,913 coins as 51,811, Gold ore 3418 as 3413 and Teak plank 463 as 483, all with the item's picture touching the
+  number. A stack number is pure yellow (green at least 95% of red); the coin and gold ore pictures are gold (79–93%).
+  `readQty` and `readCoins` (now their own functions, shared by `read` and the tests) read a yellow number again in that
+  pure yellow (`INK.pure`) when its worst glyph matches the font badly (`worst` over 2.5), and keep the closer match. A
+  white coin number that runs into the coin picture under it is read from its top rows, like a first line already was.
+  All 20 screenshots now read fully right; tests/fixtures/ge-shot-dec20.json.gz keeps crops of the number areas only.
