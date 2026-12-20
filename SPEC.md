@@ -1137,3 +1137,23 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (+7.1k), size cost within recent swings 10/12 (+4.1k); snaps back fast within traded volume 4/12 (−0.9k), within
   crash 0/12 (−3.9k): its effect is mostly lower traded volume. Next: fit weights with the two that hold (fit-table.js)
   and play them in Edd's game (fix-test.js) before any weight changes.
+- Dec 20 (Sam: "this is how all factor analysis should work now ... looking at all results, not just top vs bottom
+  bands"). **The standard factor test** is tools/analysis/factor-replay.js: Edd's whole game as the screener sets it
+  out (sim.js: 8 slots, 10m, the page's advice at every check), checks at each "Next check in" interval, from every
+  5-minute start time within the interval (6 runs a day at 30 min, 12 at 1h, 24 at 2h, 48 at 4h, 96 at 8h, 120 at
+  10h), each factor in turn against today's weights (one with weight switched off, one at 0 switched on at 20), and the
+  whole spread reported: per run (average, median, 10th to 90th percentile, worst, best, ahead / behind / level) and per
+  day (each day's average change; days are the units for judging, as runs on one day share its prices). Inputs: a
+  5-minute view log per setting (view-log.js ... 5): one at 30 minutes serves 30m, 1h, 2h and 4h (only 8h and 10h
+  change quantities), one at 8h, one at 10h. The single-trade table (factor-table.js, factor-curves.js) stays as a quick
+  first look, now with every band's shape per day (rank correlation of band 1–10 with its average profit) as well as
+  top 3 vs bottom 3. view-log.js now writes each run as it goes (a gzip member per run): the old stream only wrote at
+  the end, and a 12-day 5-minute log was killed for memory; run it with node --max-old-space-size=3000 (2.4 GB steady).
+  First use, the three chart factors at 20, 9–19 Dec (11 days), change a day against today (t over the 11 days):
+  - 30 min (today 2.64m/day): snaps back fast +147k (+5.6%, t 1.6, 7 of 11 days up), recent swings +168k (+6.4%, t 1.8,
+    8 of 11), size cost +123k (+4.7%, t 1.8, 9 of 11); runs ahead 39, 43, 41 of 66.
+  - 1h (2.47m): +1k, +16k, +38k (t 0.0, 0.3, 0.9). 2h (1.91m): −8k, −19k, +2k. 4h (1.16m): −14k, +8k, +3k.
+  - 8h (0.98m): −14k, −18k, −34k (size cost t −1.9). 10h (0.84m): −29k, −13k, −21k (t −0.7, −0.6, −1.0).
+  In the single-trade table recent swings and size cost looked strong (12 of 12 days, bands rising +0.94 / +0.91), but in
+  Edd's game they add little: crash risk (already weighted) carries most of it, and the 30-minute gains are within the
+  day-to-day noise. No weights changed.

@@ -4,6 +4,7 @@
    cut into 10 bands. For each factor and band: rows, average profit per trade (gp, today's prices), share of the
    planned amount bought, share of what was bought that sold, and the same per day. A factor "holds" on a day when the
    top 3 bands beat the bottom 3 on average profit (or the reverse, for factors whose low end is the good end).
+   Dec 20: also each day's rank correlation over all ten bands (shape, rhoAvg, daysRising), not just top vs bottom.
    Universe: "pass" = items passing the screener's checks, "all" = every item priced.
    Usage: node tools/analysis/factor-curves.js <table.jsonl.gz> <out.json> [pass|all] */
 "use strict";
@@ -42,8 +43,21 @@ let keys = null;
       const avg = (bs) => { let n = 0, p = 0; for (const b of bs) { const a = agg[k + "|" + b]; if (a && a.d[d]) { n += a.d[d][0]; p += a.d[d][1]; } } return n ? p / n : null; };
       const hi = avg([7, 8, 9]), lo = avg([0, 1, 2]); if (hi == null || lo == null) continue; nd++; if (hi > lo) up++; else down++;
     }
-    out.factors[k] = { bands, daysTopWins: up, daysBottomWins: down, days: nd };
+    // Dec 20 (Sam: "look at all results, not just top vs bottom"): each day, the rank correlation between band (1-10)
+    // and the band's average profit over all ten bands: +1 = profit rises band by band, −1 = it falls, 0 = no order
+    const shape = [];
+    for (const d of out.days) {
+      const ys = []; for (let b = 0; b < B; b++) { const a = agg[k + "|" + b]; if (a && a.d[d] && a.d[d][0]) ys.push([b, a.d[d][1] / a.d[d][0]]); }
+      if (ys.length < 5) continue;
+      const rk = ys.map(([, y]) => y).map((y, i, a) => a.filter((z) => z < y).length + (a.filter((z) => z === y).length - 1) / 2);
+      const bx = ys.map((_, i) => i), m = (ys.length - 1) / 2, sxy = bx.reduce((s, x, i) => s + (x - m) * (rk[i] - m), 0), sxx = bx.reduce((s, x) => s + (x - m) ** 2, 0);
+      shape.push({ day: d, rho: +(sxy / sxx).toFixed(2) });
+    }
+    const rhoAvg = shape.length ? +(shape.reduce((s, x) => s + x.rho, 0) / shape.length).toFixed(2) : null;
+    out.factors[k] = { bands, daysTopWins: up, daysBottomWins: down, days: nd, shape, rhoAvg, daysRising: shape.filter((x) => x.rho > 0).length, daysFalling: shape.filter((x) => x.rho < 0).length };
   }
   fs.writeFileSync(outFile, JSON.stringify(out, null, 1));
-  for (const [k, f] of Object.entries(out.factors)) console.log(k.padEnd(10), "top beats bottom on", f.daysTopWins + "/" + f.days, "days | avg profit by band:", f.bands.map((b) => b ? Math.round(b.avg / 1000) + "k" : "-").join(" "));
+  for (const [k, f] of Object.entries(out.factors)) console.log(k.padEnd(10), "all 10 bands: rises", f.daysRising + "/" + f.shape.length, "days, falls", f.daysFalling + ", avg band-profit order", (f.rhoAvg == null ? "-" : (f.rhoAvg >= 0 ? "+" : "") + f.rhoAvg.toFixed(2)),
+    "| top 3 beat bottom 3", f.daysTopWins + "/" + f.days, "| avg profit by band:", f.bands.map((b) => b ? Math.round(b.avg / 1000) + "k" : "-").join(" "),
+    "| bought by band:", f.bands.map((b) => b ? Math.round(b.bought * 100) + "%" : "-").join(" "));
 })();

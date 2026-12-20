@@ -21,7 +21,9 @@ const ctx = R.load(dir, "hc", { hist7Back: true });
 const keys = Core.FACTORS.map(([k]) => k);
 const r3 = (x) => x == null || !isFinite(x) ? null : Math.round(x * 1000) / 1000;
 // written as it goes (Dec 18: the slimmer checks pass about four times as many items)
-const gzo = zlib.createGzip(), outS = fs.createWriteStream(out); gzo.pipe(outS); let runs = 0;
+// Dec 20: each run is its own gzip member, appended at once (the stream version only wrote once the loop had ended, so
+// a 5-minute log of 12 days held everything in memory and was killed); readers decompress the members as one file
+fs.writeFileSync(out, ""); let runs = 0;
 for (let t = from; t <= to; t += STEP) {
   const snap = R.snapAt(ctx, t); if (!snap.five.size) continue;
   const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH), logNear: true, now: snap.now });
@@ -36,7 +38,7 @@ for (let t = from; t <= to; t += STEP) {
     if (ok) { const x = pass.get(String(id)); f = keys.map((k) => r3(x["f_" + k])); }
     items.push([String(id), ok, r.buy, r.sell, r.Q, Math.round(r.p4h || 0), r.curLo, r.curHi, failed, near, f]);
   }
-  gzo.write(JSON.stringify({ t, items }) + "\n"); runs++;
+  fs.appendFileSync(out, zlib.gzipSync(JSON.stringify({ t, items }) + "\n")); runs++;
   if (runs % 48 === 0) process.stderr.write(gap + "m " + new Date(t * 1000).toISOString() + "\n");
 }
-gzo.end(); outS.on("finish", () => console.log(JSON.stringify({ gap, runs, keys })));
+console.log(JSON.stringify({ gap, runs, keys }));
