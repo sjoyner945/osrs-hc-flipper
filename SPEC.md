@@ -1111,3 +1111,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   pure yellow (`INK.pure`) when its worst glyph matches the font badly (`worst` over 2.5), and keep the closer match. A
   white coin number that runs into the coin picture under it is read from its top rows, like a first line already was.
   All 20 screenshots now read fully right; tests/fixtures/ge-shot-dec20.json.gz keeps crops of the number areas only.
+- Dec 20 (same screenshots, read in Chrome on the page): 706K coins read as 700K, Chrome decoding the white 6 closer to
+  a 0. The white 6 as Chrome decodes it is now one of the glyph shapes; Node readings of all 20 are unchanged. In the
+  page, all 16 History screenshots read right but for one name (Coal sold 4,000 at 207 matched as Steel cannonball,
+  as Flipping Hal sold Steel cannonballs at 207 on 17 Dec; it was already recorded as Coal, so nothing was saved).
