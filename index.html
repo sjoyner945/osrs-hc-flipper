@@ -430,7 +430,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261220a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
-<script src="tools/trades.js?v=20261219za"></script>
+<script src="tools/trades.js?v=20261221a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1601,7 +1601,7 @@ async function rtLoad(force) {
     try { dLines = await rtDinkLines(key); } catch (e) { /* Dink is optional */ }
     const accounts = Trades.accountsOf(Object.keys(bodies));
     RT.accounts = accounts;
-    let offers = [], open = [], vanished = []; const recon = { dropped: 0, added: 0, stale: 0 }; RT.dinkApplied = null; RT.recon = null;
+    let offers = [], open = [], vanished = []; const recon = { dropped: 0, added: 0, stale: 0 }, slotsAtBy = {}; RT.dinkApplied = null; RT.recon = null;
     for (const a of accounts) {
       const body = bodies[a], gs = (x) => Trades.geSlotsOf(x, [a], a === accounts[0]);
       let ao = body ? Trades.offersOf(body) : [], aopen = body ? Trades.openOffersOf(body) : [];
@@ -1610,7 +1610,14 @@ async function rtLoad(force) {
       const dO = Trades.dinkOffers(dLines.filter((x) => x.player ? String(x.player).toLowerCase() === a.toLowerCase() : a === accounts[0]), [a]);
       if (dO.length) ao = Trades.applyDink(ao, [], dO, null).offers;
       try { vanished = vanished.concat(Trades.vanishedListings(snaps, gs, ao).map((v) => Object.assign(v, { acct: a }))); } catch (e) { /* optional */ }
-      if (slotsFile) { const rc = Trades.reconcileSlots(aopen, gs(slotsFile), slotsFile.at, latestSlots); aopen = rc.open; recon.dropped += rc.dropped || 0; recon.added += rc.added || 0; recon.stale += rc.stale || 0; RT.recon = recon; }
+      if (slotsFile) {
+        // Dec 21 (Sam: Hal Raiser's board brought back 24 offers from as far back as 8 Dec): when the newest file says
+        // nothing for this account (Flipping Hal logged in on the PC, Hal Raiser's slots empty since 07:24), the slot
+        // history says what's known: an empty GE after 15 minutes of empty saves, else the last save with its slots
+        let sl = gs(slotsFile), slAt = slotsFile.at;
+        if (!sl || sl.none) { const h = Trades.slotsBasis(snaps, gs, slotsFile.at); if (h) { sl = h.slots; slAt = h.at; } }
+        if (sl && !sl.none) slotsAtBy[a] = slAt;
+        const rc = Trades.reconcileSlots(aopen, sl, slAt, latestSlots); aopen = rc.open; recon.dropped += rc.dropped || 0; recon.added += rc.added || 0; recon.stale += rc.stale || 0; RT.recon = recon; }
       if (dO.length) { const dj = Trades.applyDink([], aopen, dO, slotsFile && slotsFile.at); aopen = dj.open; RT.dinkApplied = dj; }
       for (const o of ao) o.acct = a;
       for (const o of aopen) o.acct = a;
@@ -1627,7 +1634,8 @@ async function rtLoad(force) {
     // screenshot is newer than everything else known for the account, its open offers replace that account's.
     const fileSync = {}; for (const f of list.files) if (f.name !== "ge-slots.json") fileSync[f.name.replace(/\.json$/, "")] = Date.parse(f.updated);
     RT.shotAt = {};
-    try { const ms = Trades.applyMobileSlots(open, sharedGet("mobileSlots", {}), fileSync); open = ms.open; RT.shotAt = ms.used; } catch (e) { /* optional */ }
+    RT.slotsAtBy = slotsAtBy;
+    try { const ms = Trades.applyMobileSlots(open, sharedGet("mobileSlots", {}), fileSync, slotsAtBy); open = ms.open; RT.shotAt = ms.used; } catch (e) { /* optional */ }
     open = Trades.withHeldSince(open, offers);
     RT.openRaw = open;
     RT.offers = offers; RT.open = open; RT.slotsAt = slotsFile && slotsFile.at ? slotsFile.at * 1000 : null; RT.files = list.files.filter((f) => f.name !== "ge-slots.json"); RT.at = Date.now();
@@ -1656,7 +1664,7 @@ async function rtLoad(force) {
 function dismissed() { const d = sharedGet("dismissed", {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
 // offers dismissed more than 2 days ago that are no longer open are dropped, to keep the shared copy small
 function setDismissed(d) {
-  if (d.offers && RT.open) { const open = new Set(RT.open.map((o) => o.uuid)), old = Date.now() / 1000 - 2 * 86400;
+  if (d.offers && RT.open) { const open = new Set(RT.open.flatMap((o) => [o.uuid, Trades.offerKey(o)])), old = Date.now() / 1000 - 2 * 86400;
     for (const u of Object.keys(d.offers)) if (!open.has(u) && d.offers[u] < old) delete d.offers[u]; }
   sharedSet("dismissed", d);
 }
@@ -1700,7 +1708,9 @@ function renderOffers() {
     + " · green: filled, blue: estimated since the sync · tap a slot" + (location.hash === "#offers-demo" ? " · demo" : "")
     + (RT.fromCache ? " · showing the offers saved at " + new Date(RT.fromCache).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ", until the latest loads" : "");
   const dis = dismissed(); dis.offers = dis.offers || {}; dis.items = dis.items || {};
-  const isDisO = (o) => !!dis.offers[o.uuid], isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
+  // Dec 21: a mark also holds for the same offer from another source (offerKey: account, slot, item, side)
+  const disKeys = new Set(); for (const u of Object.keys(dis.offers || {})) { const k = u.startsWith("at:") ? u : Trades.offerKey(u); if (k) disKeys.add(k); }
+  const isDisO = (o) => !!dis.offers[o.uuid] || disKeys.has(Trades.offerKey(o)), isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
   const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48, RT.ended).map((x) => Object.assign(x, { acct: a }))) : [];
   const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
@@ -1759,7 +1769,8 @@ function renderOffers() {
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
     offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
-      undo: (d) => { delete d.offers[o.uuid]; }, set: (d) => { d.offers[o.uuid] = Math.floor(now); } });
+      undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
+      set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
   }
   // the next picks for the empty slots: what's left of each account's plan after the switches took theirs
   const nextBy = {}; for (const a of accts) nextBy[a] = queue ? (queue[a] || []).slice() : [];
@@ -2092,7 +2103,7 @@ function saveSlots(acct, at, slots, coins, shot) {
   sharedSet("mobileSlots", st);
   if (coins != null) { const c = Object.assign({}, acctCashRaw()); c[acct] = String(coins); sharedSet("acctCash", c); syncCashFree(); }
   // show it now; the next load applies it the same way
-  try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
+  try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}, RT.slotsAtBy || {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
   RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderAll(); rtLoad(true);
   return slots.length;
 }

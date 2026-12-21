@@ -82,6 +82,26 @@ function knownSlots(snaps, parse) {
   const all = snaps.map((s) => ({ at: s.at, slots: parse(s) })).filter((v) => v.slots != null);
   return all.filter((v, i) => !v.slots.none || !all.slice(i + 1).some((w) => w.at <= v.at + 900 && !w.slots.none));
 }
+// Dec 21 (Sam: his "not for flipping" on Flipping Hal's Battlestaff and Water orb was lost when RuneLite's copy of the
+// same offers replaced the screenshot's): an offer's place, the same whichever source it came from: account, slot, item
+// and side. A screenshot offer's uuid ("shot-<account>-<slot>-<item>-<price>-<b|s>") gives it back for marks made on it.
+function offerKey(o) {
+  if (o && typeof o === "string") { const m = o.match(/^shot-(.+)-(\d+)-(\d+)-[\d.]+-([bs])$/); return m ? "at:" + m[1] + "|" + m[2] + "|" + m[3] + "|" + m[4] : null; }
+  return o && o.slot != null ? "at:" + (o.acct || "") + "|" + o.slot + "|" + o.id + "|" + (o.buy ? "b" : "s") : null;
+}
+// Dec 21 (Sam: Hal Raiser's board showed 24 offers from as far back as 8 Dec): when the newest slots file says nothing
+// for an account (none: his profile named, no slots saved; null: can't tell), what the slot history knows instead.
+// RuneLite drops a slot's saved offer once it's collected, so an account whose slots have stayed empty across saves for
+// 15 minutes or more has an empty GE from the first empty save ({ slots: {}, at }); a shorter run of empty saves is
+// RuneLite mid-save (Dec 12), so the last save that had its slots counts. null when the history knows nothing.
+// snaps: [{ at, lines }] as the slot history files hold them; parse: geSlotsOf for the account; nowAt: the newest file's.
+function slotsBasis(snaps, parse, nowAt) {
+  const all = (snaps || []).filter((s) => s && s.at > 0 && s.at <= nowAt).sort((a, b) => a.at - b.at).map((s) => ({ at: s.at, slots: parse(s) })).filter((v) => v.slots != null);
+  let i = all.length - 1, firstNone = null, nNone = 0;
+  while (i >= 0 && all[i].slots.none) { firstNone = all[i].at; nNone++; i--; }
+  if (firstNone != null && nowAt - firstNone >= 900 && nNone >= 2) return { slots: {}, at: firstNone, empty: true };
+  return i >= 0 ? { slots: all[i].slots, at: all[i].at } : null;
+}
 // the real offer price for each open offer whose slot holds the same item: price becomes the offer's price, avg keeps
 // the average filled so far
 function applySlots(open, slots) {
@@ -652,13 +672,24 @@ function dropShotDupes(offers) {
 // { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.
 // When a screenshot is newer than the file and than every open offer known for the account, its open slots (qty < asked)
 // replace the account's open offers. Returns { open, used: { account: at } }.
-function applyMobileSlots(open, store, syncBy) {
+// Dec 21 (Sam: the board showed "?" and old prices after a RuneLite login): Flipping Utilities picks up offers placed
+// on mobile at its next login with no price, or an old one, while the real prices come with RuneLite's saved slots file
+// (applySlots). So when the screenshot is newer than that file's reading for the account (slotsAtBy, unix s), an offer
+// that was there before the screenshot (or has no price) takes the price of the screenshot's offer in the same slot, item
+// and side. An offer placed after the screenshot keeps Flipping Utilities' price, which it saw placed.
+function applyMobileSlots(open, store, syncBy, slotsAtBy) {
   let out = open || []; const used = {};
   for (const a of Object.keys(store || {})) {
     const m = store[a]; if (!m || !(m.at > 0) || !Array.isArray(m.slots)) continue;
     const mine = out.filter((o) => (o.acct || "") === a);
     const known = Math.max(((syncBy || {})[a] || 0) / 1000, ...mine.map((o) => o.at || o.start || 0));
-    if (m.at <= known) continue;
+    if (m.at <= known) {
+      if (slotsAtBy && !(((slotsAtBy || {})[a] || 0) >= m.at)) out = out.map((o) => {
+        if ((o.acct || "") !== a || (o.price && (o.start || 0) > m.at + 60)) return o;
+        const x = m.slots.find((y) => y && String(y.id) === String(o.id) && !!y.buy === !!o.buy && (o.slot == null || y.slot == null || +y.slot === +o.slot));
+        return x && +x.price && +x.price !== o.price ? Object.assign({}, o, { price: +x.price, approx: !!x.approx, priceFromShot: m.at }) : o; });
+      continue;
+    }
     const add = m.slots.filter((x) => x && x.id != null && +x.asked > (+x.qty || 0)).map((x) => ({ uuid: "shot-" + a + "-" + x.slot + "-" + x.id + "-" + x.price + "-" + (x.buy ? "b" : "s"),
       id: String(x.id), name: x.name || null, acct: a, slot: x.slot != null ? +x.slot : null, buy: !!x.buy, qty: +x.qty || 0, asked: +x.asked, price: +x.price || 0,
       // Dec 18 (Sam: a new screenshot reset the timers): an offer already there keeps when it was placed (since) and last
@@ -691,6 +722,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

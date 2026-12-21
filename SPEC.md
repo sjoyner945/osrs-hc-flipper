@@ -1171,3 +1171,19 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     price steady −14.8% / −14.3%), so the cheap + steady + crash mix holds. At 4h sellers' price steady added −9.3%
     (t −5.3, 0 of 11 days).
   Next: the two candidates together (profit off, persistence at 20) at 30m–2h, judged on fresh days (20 Dec onward).
+- Dec 21 (Sam, 08:47: "RuneLite or similar sync seems to have overridden the correct slot state and replaced actual
+  prices with ?, and also undesignated not for flipping items"). Three causes, all from Flipping Hal logging into
+  RuneLite on Edd's PC at 08:44:
+  - Hal Raiser showed 24 offers on 8 slots, back to 8 Dec. RuneLite's saved slots for Hal Raiser went 8 → 1 as Edd
+    collected, then none from 07:24 (4 saves over an hour). A save with the profile named and no slots is read as
+    "unknown, RuneLite mid-save" (Dec 12), so nothing was dropped and every offer Flipping Utilities never closed came
+    back. Now Trades.slotsBasis: empty across 2+ saves for 15 minutes or more = an empty GE from the first empty save; a
+    shorter blank uses the last save with the account's slots.
+  - Flipping Hal's slots showed "?" and old prices (Atlatl 150 not 145, Battlestaff 8,786). Flipping Utilities picked up
+    the offers placed on mobile at the login with no price or an old one and synced at 08:45, a minute after Sam's
+    screenshot (08:43:59), so its offers replaced the screenshot's; RuneLite's saved slots with the real prices came at
+    08:48. Now, while the screenshot is newer than the saved-slots reading for the account (RT.slotsAtBy), an offer
+    that was there before the screenshot, or has no price, takes the screenshot's price for the same slot, item and side.
+  - "Not for flipping" on Flipping Hal's Battlestaff and Water orb (08:40) was kept by the screenshot offers' uuids, which
+    RuneLite's copies don't share. Now a mark also matches Trades.offerKey (account, slot, item, side; a screenshot uuid
+    gives it back), so those two marks hold again. The item list itself lost nothing (72 items, only ever added to).

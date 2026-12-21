@@ -551,3 +551,41 @@ test("flipsOf: a sale comes off its own account's buys, not another account's ol
   const f = T.flipsOf(offers, (p) => p);
   assert.equal(f.length, 1); assert.equal(f[0].buyUuid, "b"); assert.equal(f[0].profit, -2);
 });
+
+test("Dec 21: slotsBasis: slots empty across saves for 15 minutes = an empty GE; a short blank uses the last known slots", () => {
+  // Hal Raiser's saved slots went 2 → 1 → none at 07:24 and stayed none (Flipping Hal logged in on the PC); a
+  // file's lines as RuneLite saves them, profile hr = Hal Raiser
+  const prof = 'rsprofile.rsprofile.hr.displayName=Hal Raiser';
+  const off = (slot, id) => 'geoffer.rsprofile.hr.' + slot + '={"itemId":' + id + ',"quantitySold":0,"totalQuantity":10,"price":100,"spent":0,"state":"BUYING"}';
+  const snap = (at, offers) => ({ at, lines: [prof].concat(offers) });
+  const parse = (x) => T.geSlotsOf(x, ["Hal Raiser"]);
+  const t0 = 1797836000;
+  const snaps = [snap(t0, [off(0, 560), off(1, 562)]), snap(t0 + 600, [off(1, 562)]), snap(t0 + 1200, []), snap(t0 + 2000, []), snap(t0 + 5000, [])];
+  const long = T.slotsBasis(snaps, parse, t0 + 5000);
+  assert.deepEqual(long, { slots: {}, at: t0 + 1200, empty: true });
+  // only one empty save, 5 minutes old: RuneLite mid-save, so the last save with his slots counts
+  const short = T.slotsBasis(snaps.slice(0, 3), parse, t0 + 1500);
+  assert.equal(short.at, t0 + 600); assert.deepEqual(Object.keys(short.slots), ["1"]);
+  // and an empty GE drops every offer older than it (reconcileSlots with no slots)
+  const open = [{ uuid: "u1", id: "560", buy: true, qty: 1, asked: 80, price: 4501, start: t0 - 86400 * 10, at: t0 - 86400 * 10, slot: 3 },
+    { uuid: "u2", id: "999", buy: true, qty: 0, asked: 5, price: 10, start: t0 + 4000, at: t0 + 4000, slot: 4 }];
+  const rc = T.reconcileSlots(open, long.slots, long.at, []);
+  assert.deepEqual(rc.open.map((o) => o.uuid), ["u2"]); assert.equal(rc.dropped, 1);
+});
+
+test("Dec 21: a screenshot newer than RuneLite's saved prices gives an offer its price; offerKey survives the change of source", () => {
+  const at = 1797842639;
+  const store = { "Flipping Hal": { at, slots: [{ slot: 1, id: "28991", name: "Atlatl dart", buy: false, qty: 0, asked: 2084, price: 145 }, { slot: 0, id: "20727", name: "Leaf-bladed battleaxe", buy: true, qty: 0, asked: 1, price: 1000001 }] } };
+  const open = [{ uuid: "fu-1", acct: "Flipping Hal", id: "28991", slot: 1, buy: false, qty: 0, asked: 2084, price: 150, start: at - 6000, at: at - 6000 },
+    { uuid: "fu-2", acct: "Flipping Hal", id: "20727", slot: 0, buy: true, qty: 0, asked: 1, price: 0, start: at + 60, at: at + 60 },
+    { uuid: "fu-3", acct: "Flipping Hal", id: "1391", slot: 2, buy: true, qty: 0, asked: 730, price: 8811, start: at + 60, at: at + 60 }];
+  // Flipping Utilities' file synced a minute after the screenshot; RuneLite's saved prices are from before it
+  const r = T.applyMobileSlots(open, store, { "Flipping Hal": (at + 63) * 1000 }, { "Flipping Hal": at - 3600 });
+  assert.deepEqual(r.used, {});
+  assert.deepEqual(r.open.map((o) => o.price), [145, 1000001, 8811]);   // the old 150 and the missing price from the screenshot
+  // with the saved prices newer than the screenshot, Flipping Utilities' offers stand as they are
+  assert.deepEqual(T.applyMobileSlots(open, store, { "Flipping Hal": (at + 63) * 1000 }, { "Flipping Hal": at + 200 }).open.map((o) => o.price), [150, 0, 8811]);
+  // a mark made on the screenshot's offer is the same place as RuneLite's offer
+  assert.equal(T.offerKey("shot-Flipping Hal-7-571-503-b"), T.offerKey({ acct: "Flipping Hal", slot: 7, id: "571", buy: true, uuid: "fu-9" }));
+  assert.notEqual(T.offerKey("shot-Flipping Hal-7-571-503-b"), T.offerKey({ acct: "Flipping Hal", slot: 7, id: "571", buy: false }));
+});
