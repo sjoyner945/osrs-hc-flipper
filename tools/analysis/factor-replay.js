@@ -18,6 +18,14 @@
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const S = require("../sim.js"), T = require("../trades.js"), Core = require("../../core.js");
 
+// Dec 21: memory builds up across days in one process (a 32-mix, 11-day run was killed), so run one day at a time and
+// merge: node tools/analysis/factor-replay.js merge <out.json> <day1.json> <day2.json> ...
+if (process.argv[2] === "merge") {
+  const [, , , outM, ...ins] = process.argv, parts = ins.map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+  const res = Object.assign({}, parts[0], { runs: parts.flatMap((p) => p.runs) });
+  summarize(res, Object.keys(parts[0].summary), [...new Set(res.runs.map((r) => r.day))].sort());
+  fs.writeFileSync(outM, JSON.stringify(res, null, 1)); print(res); process.exit(0);
+}
 const [dir, viewF, gapS, stepS, daysS, out, facS, onS] = process.argv.slice(2);
 const gap = +gapS, step = +stepS, days = daysS.split(","), ON = +(onS || 20);
 const KEYS = Core.FACTORS.map(([k]) => k), LABEL = Object.fromEntries(Core.FACTORS.map(([k, l]) => [k, l]));
@@ -62,20 +70,28 @@ for (const day of days) {
 }
 process.stderr.write("\n");
 
-// the whole spread of each mix's change against today, run by run
-const pctl = (a, p) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
-res.summary = {};
-for (const name of Object.keys(MIXES)) {
-  const d = res.runs.map((r) => r.gp[name] - r.gp.today), byDay = {};
-  for (const day of days) { const rs = res.runs.filter((r) => r.day === day); if (rs.length) byDay[day] = { gp: Math.round(rs.reduce((s, r) => s + r.gp[name], 0) / rs.length), change: Math.round(rs.reduce((s, r) => s + r.gp[name] - r.gp.today, 0) / rs.length), ahead: rs.filter((r) => r.gp[name] > r.gp.today).length, runs: rs.length }; }
-  res.summary[name] = { perDay: Math.round(res.runs.reduce((s, r) => s + r.gp[name], 0) / res.runs.length), change: { mean: Math.round(d.reduce((a, b) => a + b, 0) / d.length),
-    median: Math.round(pctl(d, 0.5)), p10: Math.round(pctl(d, 0.1)), p90: Math.round(pctl(d, 0.9)), worst: Math.min(...d), best: Math.max(...d) },
-    ahead: d.filter((x) => x > 0).length, behind: d.filter((x) => x < 0).length, level: d.filter((x) => x === 0).length, runs: d.length,
-    daysAhead: Object.values(byDay).filter((x) => x.change > 0).length, days: Object.keys(byDay).length, byDay };
-}
+summarize(res, Object.keys(MIXES), days);
 fs.writeFileSync(out, JSON.stringify(res, null, 1));
-const k_ = (x) => (x >= 0 ? "+" : "") + Math.round(x / 1e3) + "k";
-console.log(gap + "m: " + res.runs.length + " runs (" + nOff + " start times × " + days.length + " days); today " + Math.round(res.summary.today.perDay / 1e3) + "k/day");
-for (const [n, s] of Object.entries(res.summary)) { if (n === "today") continue; const c = s.change;
-  console.log("  " + n.padEnd(16) + " change/run avg " + k_(c.mean).padStart(6) + " median " + k_(c.median).padStart(6) + " 10–90% " + k_(c.p10) + " to " + k_(c.p90) + "  worst " + k_(c.worst) + " best " + k_(c.best)
-    + " | ahead " + s.ahead + " behind " + s.behind + " level " + s.level + " of " + s.runs + " | days ahead " + s.daysAhead + "/" + s.days); }
+print(res);
+
+// the whole spread of each mix's change against today, run by run, and each day's average
+function summarize(res, names, days) {
+  const pctl = (a, p) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
+  res.summary = {};
+  for (const name of names) {
+    const d = res.runs.map((r) => r.gp[name] - r.gp.today), byDay = {};
+    for (const day of days) { const rs = res.runs.filter((r) => r.day === day); if (rs.length) byDay[day] = { gp: Math.round(rs.reduce((s, r) => s + r.gp[name], 0) / rs.length), change: Math.round(rs.reduce((s, r) => s + r.gp[name] - r.gp.today, 0) / rs.length), ahead: rs.filter((r) => r.gp[name] > r.gp.today).length, runs: rs.length }; }
+    const ch = Object.values(byDay).map((x) => x.change), m = ch.reduce((a, b) => a + b, 0) / ch.length, sd = Math.sqrt(ch.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, ch.length - 1));
+    res.summary[name] = { perDay: Math.round(res.runs.reduce((s, r) => s + r.gp[name], 0) / res.runs.length), change: { mean: Math.round(d.reduce((a, b) => a + b, 0) / d.length),
+      median: Math.round(pctl(d, 0.5)), p10: Math.round(pctl(d, 0.1)), p90: Math.round(pctl(d, 0.9)), worst: Math.min(...d), best: Math.max(...d) },
+      ahead: d.filter((x) => x > 0).length, behind: d.filter((x) => x < 0).length, level: d.filter((x) => x === 0).length, runs: d.length,
+      daysAhead: ch.filter((x) => x > 0).length, days: ch.length, dayT: sd ? +(m / (sd / Math.sqrt(ch.length))).toFixed(1) : 0, byDay };
+  }
+}
+function print(res) {
+  const k_ = (x) => (x >= 0 ? "+" : "") + Math.round(x / 1e3) + "k", s0 = res.summary.today;
+  console.log(res.gap + "m: " + res.runs.length + " runs (" + res.offsets.length + " start times × " + s0.days + " days); today " + Math.round(s0.perDay / 1e3) + "k/day");
+  for (const [n, s] of Object.entries(res.summary)) { if (n === "today") continue; const c = s.change;
+    console.log("  " + n.padEnd(16) + " change/run avg " + k_(c.mean).padStart(6) + " median " + k_(c.median).padStart(6) + " 10–90% " + k_(c.p10) + " to " + k_(c.p90) + "  worst " + k_(c.worst) + " best " + k_(c.best)
+      + " | ahead " + s.ahead + " behind " + s.behind + " level " + s.level + " of " + s.runs + " | days ahead " + s.daysAhead + "/" + s.days + " t " + s.dayT); }
+}

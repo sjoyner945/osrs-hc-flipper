@@ -1157,3 +1157,17 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   In the single-trade table recent swings and size cost looked strong (12 of 12 days, bands rising +0.94 / +0.91), but in
   Edd's game they add little: crash risk (already weighted) carries most of it, and the 30-minute gains are within the
   day-to-day noise. No weights changed.
+- Dec 21: every factor through the standard test (factor-replay.js, one day per process then `merge`: a 32-mix
+  11-day run in one process was killed for memory), 9–19 Dec, all six intervals, 186 results (each in Sam's sheet
+  "Factor test 9–19 Dec, all results"). With 186 tests a few t ≈ 2 come by chance, so what repeats across neighbouring
+  intervals counts. Note 9–19 Dec includes the days the 30m–2h weights (HC_FIT_1216) and the 8h/10h choice were made
+  on. Change a day against today's weights (t over the 11 days):
+  - Profit per 4h cycle switched off helps at 30m +8.8% (t 2.4), 1h +3.9% (t 2.6), 2h +3.3% (t 1.5): drop candidate.
+  - Margin persistence added at 20 helps at 30m +9.9% (t 2.1), 1h +4.4% (t 3.1), 2h +4.5% (t 1.8): add candidate.
+  - Kept as they are, earning their place: volume steadiness (off costs 1h −8.1% t −2.6, 2h −5.2%, 8h −9.5% t −3.6,
+    10h −7.1% t −2.8), crash risk (off costs 8h −15.9% t −2.0, 10h −20.0% t −3.9), 24h margin holds (off at 2h −2.4%
+    t −3.0), buyers' prices rising (off at 30m −2.9% t −2.3).
+  - Long intervals: adding any other factor at 8h/10h mostly hurts (flow imbalance −10.1% t −5.0 at 8h; sellers'
+    price steady −14.8% / −14.3%), so the cheap + steady + crash mix holds. At 4h sellers' price steady added −9.3%
+    (t −5.3, 0 of 11 days).
+  Next: the two candidates together (profit off, persistence at 20) at 30m–2h, judged on fresh days (20 Dec onward).
