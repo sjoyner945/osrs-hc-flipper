@@ -1187,3 +1187,12 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   - "Not for flipping" on Flipping Hal's Battlestaff and Water orb (08:40) was kept by the screenshot offers' uuids, which
     RuneLite's copies don't share. Now a mark also matches Trades.offerKey (account, slot, item, side; a screenshot uuid
     gives it back), so those two marks hold again. The item list itself lost nothing (72 items, only ever added to).
+- Dec 21 (Sam: "we can do recipe flips for the battlestaffs. Should align with the water battlestaffs"). At Hardcore
+  prices the recipe loses: Battlestaff + Water orb ≈ 9,374–9,724 against Water battlestaff ≈ 8,979–9,014 (2h / 24h / 7
+  days), −395 to −735 each (−4% to −8%); earth −12% to −17%, fire −7% to −12%, air −27% to −29%. Sam chose Crafting
+  training (about 4–7 gp an XP), not flips. TRAINING (index.html): Battlestaff + water / earth / fire / air orb → the
+  staff (Crafting 54 / 58 / 62 / 66, 100 / 112.5 / 125 / 137.5 XP). An account buying both parts (or holding one while
+  buying the other) is making that staff: those offers show "Crafting" with the gp an XP costs at the offer prices and
+  the staff's list price, the smaller part says how many more to buy to match, they're never advised to raise, cut,
+  cancel or switch (and free no cash for picks), held parts aren't listed, and the parts and the staff are left out of
+  every account's flip picks (no "buy Water battlestaff" while making them).

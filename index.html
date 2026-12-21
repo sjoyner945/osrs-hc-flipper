@@ -273,6 +273,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .geslot.st-bad .gact { background: #e05050; color: #fff; }
 .geslot.st-ok .gact { background: #3a86e0; color: #fff; }
 .geslot.st-dis { opacity: .5; }
+.geslot.st-train { border-color: #3aa07a; } .geslot.st-train .gact { background: #2f8f6f; color: #fff; }
 .geslot.st-empty { background: #241f17; border-style: dashed; border-color: #5a4d38; box-shadow: none; }
 .geslot.st-empty .gname { color: #c9b591; } .geslot .gempty { color: #8a7a5e; font-size: .78rem; align-self: center; }
 .gedetail { margin-top: 8px; padding: 8px 10px; background: #2a241b; border: 1px solid #1a150e; border-radius: 4px; color: #e9dcc0; font-size: .85rem; display: grid; gap: 6px; }
@@ -784,6 +785,8 @@ function renderPicks() {
   try {
     if (WORLD === "hc" && RT.open && RT.accounts && RT.accounts.length) {
       const accts = RT.accounts, acctOf = (o) => o.acct || accts[0], cashBy = acctCash(), taken = new Set(RT.open.map((o) => String(o.id)));
+      const trainP = trainingNow(RT.open, null, acctOf); for (const t of Object.values(trainP)) for (const id of t.recipe.ins.concat(t.recipe.out)) taken.add(id);
+      const isTrainP = (o) => o.buy && trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id));
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
       RT.planBy = {}; const all = [];
@@ -794,7 +797,7 @@ function renderPicks() {
       const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; } RT.freedIds = new Set();
       let fi0 = 0;
       for (const o of RT.open.slice().sort((x, y) => (x.buy === y.buy ? 0 : x.buy ? -1 : 1) || x.start - y.start)) {
-        if (disO[o.uuid]) continue;
+        if (disO[o.uuid] || isTrainP(o)) continue;
         const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
         const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
         if (e0 && e0.est === "full") { if (!o.buy) { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; } continue; }
@@ -1661,6 +1664,23 @@ async function rtLoad(force) {
 // 2h ladder, or keep. Free picks are this page's picks (its cash and slots) in items he has no offer in.
 // entries Edd dismisses as not for flipping (quest items and the like), kept in this browser: open offers by offer id,
 // bought-not-listed stock by item up to the latest buy at the time (a later buy of the item shows again)
+// Dec 21 (Sam: "we can do recipe flips for the battlestaffs ... should align with the water battlestaffs"; then, told
+// that at Hardcore prices a battlestaff + orb costs 4–8% more than the staff it makes: treat it as Crafting training).
+// An account buying both a Battlestaff and an orb (or holding one while buying the other) is making that staff: its
+// offers in the parts say so and how much each XP costs, the smaller part is topped up to match, they're never advised
+// to cancel or switch, and the parts and the staff are left out of every account's flip picks.
+const TRAINING = [["Water", 571, 1395, 100], ["Earth", 575, 1399, 112.5], ["Fire", 569, 1393, 125], ["Air", 573, 1397, 137.5]]
+  .map(([e, orb, out, xp]) => ({ name: e + " battlestaff", skill: "Crafting", ins: ["1391", String(orb)], out: String(out), xp }));
+function trainingNow(open, heldBy, acctOf) {   // { account: { recipe, units: { input id: units bought or being bought } } }
+  const out = {}, accts = new Set((open || []).map(acctOf).concat(Object.keys(heldBy || {})));
+  for (const a of accts) for (const r of TRAINING) {
+    const units = {}, buying = {};
+    for (const id of r.ins) { const bs = (open || []).filter((o) => acctOf(o) === a && o.buy && String(o.id) === id);
+      buying[id] = bs.length > 0; units[id] = bs.reduce((s_, o) => s_ + (o.asked || 0), 0) || ((heldBy && heldBy[a] && heldBy[a][id]) || 0); }
+    if (r.ins.every((id) => units[id] > 0) && r.ins.some((id) => buying[id])) { out[a] = { recipe: r, units }; break; }
+  }
+  return out;
+}
 function dismissed() { const d = sharedGet("dismissed", {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
 // offers dismissed more than 2 days ago that are no longer open are dropped, to keep the shared copy small
 function setDismissed(d) {
@@ -1714,7 +1734,9 @@ function renderOffers() {
   const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48, RT.ended).map((x) => Object.assign(x, { acct: a }))) : [];
   const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
-  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000);
+  const heldBy = {}; for (const x of allToList) ((heldBy[x.acct] = heldBy[x.acct] || {})[String(x.id)] = (heldBy[x.acct][String(x.id)] || 0) + x.qty);
+  const train = trainingNow(RT.open, heldBy, acctOf), trainOf = (acct, id) => train[acct] && train[acct].recipe.ins.includes(String(id)) ? train[acct] : null;
+  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id));
   const nm = (id, n) => (D.map && D.map[id] && D.map[id].n) || n || "Item " + id;
   const ago = (t) => t ? hrs((now - t) / 3600) : "–";
   // Dec 17 (Sam): estimated fill from the market's trades since each account's last sync (Trades.estFill)
@@ -1766,8 +1788,21 @@ function renderOffers() {
     const maybeAll = !done && ef && ef.est === "maybe" && ef.qty >= o.asked && adv.act === "keep" && !isDisO(o);
     if (maybeAll && o.buy) { short = "Maybe bought? List " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : ""); label = "Maybe bought: list " + o.asked.toLocaleString("en-GB") + (listAt ? " at " + full(listAt) : ""); newP = listAt; }
     if (maybeAll && !o.buy) { short = "Maybe sold? Collect"; label = "Maybe sold: collect"; }
+    // Dec 21: a part of a staff the account is making for Crafting (TRAINING)
+    const tr = o.buy ? trainOf(acctOf(o), o.id) : null; let trWhy = "";
+    if (tr) {
+      const r = tr.recipe, most = Math.max(...r.ins.map((id) => tr.units[id])), mine = tr.units[String(o.id)], gap = most - mine;
+      const partP = (id) => { const b = RT.open.find((x) => acctOf(x) === acctOf(o) && x.buy && String(x.id) === id); return (b && b.price) || (E.all[id] && E.all[id].buy) || paidMid(id) || 0; };
+      const cost = r.ins.reduce((s_, id) => s_ + partP(id), 0), outP = listAt0({ id: r.out }), perXp = outP ? (cost - net(outP, r.out)) / r.xp : null;
+      trWhy = "For Crafting: " + r.ins.map((id) => nm(id)).join(" + ") + " → " + r.name + " (" + r.xp + " XP each). The parts cost " + full(cost) + (outP ? ", the staff sells for about " + full(outP) + ", so each XP " + (perXp > 0 ? "costs about " + perXp.toFixed(1) + " gp" : "makes " + (-perXp).toFixed(1) + " gp") : "") + ". "
+        + r.ins.map((id) => nm(id) + " " + tr.units[id].toLocaleString("en-GB")).join(", ") + (gap > 0 ? ": buy " + gap.toLocaleString("en-GB") + " more " + nm(o.id) + " to match." : ".");
+      adv = { act: "keep", text: "" };
+      short = gap > 0 ? "Crafting: buy " + gap.toLocaleString("en-GB") + " more to match" : "Crafting" + (perXp != null ? " · " + (perXp > 0 ? perXp.toFixed(1) + " gp/XP" : "profit") : "");
+      label = gap > 0 ? "Crafting " + r.name + ": buy " + gap.toLocaleString("en-GB") + " more " + nm(o.id) + " to match" : "Crafting " + r.name;
+      cls = gap > 0 ? "adj" : "train"; newP = null; alt = null;
+    }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + efWhy + adv.text, dis: isDisO(o),
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr,
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
       set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
@@ -2152,7 +2187,7 @@ function undoDone(a) {
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x, si, acct) {
   const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
-  if (x.cls === "dis") return null;
+  if (x.cls === "dis" || x.train) return null;   // Dec 21: parts bought for Crafting have no flip step to mark done
   if (x.done || (x.maybeAll && o.buy)) {
     if (o.buy) return x.listAt ? { label: "Done: listed " + n(o.asked) + " at " + full(x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + n(o.asked) + " " + x.name + " at " + full(x.listAt), cash: 0 } : null;
     // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
