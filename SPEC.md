@@ -1196,3 +1196,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the staff's list price, the smaller part says how many more to buy to match, they're never advised to raise, cut,
   cancel or switch (and free no cash for picks), held parts aren't listed, and the parts and the staff are left out of
   every account's flip picks (no "buy Water battlestaff" while making them).
+- Dec 21 (Edd: "can you make it clearer what is the offer amount and what is the quantity ... once or twice I've
+  sleepily got it wrong and it can bite"). Every instruction now names its numbers the way the GE's boxes do: QTY →
+  "qty 296" (Quantity), EACH → "4,139 gp each" (Price per item), QP → "qty 296 · 4,139 gp each"; the item name comes
+  before them ("Cancel, buy Uncut diamond · qty 296 · 4,139 gp each", empty slot "qty 1,732 · 953 gp each"). On the
+  slots actText draws the quantity as a dark box and the price bold and underlined; the offer's own numbers read
+  "qty 0/1" and "1,000,001 ea". The old "Bid 953 × 1,732" (price first) is gone everywhere.
