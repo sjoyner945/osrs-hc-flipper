@@ -180,7 +180,7 @@ those prices as `lvl: { buy, list, dir, seq }` when they differ. Nothing in the 
 **Long-term archive and test harness** (spec v2, Dec 9). After each save the workflow copies every finished day (up to
 two days ago, UTC) of `records/`, `results/` and `archive/` to the `backtest-archive` GitHub release
 (`tools/archive-days.sh`; assets `records-<day>-<mode>.jsonl.gz`, `results-<day>-<mode>.jsonl.gz`,
-`five-<mode>-<day>.json.gz`), so data outlives the branch's 30 days and the main game's 7. `tools/analysis/table.js`
+`five-<mode>-<day>.json.gz`; from January 2027 one release a month, `backtest-archive-<YYYY-MM>`), so data outlives the branch's 30 days and the main game's 7. `tools/analysis/table.js`
 joins records and results into one row per logged item per run; `tools/analysis/report.js <data-dir> [--mode]
 [--since] [--asof]` prints, per mode, the waterfall at 4h and 8h, picks by price band and trading volume, and the factor
 pairs whose raw values move together (rank correlation 0.5 or more). With `--since 2026-12-07T14:00Z --asof
@@ -1202,3 +1202,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   before them ("Cancel, buy Uncut diamond · qty 296 · 4,139 gp each", empty slot "qty 1,732 · 953 gp each"). On the
   slots actText draws the quantity as a dark box and the price bold and underlined; the offer's own numbers read
   "qty 0/1" and "1,000,001 ea". The old "Bid 953 × 1,732" (price first) is gone everywhere.
+
+- Dec 21 (Sam: "fix archive limit"): the long-term archive moves to one GitHub release a month from January 2027
+  (`backtest-archive-2027-01`, …). A release holds at most 1,000 files and each day adds 6, so the single
+  `backtest-archive` release would have been full in late May 2027, and the archive step's failure never stops the chain,
+  so days would have been lost unnoticed. Everything up to 31 Dec 2026 stays in `backtest-archive`.
