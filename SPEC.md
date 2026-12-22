@@ -1220,3 +1220,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   as before.
 - Dec 22: an assumed sale now keeps its account (it had none, so Flipping Hal's matched no buy, counted no profit and
   read as Hal Raiser's), and a listing whose sale was added in parts is settled (639 Mahogany planks = 462 + 177).
+- Dec 22 (Sam: "no new recommendation on one cancel?"): freed bids get picks in the order they free a slot (freeOrder):
+  nothing bought first, then under 50k gp bought (smallPart: the slot goes to the next pick, the few bought are kept to
+  list later), then the rest. Both kinds count as a freed slot in the account's plan. A cancel with no pick left says so.
+  On a phone each number in a slot's instruction has its own line, and the price reads "894 ea".

@@ -250,7 +250,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .gecash.need { border-color: #e3b445; box-shadow: 0 0 0 2px rgba(227,180,69,.5); }
 .gecash { width: 84px; font: 16px var(--body); padding: 3px 6px; border-radius: 4px; border: 1px solid #1f1a12; background: #2a241b; color: #fff; }
 .gegrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.geslot { position: relative; display: grid; grid-template-rows: auto auto auto auto; gap: 3px; min-height: 92px; padding: 6px 6px 5px; text-align: left; font: inherit; cursor: pointer;
+.geslot { position: relative; display: grid; grid-auto-rows: auto; align-content: start; gap: 3px; min-height: 92px; padding: 6px 6px 5px; text-align: left; font: inherit; cursor: pointer;
   background: #2a241b; border: 2px solid #1a150e; border-radius: 4px; color: #ffb83f; box-shadow: inset 0 0 0 1px #4d4232; }
 .geslot.sel { outline: 2px solid #fff; outline-offset: 1px; }
 .geslot .gside { font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; color: #d8c8a8; }
@@ -279,7 +279,8 @@ td.why { font-size: .8rem; color: #c9bfae; min-width: 9em; }
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
 #offList[hidden] { display: none; }
-@media (max-width: 480px) { .geacct { padding: 6px; } .geslot { min-height: 96px; padding: 5px 5px 4px; } .geslot .gname { font-size: .78rem; } .geslot .gside { font-size: .66rem; } .geslot .gact { font-size: .7rem; } .gegrid { gap: 4px; }
+@media (max-width: 480px) { .geslot .gqty, .geslot .gprice { font-size: .72rem; } .geslot .gact { padding: 2px 3px; } .geslot .gact .aq, .geslot .gact .ap { display: block; width: fit-content; max-width: 100%; white-space: normal; margin: 1px 0; } .geslot .gact .asep { display: none; }
+  .geacct { padding: 6px; } .geslot { min-height: 96px; padding: 5px 5px 4px; } .geslot .gname { font-size: .78rem; } .geslot .gside { font-size: .66rem; } .geslot .gact { font-size: .7rem; } .gegrid { gap: 4px; }
   .gehead { margin-bottom: 6px; } .gecashl { margin-left: 0; } }
 #picks th:nth-child(2), #picks td:nth-child(2) { text-align: left; font-family: var(--body); white-space: normal; max-width: 200px; } #picks td.rk, #picks th:first-child { width: 1%; }
 #picks tr.inplan td { font-weight: 700; } #picks td.rk { color: var(--muted); white-space: nowrap; } #picks tr.inplan td.rk { color: var(--gold, #e3b445); }
@@ -426,7 +427,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261220a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
-<script src="tools/trades.js?v=20261222b"></script>
+<script src="tools/trades.js?v=20261222c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -791,7 +792,7 @@ function renderPicks() {
       const free0 = plan.filter((p) => !p.kind && !taken.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
       const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; } RT.freedIds = new Set();
       let fi0 = 0;
-      for (const o of RT.open.slice().sort((x, y) => (x.buy === y.buy ? 0 : x.buy ? -1 : 1) || x.start - y.start)) {
+      for (const o of RT.open.slice().sort(freeOrder)) {
         if (disO[o.uuid] || isTrainP(o)) continue;
         const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
         const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
@@ -800,7 +801,7 @@ function renderPicks() {
         // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
         const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
         const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
-        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty) freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
+        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty || smallPart(o)) freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
       }
       RT.freed = { cash: freedCash, slots: freedSlots };
       for (const a of accts) {
@@ -1670,12 +1671,20 @@ const TRAINING = [["Water", 571, 1395, 100], ["Earth", 575, 1399, 112.5], ["Fire
 // wrong and it can bite"): every instruction names its numbers the way the GE's boxes do: "qty 296" for Quantity and
 // "4,139 gp each" for Price per item, and the slot draws the two differently (actText)
 const QTY = (q) => "qty " + Number(q).toLocaleString("en-GB"), EACH = (p) => full(p) + " gp each", QP = (q, p) => QTY(q) + " · " + EACH(p);
-function actText(el, text) {   // "qty N" as a dark box, "P gp each" underlined in bold, the rest as is
+function actText(el, text) {   // "qty N" as a dark box, "P gp each" underlined in bold, the rest as is; on a slot "P ea"
+  const slot = el.classList.contains("gact"), sep = (t) => { const x = document.createElement("span"); x.className = "asep"; x.textContent = t; return x; };
+  // the dots and commas next to a number are their own spans: hidden on a phone, where each number has its own line
+  const put = (t) => { const m = t.match(/^((?:,| ·)? ?)([^]*?)( ·? ?)?$/); if (m[1]) el.append(sep(m[1])); if (m[2]) el.append(m[2]); if (m[3]) el.append(sep(m[3])); };
   el.textContent = ""; let i = 0; const re = /qty [\d,]+|[\d,.]+[kmb]? gp each/g; let m;
-  while ((m = re.exec(text))) { if (m.index > i) el.append(text.slice(i, m.index));
-    const t = document.createElement("span"); t.className = m[0].startsWith("qty") ? "aq" : "ap"; t.textContent = m[0]; el.appendChild(t); i = m.index + m[0].length; }
-  if (i < text.length) el.append(text.slice(i)); return el;
+  while ((m = re.exec(text))) { if (m.index > i) put(text.slice(i, m.index));
+    const t = document.createElement("span"); t.className = m[0].startsWith("qty") ? "aq" : "ap"; t.textContent = slot ? m[0].replace(" gp each", " ea") : m[0]; el.appendChild(t); i = m.index + m[0].length; }
+  if (i < text.length) i ? put(text.slice(i)) : el.append(text); return el;
 }
+// Dec 22 (Sam: "no new recommendation on one cancel?": Zulrah's scales, 259 of 25,000 bought, took the only pick, and
+// Extended stamina potion, nothing bought, was left with a bare Cancel): bids are looked at in the order they free a
+// slot: nothing bought, then under 50k gp bought (not worth a slot: the slot goes to the next pick), then the rest
+const smallPart = (o) => o.buy && o.qty > 0 && o.qty * (o.price || 0) < 50000;
+const freeOrder = (x, y) => { const k = (o) => !o.buy ? 3 : !o.qty ? 0 : smallPart(o) ? 1 : 2; return k(x) - k(y) || x.start - y.start; };
 function trainingNow(open, heldBy, acctOf) {   // { account: { recipe, units: { input id: units bought or being bought } } }
   const out = {}, accts = new Set((open || []).map(acctOf).concat(Object.keys(heldBy || {})));
   for (const a of accts) for (const r of TRAINING) {
@@ -1765,7 +1774,7 @@ function renderOffers() {
     v.sort((a, b) => a - b); return v.length ? Math.round(v[v.length >> 1]) : null; };
   const listAt0 = (o) => (E.all[o.id] && E.all[o.id].sell) || paidMid(o.id) || (D.latest[o.id] && D.latest[o.id].high) || null;
   let fi = 0;
-  for (const o of RT.open.slice().sort((a, b) => (a.buy === b.buy ? 0 : a.buy ? -1 : 1) || a.start - b.start)) {
+  for (const o of RT.open.slice().sort(freeOrder)) {
     // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
     // switch frees); a cancel with a pick left becomes a switch to it
     const ef = isDisO(o) ? null : estOf(o), done = ef && ef.est === "full";
@@ -1779,7 +1788,9 @@ function renderOffers() {
       const a0 = Trades.adviseOffer(o, E.all[o.id] || null, now, null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
       adv = Object.assign({}, a0.act === "cancel" ? a0 : adv, { act: "switch", alt: cand, text: (a0.act === "cancel" ? a0.text : adv.text) + ". Then buy " + cand.name + " with the cash" }); }
     if (adv.alt) { if (queue) { q.shift(); adv = Object.assign({}, adv, { price: adv.alt.buy || adv.price }); } else fi++; }
-    const partial = o.buy && o.qty > 0 && (adv.act === "switch" || adv.act === "cancel");
+    const small = smallPart(o) && adv.act === "switch" && !!adv.alt;
+    if (small) adv.text += ". Keep the " + o.qty.toLocaleString("en-GB") + " already bought (" + gp(o.qty * o.price) + ") to list when a slot is spare";
+    const partial = o.buy && o.qty > 0 && !small && (adv.act === "switch" || adv.act === "cancel");
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
       : adv.act === "switch" ? (partial ? "Cancel rest, list " + QTY(o.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") + ", switch" : "Switch") : partial ? "Cancel rest, list " + QTY(o.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") : "Cancel";
     let cls = isDisO(o) ? "dis" : adv.act === "keep" ? "ok" : adv.act === "switch" || adv.act === "cancel" || adv.exit ? "bad" : "adj", newP = adv.price, alt = adv.alt;
@@ -1791,12 +1802,12 @@ function renderOffers() {
     const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE" + (o.buy ? (listAt ? ", collect and list them at " + full(listAt) + ". " : ", collect and list them. ") : nextUp ? ", collect the coins and buy " + nextUp.name + " · " + QP(nextUp.q, nextUp.buy) + ". " : " and collect the coins. ")
       : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
     // Dec 17 (Sam): the slot says exactly what to do, with the price
-    const at = (v) => v ? " " + EACH(v) : "", bought = o.buy && o.qty > 0 ? o.qty : 0;
+    const at = (v) => v ? " " + EACH(v) : "", bought = o.buy && o.qty > 0 && !small ? o.qty : 0;
     let short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.name + " · " + QP(nextUp.q, nextUp.buy) : "Sold? Collect")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
       : adv.act === "switch" ? (bought ? "Cancel, list " + QTY(bought) + (listAt ? " · " + EACH(listAt) : "") + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt ? alt.name : "the pick") + (alt && alt.q ? " · " + QTY(alt.q) : "") + (newP ? " ·" + at(newP) : ""))
-      : adv.act === "cancel" ? (bought ? "Cancel, list " + QTY(bought) + (listAt ? " · " + EACH(listAt) : "") : "Cancel") : "";
+      : adv.act === "cancel" ? (bought ? "Cancel, list " + QTY(bought) + (listAt ? " · " + EACH(listAt) : "") : o.buy && queue ? "Cancel: no good pick for the cash now" : "Cancel") : "";
     // Dec 19 (Sam: Tome of Water, a bid for 1 with 1 traded at exactly its price: "why no suggestion to list"): when the
     // trades at the bid's price cover all of it, it may well be bought: say what to list it at, if so
     const maybeAll = !done && ef && ef.est === "maybe" && ef.qty >= o.asked && adv.act === "keep" && !isDisO(o);
@@ -1816,7 +1827,7 @@ function renderOffers() {
       cls = gap > 0 ? "adj" : "train"; newP = null; alt = null;
     }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr,
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, small,
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
       set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
@@ -1861,7 +1872,7 @@ function renderOffers() {
         b.appendChild(mk("span", "gside", o.buy ? "Buy" : "Sell"));
         b.appendChild(mk("span", "gname", x.name));
         const bar = mk("span", "gbar"), f1 = mk("i", "gfill"), f2 = mk("i", "gest"); f1.style.width = (100 * pf).toFixed(1) + "%"; f2.style.width = (100 * pe).toFixed(1) + "%"; bar.append(f1, f2); b.appendChild(bar);
-        b.appendChild(mk("span", "gqty", "qty " + o.qty.toLocaleString("en-GB") + "/" + o.asked.toLocaleString("en-GB")));
+        const gq = mk("span", "gqty", "qty " + o.qty.toLocaleString("en-GB") + "/"); gq.append(document.createElement("wbr"), o.asked.toLocaleString("en-GB")); b.appendChild(gq);
         b.appendChild(mk("span", "gprice", o.price ? full(o.price) + " ea" : "? ea"));
         if (x.short) b.appendChild(actText(mk("span", "gact"), x.short));
         b.setAttribute("aria-label", (o.buy ? "Buy " : "Sell ") + x.name + ", " + o.qty + " of " + o.asked + ", " + x.label);
@@ -2217,7 +2228,7 @@ function doneOf(x, si, acct) {
   }
   // Dec 19 (Sam: "similar for partial buys and request to change item"): a bid cancelled with some bought: the slot lists
   // what was bought at the list price; a switch's new bid goes in a free slot of the account if there is one
-  if (o.buy && o.qty > 0 && (x.act === "cancel" || x.act === "switch") && x.listAt) {
+  if (o.buy && o.qty > 0 && (x.act === "cancel" || x.act === "switch") && x.listAt && !x.small) {
     const listSlot = { id: String(o.id), name: x.name, buy: false, qty: 0, asked: o.qty, price: x.listAt, approx: false };
     const sl = boardSlots(acct || x.acct), free = sl.findIndex((y, j) => !y && j !== si), alt = x.act === "switch" && x.alt ? x.alt : null, p = alt ? x.price || alt.buy : 0;
     const extra = alt && free >= 0 ? { id: String(alt.id), name: alt.name, buy: true, qty: 0, asked: alt.q, price: p, approx: false } : null;
