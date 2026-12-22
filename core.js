@@ -630,7 +630,7 @@ function engine(S, O) {
   }
   function makePlan(ov) {
     // ov (Dec 17, Sam: two accounts): plan for one account: { cash, slots, capBase, locks } replace the settings' cash,
-    // slots and 25% base, and locks adds items to leave out (the other account's offers and picks)
+    // slots and 25% base, items leaves out decants and sets (the board's slots can't show them: Dec 22), and locks adds items to leave out (the other account's offers and picks)
     const C = ctx(); if (ov) { if (ov.cash != null) C.cash = +ov.cash || 0; if (ov.slots != null) C.slots = +ov.slots || 0;
       C.capBase = Math.max(C.cash, +ov.capBase || 0); C.per = C.slots ? C.cash / C.slots : 0; }
     const picks = []; let left = C.cash;
@@ -640,7 +640,7 @@ function engine(S, O) {
     // profit among the top 30 made Hardcore 8h +88k a run vs +27k, main game +95k vs −3.4m)
     const held = new Set((S.locks || []).concat((ov && ov.locks) || []).map(String)), elig = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id)))
       .sort((a, b) => b.score - a.score).slice(0, PICK_POOL);
-    const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
+    const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = ov && ov.items ? elig : elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
     const cap = (C.capBase || C.cash) * MAX_PICK_SHARE;
     while (picks.length < C.slots && left >= 1) {

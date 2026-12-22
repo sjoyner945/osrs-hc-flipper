@@ -1224,3 +1224,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   nothing bought first, then under 50k gp bought (smallPart: the slot goes to the next pick, the few bought are kept to
   list later), then the rest. Both kinds count as a freed slot in the account's plan. A cancel with no pick left says so.
   On a phone each number in a slot's instruction has its own line, and the price reads "894 ea".
+- Dec 22 (Sam: "missing recommendation": 2 empty slots + 2 cancels, 3 picks): the plan and the board judged a bid against
+  different replacements, so a bid the board switched (Uncut ruby) wasn't freed in the plan. Each account's plan now runs
+  the board's own steps with its picks, frees any bid they would cancel or switch, and plans again until they agree.
+  Every freed bid counts as a slot. Account plans leave out decants and sets, which took a slot the board couldn't show.
+  A slot with nothing to suggest says "no good pick for the cash now".

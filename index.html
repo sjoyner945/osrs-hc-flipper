@@ -424,10 +424,10 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261220a"></script>
+<script src="core.js?v=20261222a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
-<script src="tools/trades.js?v=20261222c"></script>
+<script src="tools/trades.js?v=20261222d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -791,9 +791,12 @@ function renderPicks() {
       const dis = dismissed(), disO = (dis && dis.offers) || {}, nowS = Date.now() / 1000;
       const free0 = plan.filter((p) => !p.kind && !taken.has(String(p.id))).map((p) => ({ id: String(p.id), name: p.name, p4h: (E.all[p.id] && E.all[p.id].p4h) || p.p4h }));
       const freedCash = {}, freedSlots = {}; for (const a of accts) { freedCash[a] = 0; freedSlots[a] = 0; } RT.freedIds = new Set();
+      // a mark also holds for the same offer from another source, as on the board (offerKey, Dec 21)
+      const disK = new Set(); for (const u of Object.keys(disO)) { const k = u.startsWith("at:") ? u : Trades.offerKey(u); if (k) disK.add(k); }
+      const disP = (o) => !!disO[o.uuid] || disK.has(Trades.offerKey(o));
       let fi0 = 0;
       for (const o of RT.open.slice().sort(freeOrder)) {
-        if (disO[o.uuid] || isTrainP(o)) continue;
+        if (disP(o) || isTrainP(o)) continue;
         const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
         const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
         if (e0 && e0.est === "full") { if (!o.buy) { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; } continue; }
@@ -801,15 +804,35 @@ function renderPicks() {
         // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
         const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
         const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
-        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); if (adv.act === "switch" || !o.qty || smallPart(o)) freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
+        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
       }
       RT.freed = { cash: freedCash, slots: freedSlots };
       for (const a of accts) {
         // Dec 17 (Sam: Belle's folly on Hal Raiser): with two accounts, an account plans only on the cash in its own box
         // (no box: no picks, its empty slots ask for it); with one account, Cash free as before
-        const own = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal(), cash = own + freedCash[a], slots = empty[a] + freedSlots[a];
-        const ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
-        const p = slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken] }).picks : [];
+        const own = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal(), ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
+        const planNow = () => { const cash = own + freedCash[a], slots = empty[a] + freedSlots[a];
+          return slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken], items: true }).picks : []; };
+        // Dec 22 (Sam: "missing recommendation": Uncut ruby was switched on the board, against this account's own picks, but
+        // not freed here, where it was judged against another pick, so 4 slots shared 3 picks): run the board's own steps
+        // with this plan, free any bid it would cancel or switch that isn't freed yet, and plan again until they agree
+        let p = planNow();
+        for (let k = 0; k < 8; k++) {
+          const q = p.slice(), more = [];
+          for (const o of RT.open.filter((x) => acctOf(x) === a && x.buy).sort(freeOrder)) {
+            if (disP(o) || isTrainP(o)) continue;
+            const sy = o.fromShot && o.seen ? o.seen : Math.max((RT.updBy && RT.updBy[a]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
+            const e0 = sy ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(sy, o.start || 0)) : null; if (e0 && e0.est === "full") continue;
+            const c = q.length ? { id: String(q[0].id), name: q[0].name, buy: q[0].buy, p4h: q[0].p4h } : null;
+            const adv = Trades.adviseOffer(o, E.all[o.id] || null, nowS, c, (v, id) => net(v, id), Trades.ruleFor(WORLD)), freed = RT.freedIds.has(o.uuid);
+            const out = adv.act === "cancel" || adv.act === "switch" || (c && adv.act === "raise" && freed);
+            if (c && (out || adv.alt)) q.shift();
+            if (out && !freed) more.push(o);
+          }
+          if (!more.length) break;
+          for (const o of more) { RT.freedIds.add(o.uuid); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; }
+          p = planNow();
+        }
         for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
         RT.planBy[a] = p; all.push(...p);
       }
@@ -1882,7 +1905,7 @@ function renderOffers() {
         if (n) { b.appendChild(mk("span", "gside", "Empty: buy")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(actText(mk("span", "gact gnext"), QP(n.q, n.buy))); b._next = n;
           b.setAttribute("aria-label", "Empty slot. Next: buy " + n.name + ", quantity " + n.q + ", price " + n.buy + " each"); }
         else if (accts.length > 1 && acctCash()[a] == null) { b.appendChild(mk("span", "gempty", "Enter " + a + "'s cash above for a pick")); b.setAttribute("aria-label", "Empty slot: enter this account's cash for a pick"); }
-        else { b.appendChild(mk("span", "gempty", "Empty")); b.setAttribute("aria-label", "Empty slot"); }
+        else { b.appendChild(mk("span", "gempty", "Empty: no good pick for the cash now")); b.setAttribute("aria-label", "Empty slot: no good pick for the cash now"); }
       }
       if (RT.slotOpen === k) b.classList.add("sel");
       b.addEventListener("click", () => { RT.slotOpen = RT.slotOpen === k ? null : k; renderOffers(); });
