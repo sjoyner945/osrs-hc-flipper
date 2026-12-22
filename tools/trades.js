@@ -548,6 +548,28 @@ function flipsOf(offers, net) {
   return flips;
 }
 
+// Dec 22 (Sam: "I'd like the log to just be a list of matched trades with pnl impact ... any unmatched items should be on
+// the bit on the screener"). matchedSales: one entry per sale that matched a tracked buy, for the part that matched:
+// { sale (the offer), qty, cost, profit, buys: [{ uuid, qty, price, at }], rest (units with no buy) }, newest first.
+function matchedSales(offers, net) {
+  const by = new Map((offers || []).map((o) => [o.uuid, o])), m = new Map();
+  for (const f of flipsOf(offers || [], net || ((p) => p))) { const sale = by.get(f.saleUuid); if (!sale) continue;
+    let x = m.get(f.saleUuid); if (!x) m.set(f.saleUuid, x = { sale, qty: 0, cost: 0, profit: 0, buys: [], rest: 0 });
+    x.qty += f.qty; x.cost += f.qty * f.buy; x.profit += f.profit; x.buys.push({ uuid: f.buyUuid, qty: f.qty, price: f.buy, at: f.bought }); }
+  for (const x of m.values()) x.rest = Math.max(0, x.sale.qty - x.qty);
+  return [...m.values()].sort((a, b) => (b.sale.at || b.sale.start) - (a.sale.at || a.sale.start));
+}
+// soldNoBuy: the other side: what was sold in the last `hours` hours with no buy to match, one entry per account and
+// item: { id, name, acct, qty, value (gp), sales (count), first, at }, newest first.
+function soldNoBuy(offers, now, hours) {
+  const from = now - (hours || 48) * 3600, got = new Map(matchedSales(offers).map((x) => [x.sale.uuid, x.qty])), m = new Map();
+  for (const o of offers || []) { const t = o.at || o.start; if (o.buy || !(o.qty > 0) || !(t >= from)) continue;
+    const n = o.qty - (got.get(o.uuid) || 0); if (n <= 0) continue;
+    const k = (o.acct || "") + "|" + o.id; let x = m.get(k); if (!x) m.set(k, x = { id: o.id, name: o.name || null, acct: o.acct, qty: 0, value: 0, sales: 0, first: t, at: t });
+    x.qty += n; x.value += n * o.price; x.sales++; x.first = Math.min(x.first, o.start || t, t); x.at = Math.max(x.at, t); }
+  return [...m.values()].sort((a, b) => b.at - a.at);
+}
+
 // the screener's latest record for an item at or before a time (records sorted by ts)
 function recordAt(records, id, ts) {
   let best = null;
@@ -722,6 +744,6 @@ function estFill(o, five, latest, since) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { matchedSales, soldNoBuy, dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

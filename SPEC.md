@@ -1207,3 +1207,14 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (`backtest-archive-2027-01`, …). A release holds at most 1,000 files and each day adds 6, so the single
   `backtest-archive` release would have been full in late May 2027, and the archive step's failure never stops the chain,
   so days would have been lost unnoticed. Everything up to 31 Dec 2026 stays in `backtest-archive`.
+- Dec 22 (Sam: "the listings to check section on real trades is wrong, showing items that are clearly in the log ... I'd
+  like the log to just be a list of matched trades with pnl impact ... any unmatched items should be on the bit on the
+  screener"). "Listings to check" is gone: it asked about listings that had been relisted, sold at another price or added
+  from a screenshot since. The log (matchedSales) is one line per sale, for the part matched to a tracked buy: quantity,
+  bought at, sold at, profit, return; tap for the buys behind it, Hide sale / Hide buy. Hidden trades sit behind one line
+  under it. Unmatched trades of the last 48 hours are under the slots on the Screener, from 50k gp: "Bought, not listed"
+  (stock whose listing went with no sale recorded now stays in it, "List, or sold?", with an It sold button; before, a
+  vanished listing took it off the list) and "Sold, no buy tracked" (soldNoBuy, one line per account and item, with Add
+  the buy and Not for flipping). Staffs made from bought parts (TRAINING) are left out of the second. A listing that
+  went while buyers paid its price still counts as sold ("assumed" in the log). The daily summary counts every trade,
+  as before.

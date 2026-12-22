@@ -589,3 +589,13 @@ test("Dec 21: a screenshot newer than RuneLite's saved prices gives an offer its
   assert.equal(T.offerKey("shot-Flipping Hal-7-571-503-b"), T.offerKey({ acct: "Flipping Hal", slot: 7, id: "571", buy: true, uuid: "fu-9" }));
   assert.notEqual(T.offerKey("shot-Flipping Hal-7-571-503-b"), T.offerKey({ acct: "Flipping Hal", slot: 7, id: "571", buy: false }));
 });
+
+test("Dec 22: the log's matched sales, and what was sold with no buy", () => {
+  const o = (uuid, acct, id, buy, qty, price, t) => ({ uuid, acct, id, buy, qty, asked: qty, price, start: t, at: t + 10, closed: true });
+  const off = [o("b1", "A", "7", true, 100, 10, 1000), o("b2", "A", "7", true, 50, 12, 1100), o("s1", "A", "7", false, 180, 15, 5000), o("s2", "B", "7", false, 5, 15, 5100), o("s3", "B", "7", false, 5, 17, 5200)];
+  const m = T.matchedSales(off);
+  assert.equal(m.length, 1); assert.deepEqual([m[0].sale.uuid, m[0].qty, m[0].cost, m[0].profit, m[0].rest, m[0].buys.length], ["s1", 150, 1600, 650, 30, 2]);
+  const u = T.soldNoBuy(off, 6000, 48);
+  assert.deepEqual(u.map((x) => [x.acct, x.qty, x.value, x.sales]), [["B", 10, 160, 2], ["A", 30, 450, 1]]);
+  assert.equal(T.soldNoBuy(off, 5000 + 49 * 3600, 48).length, 0);
+});

@@ -87,9 +87,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .tape { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
 .tday { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: .78rem; font-weight: 600; color: var(--muted); }
 .tday { border-top: 1px solid var(--line); } .thead + .tday { border-top: 0; }
-.thead, .trow { display: grid; grid-template-columns: 46px 58px minmax(0,1fr) 90px 90px 80px 80px; gap: 0 12px; align-items: center; padding: 0 12px; }
+.thead, .trow { display: grid; grid-template-columns: 46px minmax(0,1fr) 80px 90px 90px 84px 62px; gap: 0 12px; align-items: center; padding: 0 12px; }
 .thead { font-size: .75rem; color: var(--muted); padding-top: 7px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
-.thead span:nth-child(n+4), .trow .tq, .trow .tp, .trow .ttot { text-align: right; }
+.thead span:nth-child(n+3), .trow .tq, .trow .tp, .trow .ttot { text-align: right; }
 .trow .tamt { display: contents; }
 .trow { min-height: 42px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .trow:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
@@ -102,32 +102,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .trow .titem { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 9px 0; }
 .trow .titem small { display: none; color: var(--muted); font-size: .78rem; }
 .trow .tq, .trow .tp { font: .85rem var(--mono); color: var(--muted); }
-.trow .ttot { font: 500 .9rem var(--mono); }
+.trow .ttot { font: .85rem var(--mono); color: var(--muted); }
 .trow .tpl { font: 500 .9rem var(--mono); text-align: right; } .tpl.up { color: var(--good); } .tpl.down { color: var(--hc); } .tpl.none { color: var(--muted); }
-.trow.unm { background: var(--warn-soft); } .trow.unm:hover { background: color-mix(in srgb, var(--warn-soft) 85%, var(--ink)); }
 .tday .up { color: var(--good); } .tday .down { color: var(--hc); }
-.tcheck { border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-soft); padding: 8px 12px; margin: 0 0 10px; display: grid; gap: 6px; }
-.tcheck > b { font-size: .85rem; color: var(--warn); }
-.tcheck .citem { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .85rem; }
-.tcheck .citem span:first-child { flex: 1 1 220px; } .tcheck button { font-size: .82rem; padding: 4px 10px; }
-.tkey { display: flex; gap: 6px; align-items: center; margin: 6px 0 0; font-size: .78rem; color: var(--muted); } .tkey i { width: 12px; height: 12px; border-radius: 3px; background: var(--warn-soft); border: 1px solid var(--warn); }
 .ttag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: .7rem; font-weight: 600; line-height: 1.6; vertical-align: 1px; background: var(--warn-soft); color: var(--warn); }
 .ttag.quiet { background: var(--bg); color: var(--muted); }
 .trow.hid .titem, .trow.hid .ttot, .trow.hid .tq, .trow.hid .tp { text-decoration: line-through; color: var(--muted); }
-.tmore { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px 10px 128px; font-size: .82rem; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); }
+.tmore { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px 10px 70px; font-size: .82rem; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); }
 .tmore button { font-size: .82rem; padding: 4px 10px; }
 #tapeMore { margin-top: 8px; width: 100%; }
 #rtDaily td:not(:first-child), #rtDaily th:not(:first-child) { text-align: right; } #rtDaily tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 @media (max-width: 640px) {
   .thead { display: none; }
-  .thead, .trow { grid-template-columns: 42px 46px minmax(0,1fr) auto; gap: 0 10px; padding: 0 10px; }
+  .thead, .trow { grid-template-columns: 42px minmax(0,1fr) auto; gap: 0 10px; padding: 0 10px; }
   .trow .tq, .trow .tp { display: none; }
-  .trow .tamt { display: grid; justify-items: end; } .trow .tamt .tpl { font-size: .8rem; }
+  .trow .tamt { display: grid; justify-items: end; } .trow .tamt .ttot { font-size: .8rem; }
   .trow .titem { white-space: normal; padding: 8px 0; }
   .trow .titem small { display: block; }
   .tmore { padding-left: 10px; }
 }
-.tapeform[hidden], #tapeBox[hidden], #dailyBox[hidden], .tcheck[hidden], .tkey[hidden] { display: none !important; }
+.tapeform[hidden], #tapeBox[hidden], #dailyBox[hidden] { display: none !important; }
 .tapeform { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin: 0 0 10px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; }
 .tapeform label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
 .tapeform input, .tapeform select { font: 16px var(--body); padding: 6px 8px; min-height: 40px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
@@ -378,8 +372,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
     <div class="tbl" id="rtDaily"></div>
   </div>
   <div id="tapeBox" hidden>
-    <div class="section-head" style="margin:0 0 4px"><h3 style="margin:0">Trade history</h3><button type="button" id="tapeAddBtn">Add a missing trade</button></div>
-    <p class="note" style="margin:0 0 8px">Completed trades, newest first, as in the GE's history. Tap one to hide it if it's wrong.</p>
+    <div class="section-head" style="margin:0 0 4px"><h3 style="margin:0">Trade log</h3><button type="button" id="tapeAddBtn">Add a missing trade</button></div>
+    <p class="note" style="margin:0 0 8px">Each sale matched to what you paid, newest first. Tap one for details or to hide it. Anything unmatched is under the slots on the Screener.</p>
     <form id="tapeForm" class="tapeform" hidden novalidate>
       <label>Trade <select id="tfSide"><option value="buy">Bought</option><option value="sell" selected>Sold</option></select></label>
       <label>Item <input id="tfItem" list="tfItems" autocomplete="off" spellcheck="false" placeholder="e.g. Ruby bolts (e)"></label>
@@ -391,9 +385,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
       <p class="tferr" id="tfErr" role="alert"></p>
       <datalist id="tfItems"></datalist>
     </form>
-    <div id="tapeCheck" class="tcheck" hidden></div>
     <div id="tape" class="tape"></div>
-    <p class="tkey" id="tapeKey" hidden><i></i>Sold with no matching buy tracked, so no profit shown (bought before tracking, or a buy that wasn't recorded).</p>
+    <p class="note" id="tapeHid" style="margin:8px 0 0" hidden></p>
     <button type="button" id="tapeMore" hidden>Show more</button>
   </div>
 </section>
@@ -433,7 +426,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261220a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
-<script src="tools/trades.js?v=20261221a"></script>
+<script src="tools/trades.js?v=20261222a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1743,8 +1736,17 @@ function renderOffers() {
   // Dec 21: a mark also holds for the same offer from another source (offerKey: account, slot, item, side)
   const disKeys = new Set(); for (const u of Object.keys(dis.offers || {})) { const k = u.startsWith("at:") ? u : Trades.offerKey(u); if (k) disKeys.add(k); }
   const isDisO = (o) => !!dis.offers[o.uuid] || disKeys.has(Trades.offerKey(o)), isDisH = (x) => dis.items[x.id] != null && x.at <= dis.items[x.id];
-  const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48, RT.ended).map((x) => Object.assign(x, { acct: a }))) : [];
-  const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length;
+  // Dec 22 (Sam: "any unmatched items should be on the bit on the screener"): stock whose listing went with no sale recorded
+  // stays here until a sale is seen or added (it used to be asked about in "listings to check"), and what was sold with
+  // no buy tracked gets its own table below it
+  const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48).map((x) => Object.assign(x, { acct: a }))) : [];
+  const soldKey = (x) => "sold:" + x.acct + "|" + x.id, isDisS = (x) => dis.items[soldKey(x)] != null && x.at <= dis.items[soldKey(x)];
+  // staffs made for Crafting (TRAINING) were never bought: left out when their parts were bought in the last two weeks
+  const bought14 = new Set((RT.offers || []).concat(RT.open).filter((o) => o.buy && (o.at || o.start || 0) > now - 14 * 86400).map((o) => String(o.id)));
+  const crafted = new Set(TRAINING.filter((r) => r.ins.every((id) => bought14.has(id))).map((r) => r.out));
+  const allSold = RT.offers ? Trades.soldNoBuy(RT.offers, now, 48).map((x) => Object.assign(x, { acct: x.acct || accts[0] })).filter((x) => !crafted.has(String(x.id))) : [];
+  const soldList = allSold.filter((x) => (showDismissed || !isDisS(x)) && x.value >= 50000);
+  const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length + allSold.filter(isDisS).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
   const heldBy = {}; for (const x of allToList) ((heldBy[x.acct] = heldBy[x.acct] || {})[String(x.id)] = (heldBy[x.acct][String(x.id)] || 0) + x.qty);
   const train = trainingNow(RT.open, heldBy, acctOf), trainOf = (acct, id) => train[acct] && train[acct].recipe.ins.includes(String(id)) ? train[acct] : null;
@@ -1909,41 +1911,45 @@ function renderOffers() {
   }
   // stock bought but not listed, per account
   const g = $("offList"); g.innerHTML = "";
-  const rowsOut = [];
-  for (const x of toList) {
-    const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id));
-    rowsOut.push({ id: x.id, name: nm(x.id, x.name), side: accts.length > 1 ? x.acct : "To list", acct: x.acct, qty: x.qty.toLocaleString("en-GB"), bought: ago(x.at), label: isDisH(x) ? "Not flipping" : "List",
-      cls: isDisH(x) ? "" : "adj", price: adv.price, why: adv.text + " (average cost " + full(Math.round(x.cost)) + (accts.length > 1 ? ", on " + x.acct : "") + ")", dis: isDisH(x),
-      undo: (d) => { delete d.items[x.id]; }, set: (d) => { d.items[x.id] = x.at; } });
-  }
-  if (rowsOut.length) {
+  const lbtn = (text, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = text; b.style.marginRight = "6px"; b.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); return b; };
+  const mark = (fn) => { const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; fn(d); setDismissed(d); renderOffers(); };
+  const addFrom = (pre) => { showView("trades"); openTradeForm(pre); };
+  const rowsOut = toList.map((x) => {
+    const r = E.all[x.id] || null, adv = Trades.adviseListing(x, r, now, (p, id) => net(p, id)), dn = isDisH(x);
+    // its last listing, if that went with no sale recorded
+    const v = (RT.ended || []).filter((e) => String(e.id) === String(x.id) && e.acct === x.acct && !e.denied && e.gone >= x.at).sort((p, q) => q.gone - p.gone)[0];
+    return { id: x.id, name: nm(x.id, x.name), acct: x.acct, cells: [x.qty.toLocaleString("en-GB"), ago(x.at), dn ? "Not flipping" : v ? "List, or sold?" : "List", adv.price ? full(adv.price) : ""], cls: dn ? "" : "adj",
+      why: (v ? "Its listing at " + EACH(v.price) + " left the slots " + ago(v.gone) + " ago with no sale recorded. " : "") + adv.text + " (average cost " + full(Math.round(x.cost)) + (accts.length > 1 ? ", on " + x.acct : "") + ")",
+      btns: [lbtn("It sold", () => addFrom({ id: x.id, buy: false, qty: x.qty, price: v ? v.price : null, t: v ? v.gone : null, acct: x.acct })),
+        lbtn(dn ? "Undo" : "Not for flipping", () => mark((d) => { if (dn) delete d.items[x.id]; else d.items[x.id] = x.at; }))] }; });
+  const rowsSold = soldList.map((x) => { const dn = isDisS(x), k = soldKey(x);
+    return { id: x.id, name: nm(x.id, x.name), acct: x.acct, cells: [x.qty.toLocaleString("en-GB"), ago(x.at), dn ? "Not flipping" : "Add the buy", full(Math.round(x.value / x.qty))], cls: "",
+      why: "Sold for " + gp(x.value) + (x.sales > 1 ? " in " + x.sales + " sales" : "") + " with no buy tracked on " + x.acct + ", so no profit is counted. If you bought it to flip, add the buy. If it was loot or something you made, mark it Not for flipping.",
+      btns: [lbtn("Add the buy", () => addFrom({ id: x.id, buy: true, qty: x.qty, price: null, t: x.first - 60, acct: x.acct })),
+        lbtn(dn ? "Undo" : "Not for flipping", () => mark((d) => { if (dn) delete d.items[k]; else d.items[k] = x.at; }))] }; });
+  const listTable = (rows, heads) => {
     const t = document.createElement("table"), tb = document.createElement("tbody");
-    t.innerHTML = "<thead><tr><th>Bought, not listed</th><th>Account</th><th>Qty</th><th>Bought</th><th>Action</th><th>List at</th></tr></thead>";
-    for (const x of rowsOut) {
+    t.innerHTML = "<thead><tr>" + heads.map((h) => "<th>" + h + "</th>").join("") + "</tr></thead>";
+    for (const x of rows) {
       const tr = document.createElement("tr"); if (x.cls) tr.className = x.cls;
       const td0 = document.createElement("td"); td0.appendChild(nameBtn({ id: x.id, name: x.name }, "tname")); tr.appendChild(td0);
-      [x.side, x.qty, x.bought, x.label].forEach((v, i) => { const td = document.createElement("td");
-        const ab = i === 0 ? acctBadge(x.acct) : null; if (ab) td.appendChild(ab); else td.textContent = v; tr.appendChild(td); });
-      const tdN = document.createElement("td"); tdN.textContent = x.price ? full(x.price) : ""; tr.appendChild(tdN);
+      const tdA = document.createElement("td"), ab = acctBadge(x.acct); if (ab) tdA.appendChild(ab); tr.appendChild(tdA);
+      for (const v of x.cells) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); }
       const why = document.createElement("tr"); why.className = "why"; why.hidden = true;
-      const wtd = document.createElement("td"); wtd.colSpan = 6; wtd.textContent = x.why + " ";
-      const db = document.createElement("button"); db.type = "button"; db.className = "lockbtn"; db.textContent = x.dis ? "Undo" : "Not for flipping";
-      db.addEventListener("click", (e) => { e.stopPropagation(); const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
-      wtd.appendChild(db); why.appendChild(wtd);
+      const wtd = document.createElement("td"); wtd.colSpan = heads.length; const wt = document.createElement("div"); wt.textContent = x.why; wt.style.marginBottom = "6px"; wtd.append(wt, ...x.btns); why.appendChild(wtd);
       tr.addEventListener("click", (e) => { if (e.target.closest("button")) return; why.hidden = !why.hidden; });
       tb.append(tr, why);
     }
     t.appendChild(tb); g.appendChild(t);
-  }
-  g.hidden = !rowsOut.length && !nDis;
-  const hidden = allToList.length - toList.length - (showDismissed ? 0 : allToList.filter(isDisH).length);
-  const clearable = toList.filter((x) => !isDisH(x));
-  if (clearable.length) {
-    // one tap to mark every To list row as handled (kept, used, or sold where the sync can't see it); a later buy shows again
-    const c = document.createElement("button"); c.type = "button"; c.className = "lockbtn"; c.style.margin = "8px 12px 0"; c.textContent = "Clear all To list (" + clearable.length + ")";
-    c.addEventListener("click", () => { const d = dismissed(); d.items = d.items || {}; for (const x of clearable) d.items[x.id] = x.at; setDismissed(d); renderOffers(); });
-    g.appendChild(c);
-  }
+  };
+  // one tap to mark every row as handled (kept, used, loot, or sold where the sync can't see it); a later trade shows again
+  const clearAll = (n, fn) => { if (!n) return; const c = lbtn("Clear all (" + n + ")", () => mark(fn)); c.style.margin = "8px 12px"; g.appendChild(c); };
+  if (rowsOut.length) { listTable(rowsOut, ["Bought, not listed", "Account", "Qty", "Bought", "Action", "List at"]);
+    const cl = toList.filter((x) => !isDisH(x)); clearAll(cl.length, (d) => { for (const x of cl) d.items[x.id] = x.at; }); }
+  if (rowsSold.length) { listTable(rowsSold, ["Sold, no buy tracked", "Account", "Qty", "Sold", "Action", "Sold at"]);
+    const cl = soldList.filter((x) => !isDisS(x)); clearAll(cl.length, (d) => { for (const x of cl) d.items[soldKey(x)] = x.at; }); }
+  g.hidden = !rowsOut.length && !rowsSold.length && !nDis;
+  const hidden = allToList.length - toList.length - (showDismissed ? 0 : allToList.filter(isDisH).length) + allSold.filter((x) => x.value < 50000 && !isDisS(x)).length;
   if (nDis || hidden > 0) {
     const f = document.createElement("p"); f.className = "note"; f.style.margin = "8px 12px 8px";
     f.textContent = [nDis ? nDis + " not for flipping" : "", hidden > 0 ? hidden + " small or still-buying not shown" : ""].filter(Boolean).join(" · ") + " ";
@@ -2289,37 +2295,13 @@ function rtTape() {
     return k === new Date().toDateString() ? "Today" : k === y ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
   const mk = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
   const signed = (v) => (v > 0 ? "+" : v < 0 ? "-" : "") + gp(Math.abs(v));
-  // each sale's profit and how much of it matched a tracked buy (same matching as the profit figures)
-  const per = new Map();
-  for (const f of Trades.flipsOf(RT.offers, (p) => p)) { const m = per.get(f.saleUuid) || { qty: 0, profit: 0 }; m.qty += f.qty; m.profit += f.profit; per.set(f.saleUuid, m); }
-  // listings that went unrecorded and aren't counted: a box to settle, above the history
-  const chk = $("tapeCheck"), open = (RT.ended || []).filter((v) => !v.denied && v.gone >= from).sort((a, b) => b.gone - a.gone);
-  chk.innerHTML = ""; chk.hidden = !open.length;
-  if (open.length) { chk.appendChild(mk("b", "", open.length === 1 ? "1 listing to check" : open.length + " listings to check"));
-    for (const v of open) { const r = mk("div", "citem");
-      r.appendChild(mk("span", "", rtName(v.id, RT.base || RT.offers) + ": " + QP(v.left, v.price) + " left your slots " + (/^(Today|Yesterday)$/.test(dayOf(v.gone)) ? dayOf(v.gone).toLowerCase() : "on " + dayOf(v.gone)) + " at " + hm(v.gone) + " while nothing was recording. Did it sell?"));
-      const y = mk("button", "", "It sold"), n = mk("button", "", "No, took it back"); y.type = n.type = "button";
-      y.addEventListener("click", () => rtEdit("sold", { uuid: v.key })); n.addEventListener("click", () => rtEdit("hide", { uuid: v.key }));
-      r.append(y, n); chk.appendChild(r); } }
-  const rowsT = [];
-  const addO = (o, hid) => { if (!(o.qty > 0) || !o.closed) return;
-    const part = o.asked > o.qty, m = !o.buy && !hid ? per.get(o.uuid) : null, unm = !o.buy && !hid ? o.qty - ((m && m.qty) || 0) : 0;
-    const tag = hid ? ["hidden", true] : o.manual ? ["added", true] : o.assumed ? [o.confirmed ? "confirmed" : "assumed", false] : unm > 0 ? [unm === o.qty ? "no buy" : unm.toLocaleString("en-GB") + " no buy", false] : part ? ["part filled", true] : null;
-    const from = o.manual ? "Added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? "Not recorded; you said it sold." : "Not recorded, but buyers paid this price meanwhile, so it's counted as sold.")
-      : (o.fromSlots ? "From RuneLite's GE slots." : "From Flipping Utilities.");
-    const extra = (part ? " " + o.qty.toLocaleString("en-GB") + " of " + o.asked.toLocaleString("en-GB") + " filled, then cancelled." : "")
-      + (unm > 0 ? " " + (unm === o.qty ? "No" : unm.toLocaleString("en-GB") + " of these had no") + " matching buy tracked, so " + (unm === o.qty ? "no profit is" : "only part of the profit is") + " counted. If you bought them, add the buy." : "");
-    const act = hid ? ["Undo hide", () => rtEdit("unhide", { uuid: o.uuid })] : o.manual ? ["Remove", () => rtEdit("remove", { mid: o.uuid.slice(4) })]
-      : o.assumed ? ["It didn't sell", () => rtEdit("hide", { uuid: o.uuid })] : ["Hide this trade", () => rtEdit("hide", { uuid: o.uuid })];
-    rowsT.push({ k: o.uuid, t: o.at || o.start, buy: o.buy, id: o.id, qty: o.qty, price: o.price, tag, from: (o.acct && (RT.accounts || []).length > 1 ? o.acct + ". " : "") + from + extra, hid, act, unm: unm > 0, acct: o.acct || (o.manual ? null : (RT.accounts || [])[0]),
-      profit: o.buy || hid ? null : m && m.qty ? m.profit : null }); };
-  for (const o of RT.offers) addO(o, false);
-  for (const o of RT.hiddenOffers || []) addO(o, true);
-  const list = rowsT.filter((r) => r.t >= from).sort((a, b) => b.t - a.t);
+  const all = Trades.matchedSales(RT.offers), byId = new Map(RT.offers.map((o) => [o.uuid, o]));
+  const list = all.filter((x) => (x.sale.at || x.sale.start) >= from);
   // daily summary: completed trades, gp traded (buys + sales), profit and return on the buys behind it, by sale day
   const dk = (t) => new Date(t * 1000).toDateString(), sum = new Map(), cost = new Map();
-  for (const r of list) { if (r.hid) continue; const k = dk(r.t), x = sum.get(k) || { t: r.t, n: 0, gp: 0, pl: 0, cost: 0 }; x.n++; x.gp += r.qty * r.price; sum.set(k, x); }
-  for (const f of Trades.flipsOf(RT.offers, (p) => p)) { if (f.sold < from) continue; const x = sum.get(dk(f.sold)); if (x) { x.pl += f.profit; x.cost += f.qty * f.buy; } }
+  const dayAt = (t) => { const k = dk(t); let x = sum.get(k); if (!x) sum.set(k, x = { t, n: 0, gp: 0, pl: 0, cost: 0 }); return x; };
+  for (const o of RT.offers) { const t = o.at || o.start; if (!(o.qty > 0) || !o.closed || t < from) continue; const x = dayAt(t); x.n++; x.gp += o.qty * o.price; }
+  for (const m of list) { const x = dayAt(m.sale.at || m.sale.start); x.pl += m.profit; x.cost += m.cost; }
   const dayRows = [...sum.values()].sort((a, b) => b.t - a.t), tot = dayRows.reduce((a, x) => ({ n: a.n + x.n, gp: a.gp + x.gp, pl: a.pl + x.pl, cost: a.cost + x.cost }), { n: 0, gp: 0, pl: 0, cost: 0 });
   const cell = (x) => '<td class="' + (x.pl >= 0 ? "rt-up" : "rt-down") + '">' + signed(Math.round(x.pl)) + "</td><td>" + (x.cost ? pct(x.pl / x.cost, 1) : "–") + "</td>";
   $("dailyBox").hidden = !dayRows.length;
@@ -2327,42 +2309,59 @@ function rtTape() {
     + dayRows.map((x) => "<tr><td>" + dayOf(x.t) + "</td><td>" + x.n + "</td><td>" + gp(x.gp) + "</td>" + cell(x) + "</tr>").join("")
     + "</tbody>" + (dayRows.length > 1 ? "<tfoot><tr><td>Total</td><td>" + tot.n + "</td><td>" + gp(tot.gp) + "</td>" + cell(tot) + "</tr></tfoot>" : "") + "</table>";
   el.innerHTML = "";
-  $("tapeKey").hidden = !list.some((r) => r.unm);
-  if (!list.length) { el.innerHTML = '<p class="note" style="margin:0;padding:12px">No completed trades in this period.</p>'; $("tapeMore").hidden = true; return; }
-  const head = mk("div", "thead"); ["Time", "", "Item", "Quantity", "Price each", "Total", "Profit"].forEach((h) => head.appendChild(mk("span", "", h)));
-  const days = {}; for (const r of list) { const d = dayOf(r.t), x = days[d] || (days[d] = { n: 0, p: 0 }); x.n++; if (r.profit != null) x.p += r.profit; }
-  let day = null; el.appendChild(head);
-  for (const r of list.slice(0, RT.tapeN)) {
-    const d = dayOf(r.t);
-    if (d !== day) { day = d; const h = mk("div", "tday"), x = days[d], right = mk("span", "", x.n + " trade" + (x.n === 1 ? "" : "s") + " · ");
-      right.appendChild(mk("span", x.p > 0 ? "up" : x.p < 0 ? "down" : "", signed(Math.round(x.p)))); h.append(mk("span", "", d), right); el.appendChild(h); }
-    const row = mk("div", "trow" + (r.hid ? " hid" : "") + (r.unm ? " unm" : "")); row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-expanded", RT.tapeOpen === r.k ? "true" : "false");
-    const it = mk("span", "titem", rtName(r.id, RT.base || RT.offers));
-    const ab = acctBadge(r.acct); if (ab) it.appendChild(ab);
-    if (r.tag) it.appendChild(mk("span", "ttag" + (r.tag[1] ? " quiet" : ""), r.tag[0]));
-    it.appendChild(mk("small", "", QP(r.qty, r.price)));
-    const amt = mk("span", "tamt"); amt.appendChild(mk("span", "ttot", gp(r.qty * r.price)));
-    amt.appendChild(r.profit == null ? mk("span", "tpl none", r.buy ? "" : "–") : mk("span", "tpl " + (r.profit > 0 ? "up" : r.profit < 0 ? "down" : "none"), signed(Math.round(r.profit))));
-    row.append(mk("span", "ttime", hm(r.t)), mk("span", "tside " + (r.buy ? "b" : "s"), r.buy ? "Bought" : "Sold"), it, mk("span", "tq", r.qty.toLocaleString("en-GB")), mk("span", "tp", full(r.price)), amt);
-    const toggle = () => { RT.tapeOpen = RT.tapeOpen === r.k ? null : r.k; rtTape(); };
+  // the log (Dec 22, Sam: "just a list of matched trades with pnl impact"): one line per sale, for the part matched to a
+  // tracked buy. What isn't matched is under the slots on the Screener (renderOffers).
+  const undoOf = (o) => o.manual ? ["remove", { mid: o.uuid.slice(4) }] : ["hide", { uuid: o.uuid }];
+  const btn = (text, fn) => { const b = mk("button", "", text); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); RT.tapeOpen = null; fn(); }); return b; };
+  if (!list.length) el.innerHTML = '<p class="note" style="margin:0;padding:12px">No matched trades in this period.</p>';
+  else { const head = mk("div", "thead"); ["Time", "Item", "Quantity", "Bought at", "Sold at", "Profit", "Return"].forEach((h) => head.appendChild(mk("span", "", h))); el.appendChild(head); }
+  const days = {}; for (const x of list) { const d = days[dayOf(x.sale.at || x.sale.start)] = days[dayOf(x.sale.at || x.sale.start)] || { n: 0, p: 0 }; d.n++; d.p += x.profit; }
+  let day = null;
+  for (const x of list.slice(0, RT.tapeN)) {
+    const o = x.sale, t = o.at || o.start, d = dayOf(t), avg = Math.round(x.cost / x.qty), up = x.profit > 0 ? "up" : x.profit < 0 ? "down" : "none";
+    if (d !== day) { day = d; const h = mk("div", "tday"), y = days[d], right = mk("span", "", y.n + " sale" + (y.n === 1 ? "" : "s") + " · ");
+      right.appendChild(mk("span", y.p > 0 ? "up" : y.p < 0 ? "down" : "", signed(Math.round(y.p)))); h.append(mk("span", "", d), right); el.appendChild(h); }
+    const row = mk("div", "trow"); row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-expanded", RT.tapeOpen === o.uuid ? "true" : "false");
+    const it = mk("span", "titem", rtName(o.id, RT.base || RT.offers)), ab = acctBadge(o.acct || (RT.accounts || [])[0]); if (ab) it.appendChild(ab);
+    if (!o.closed) it.appendChild(mk("span", "ttag quiet", "still selling")); else if (o.assumed && !o.confirmed) it.appendChild(mk("span", "ttag", "assumed"));
+    it.appendChild(mk("small", "", QTY(x.qty) + " · " + full(avg) + " → " + full(o.price) + " gp each"));
+    const amt = mk("span", "tamt"); amt.append(mk("span", "tpl " + up, signed(Math.round(x.profit))), mk("span", "ttot", x.cost ? pct(x.profit / x.cost, 1) : "–"));
+    row.append(mk("span", "ttime", hm(t)), it, mk("span", "tq", x.qty.toLocaleString("en-GB")), mk("span", "tp", full(avg)), mk("span", "tp", full(o.price)), amt);
+    const toggle = () => { RT.tapeOpen = RT.tapeOpen === o.uuid ? null : o.uuid; rtTape(); };
     row.addEventListener("click", toggle); row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     el.appendChild(row);
-    if (RT.tapeOpen === r.k) { const m = mk("div", "tmore"); m.appendChild(mk("span", "", r.from));
-      const btn = mk("button", "", r.act[0]); btn.type = "button"; btn.addEventListener("click", (e) => { e.stopPropagation(); RT.tapeOpen = null; r.act[1](); }); m.appendChild(btn); el.appendChild(m); }
+    if (RT.tapeOpen !== o.uuid) continue;
+    const m = mk("div", "tmore"), when = (v) => dayOf(v) + " " + hm(v);
+    m.appendChild(mk("span", "", "Bought " + x.buys.map((b) => QP(b.qty, b.price) + " (" + when(b.at) + ")").join(", ") + ". Sold for " + gp(x.qty * o.price) + " in all."
+      + (x.rest ? " " + x.rest.toLocaleString("en-GB") + " more in this sale had no buy tracked, so they aren't counted here." : "")
+      + (o.manual ? " Sale added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? " The sale wasn't recorded; you said it sold." : " The sale wasn't recorded, but buyers paid this price while the listing went, so it's counted as sold.") : "")));
+    m.appendChild(btn(o.assumed ? "It didn't sell" : o.manual ? "Remove sale" : "Hide sale", () => rtEdit(...undoOf(o))));
+    for (const id of new Set(x.buys.map((b) => b.uuid))) { const b = byId.get(id); if (b) m.appendChild(btn((b.manual ? "Remove buy" : "Hide buy") + (x.buys.length > 1 ? " (" + QP(b.qty, b.price) + ")" : ""), () => rtEdit(...undoOf(b)))); }
+    el.appendChild(m);
   }
+  // trades hidden as wrong, behind one line, so a hide can be undone
+  const hid = (RT.hiddenOffers || []).filter((o) => o.qty > 0 && (o.at || o.start) >= from).sort((a, b) => (b.at || b.start) - (a.at || a.start)), hb = $("tapeHid");
+  hb.hidden = !hid.length; hb.innerHTML = "";
+  if (hid.length) { hb.append(hid.length + " hidden trade" + (hid.length === 1 ? "" : "s") + " "); const b = btn(RT.showHid ? "Close" : "Show", () => { RT.showHid = !RT.showHid; rtTape(); }); b.className = "linkbtn"; hb.appendChild(b);
+    if (RT.showHid) for (const o of hid) { const r = mk("span", "", (o.buy ? "Bought " : "Sold ") + rtName(o.id, RT.base || RT.offers) + " · " + QP(o.qty, o.price) + " · " + dayOf(o.at || o.start) + " " + hm(o.at || o.start) + " ");
+      r.style.display = "block"; r.style.marginTop = "4px"; const u = btn("Undo", () => rtEdit("unhide", { uuid: o.uuid })); u.className = "linkbtn"; r.appendChild(u); hb.appendChild(r); } }
   $("tapeMore").hidden = list.length <= RT.tapeN;
 }
 $("tapeMore").addEventListener("click", () => { RT.tapeN += 50; rtTape(); });
-function tfNow() { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
-$("tapeAddBtn").addEventListener("click", () => {
-  const f = $("tapeForm"); f.hidden = !f.hidden; $("tfErr").textContent = "";
-  if (!f.hidden) { $("tfWhen").value = tfNow();
+function tfNow(t) { const d0 = t ? new Date(t * 1000) : new Date(), d = new Date(d0.getTime() - d0.getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+// Dec 22: also opened from the unmatched lists under the slots, filled in with what's known ({ id, buy, qty, price, t, acct })
+function openTradeForm(pre) {
+  const f = $("tapeForm"); f.hidden = pre ? false : !f.hidden; $("tfErr").textContent = "";
+  if (!f.hidden) { $("tfWhen").value = tfNow(pre && pre.t);
     const accts = RT.accounts || []; $("tfAcctL").hidden = accts.length < 2;   // Dec 18: which account the trade was on
     if (accts.length > 1) { const sel = $("tfAcct"), cur = sel.value; sel.innerHTML = accts.map((a) => '<option>' + a.replace(/</g, "&lt;") + "</option>").join(""); if (cur) sel.value = cur; }
     const dl = $("tfItems"); if (!dl.childElementCount && D.map) { const names = [...new Set(Object.values(D.map).map((x) => x.n))].sort();
       for (const n of names) { const o = document.createElement("option"); o.value = n; dl.appendChild(o); } }
-    $("tfItem").focus(); }
-});
+    if (pre) { $("tfSide").value = pre.buy ? "buy" : "sell"; $("tfItem").value = rtName(pre.id, RT.base || RT.offers || []); $("tfQty").value = pre.qty; $("tfPrice").value = pre.price || "";
+      if (pre.acct && accts.length > 1) $("tfAcct").value = pre.acct; f.scrollIntoView({ block: "center" }); $("tfPrice").focus(); }
+    else $("tfItem").focus(); }
+}
+$("tapeAddBtn").addEventListener("click", () => openTradeForm());
 $("tfCancel").addEventListener("click", () => { $("tapeForm").hidden = true; $("tfErr").textContent = ""; });
 ["tfItem", "tfQty", "tfPrice", "tfWhen"].forEach((k) => $(k).addEventListener("input", () => { $("tfErr").textContent = ""; }));
 $("tapeForm").addEventListener("submit", (ev) => {
