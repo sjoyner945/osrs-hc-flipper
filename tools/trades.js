@@ -297,7 +297,7 @@ function gapSales(vanished, buyersAt, edits) {
   for (const v of vanished || []) {
     const seen = buyersAt ? buyersAt(v.id, v.price, v.last, v.gone) : null;
     const sold = !no.has(v.key) && (ok.has(v.key) || (seen != null && seen >= v.left));
-    if (sold) sales.push({ uuid: v.key, id: v.id, name: null, buy: false, qty: v.left, asked: v.total, price: v.price, start: v.last, at: v.gone, state: "SOLD", closed: true,
+    if (sold) sales.push({ uuid: v.key, acct: v.acct, id: v.id, name: null, buy: false, qty: v.left, asked: v.total, price: v.price, start: v.last, at: v.gone, state: "SOLD", closed: true,
       assumed: true, confirmed: ok.has(v.key), buyersSeen: seen });
     else ended.push(Object.assign({ buyersSeen: seen, denied: no.has(v.key) }, v));
   }
@@ -339,9 +339,12 @@ function applyEdits(lines) {
 // within 3% (the History tab's price each). Settled listings are neither asked about nor assumed sold a second time.
 function settledByAdds(vanished, added) {
   const sells = (added || []).filter((o) => !o.buy && o.qty > 0);
-  return (vanished || []).filter((v) => !sells.some((o) => String(o.id) === String(v.id) && (!v.acct || !o.acct || o.acct === v.acct)
-    && (o.at || o.start) >= v.last - 6 * 3600 && (o.at || o.start) <= v.gone + 86400
-    && ((o.qty >= v.left && Math.abs(o.price - v.price) <= 1) || (o.qty === v.left && Math.abs(o.price - v.price) <= 0.03 * v.price))));
+  // Dec 22: also a sale added in parts (639 Mahogany planks listed at 2,542, added from the History tab as 462 at 2,534
+  // and 177 at 2,542): parts at its price (±1) adding up to at least the rest, or parts within 3% to exactly the rest
+  return (vanished || []).filter((v) => {
+    const near = sells.filter((o) => String(o.id) === String(v.id) && (!v.acct || !o.acct || o.acct === v.acct) && (o.at || o.start) >= v.last - 6 * 3600 && (o.at || o.start) <= v.gone + 86400);
+    const sum = (tol) => near.filter((o) => Math.abs(o.price - v.price) <= tol).reduce((t, o) => t + o.qty, 0), loose = near.filter((o) => Math.abs(o.price - v.price) <= 0.03 * v.price);
+    return !(sum(1) >= v.left || loose.some((o) => o.qty === v.left) || loose.reduce((t, o) => t + o.qty, 0) === v.left); });
 }
 // Dec 18 (Sam): a vanished listing that the account's newest GE screenshot (the shared mobileSlots store: { account:
 // { at, slots: [{ id, buy, qty, asked, price }] } }), taken after it went, shows for sale again for the amount left is

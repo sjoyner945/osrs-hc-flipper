@@ -599,3 +599,12 @@ test("Dec 22: the log's matched sales, and what was sold with no buy", () => {
   assert.deepEqual(u.map((x) => [x.acct, x.qty, x.value, x.sales]), [["B", 10, 160, 2], ["A", 30, 450, 1]]);
   assert.equal(T.soldNoBuy(off, 5000 + 49 * 3600, 48).length, 0);
 });
+
+test("Dec 22: an assumed sale keeps its account; a listing added in parts is settled", () => {
+  const v = { key: "gap-7-1-8782", acct: "B", id: "8782", slot: 7, price: 2542, total: 639, sold: 0, left: 639, last: 100000, gone: 130000 };
+  assert.equal(T.gapSales([v], () => 5000).sales[0].acct, "B");
+  const add = (qty, price, acct) => ({ id: "8782", buy: false, qty, price, at: 110000, acct });
+  assert.equal(T.settledByAdds([v], [add(462, 2534, "B"), add(177, 2542, "B")]).length, 0);
+  assert.equal(T.settledByAdds([v], [add(462, 2534, "B")]).length, 1);
+  assert.equal(T.settledByAdds([v], [add(462, 2534, "A"), add(177, 2542, "A")]).length, 1);
+});

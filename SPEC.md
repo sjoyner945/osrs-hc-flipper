@@ -1218,3 +1218,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the buy and Not for flipping). Staffs made from bought parts (TRAINING) are left out of the second. A listing that
   went while buyers paid its price still counts as sold ("assumed" in the log). The daily summary counts every trade,
   as before.
+- Dec 22: an assumed sale now keeps its account (it had none, so Flipping Hal's matched no buy, counted no profit and
+  read as Hal Raiser's), and a listing whose sale was added in parts is settled (639 Mahogany planks = 462 + 177).
