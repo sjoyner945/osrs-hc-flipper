@@ -658,7 +658,7 @@ function sharedSet(store, value) {
 // or when a change from here never arrived (sent offline); true when the file brought a newer copy
 // a browser's own copy joined with the shared one, the first time it shares (so one device doesn't wipe the other's)
 function sharedMerge(store, a, b) {
-  if (store === "dismissed") { const o = { offers: Object.assign({}, a.offers, b.offers), items: Object.assign({}, a.items) };
+  if (store === "dismissed") { const o = { offers: Object.assign({}, a.offers, b.offers), items: Object.assign({}, a.items), craftOff: Object.assign({}, a.craftOff, b.craftOff) };
     for (const [k, v] of Object.entries(b.items || {})) o.items[k] = Math.max(v, o.items[k] || 0); return o; }
   const out = (Array.isArray(a) ? a : []).map((x) => Object.assign({}, x));
   for (const x of Array.isArray(b) ? b : []) { const y = out.find((q) => q.w === x.w && String(q.id) === String(x.id));
@@ -781,7 +781,7 @@ function renderPicks() {
   try {
     if (WORLD === "hc" && RT.open && RT.accounts && RT.accounts.length) {
       const accts = RT.accounts, acctOf = (o) => o.acct || accts[0], cashBy = acctCash(), taken = new Set(RT.open.map((o) => String(o.id)));
-      const trainP = trainingNow(RT.open, null, acctOf); for (const t of Object.values(trainP)) for (const id of t.recipe.ins.concat(t.recipe.out)) taken.add(id);
+      const trainP = trainingNow(RT.open, RT.heldParts || null, acctOf); for (const t of Object.values(trainP)) for (const id of t.recipe.ins.concat(t.recipe.out)) taken.add(id);
       const isTrainP = (o) => o.buy && trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id));
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
@@ -1708,9 +1708,13 @@ function actText(el, text) {   // "qty N" as a dark box, "P gp each" underlined 
 // slot: nothing bought, then under 50k gp bought (not worth a slot: the slot goes to the next pick), then the rest
 const smallPart = (o) => o.buy && o.qty > 0 && o.qty * (o.price || 0) < 50000;
 const freeOrder = (x, y) => { const k = (o) => !o.buy ? 3 : !o.qty ? 0 : smallPart(o) ? 1 : 2; return k(x) - k(y) || x.start - y.start; };
-function trainingNow(open, heldBy, acctOf) {   // { account: { recipe, units: { input id: units bought or being bought } } }
+// Dec 23 (Sam: "should be able to turn off the crafting designation"): dismissed().craftOff = { account: when }, shared like
+// the other marks; an account in it is never making staffs (its parts are ordinary flips) until it's turned on again.
+// any = true answers as if nothing were turned off, for the button that turns it back on
+function trainingNow(open, heldBy, acctOf, any) {   // { account: { recipe, units: { input id: units bought or being bought } } }
   const out = {}, accts = new Set((open || []).map(acctOf).concat(Object.keys(heldBy || {})));
-  for (const a of accts) for (const r of TRAINING) {
+  const off = any ? {} : dismissed().craftOff || {};
+  for (const a of accts) if (!off[a]) for (const r of TRAINING) {
     const units = {}, buying = {};
     for (const id of r.ins) { const bs = (open || []).filter((o) => acctOf(o) === a && o.buy && String(o.id) === id);
       buying[id] = bs.length > 0; units[id] = bs.reduce((s_, o) => s_ + (o.asked || 0), 0) || ((heldBy && heldBy[a] && heldBy[a][id]) || 0); }
@@ -1781,6 +1785,14 @@ function renderOffers() {
   const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length + allSold.filter(isDisS).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
   const heldBy = {}; for (const x of allToList) ((heldBy[x.acct] = heldBy[x.acct] || {})[String(x.id)] = (heldBy[x.acct][String(x.id)] || 0) + x.qty);
+  // parts already made into staffs aren't there to match any more (3,693 old Water orbs asked for 3,423 more Battlestaffs):
+  // each staff sold with no buy, or listed now, has used one of each
+  if (RT.offers) for (const r of TRAINING) for (const a of Object.keys(heldBy)) {
+    const made = Trades.soldNoBuy(RT.offers, now, 48).filter((x) => String(x.id) === r.out && (x.acct || accts[0]) === a).reduce((t, x) => t + x.qty, 0)
+      + RT.open.filter((o) => !o.buy && acctOf(o) === a && String(o.id) === r.out).reduce((t, o) => t + Math.max(0, o.asked - o.qty), 0);
+    if (made) for (const id of r.ins) if (heldBy[a][id]) heldBy[a][id] = Math.max(0, heldBy[a][id] - made); }
+  RT.heldParts = heldBy;
+  const trainAny = trainingNow(RT.open, heldBy, acctOf, true);
   const train = trainingNow(RT.open, heldBy, acctOf), trainOf = (acct, id) => train[acct] && train[acct].recipe.ins.includes(String(id)) ? train[acct] : null;
   const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id));
   const nm = (id, n) => (D.map && D.map[id] && D.map[id].n) || n || "Item " + id;
@@ -1850,7 +1862,7 @@ function renderOffers() {
       cls = gap > 0 ? "adj" : "train"; newP = null; alt = null;
     }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, small,
+    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, canTrain: !tr && o.buy && !!trainAny[acctOf(o)] && trainAny[acctOf(o)].recipe.ins.includes(String(o.id)), small,
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
       set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
@@ -1925,6 +1937,8 @@ function renderOffers() {
           const dn = doneOf(x, i, a); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
             nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra)); btns.appendChild(nb); }
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
+          if (x.train || x.canTrain) { const cb = mk("button", "lockbtn", x.train ? "Not for crafting" : "For crafting"); cb.type = "button";
+            cb.addEventListener("click", () => { const d = dismissed(), c = Object.assign({}, d.craftOff); if (x.train) c[a] = Math.round(Date.now() / 1000); else delete c[a]; d.craftOff = c; setDismissed(d); renderPicks(); renderOffers(); }); btns.appendChild(cb); }
           const db = mk("button", "lockbtn", x.dis ? "Undo" : "Not for flipping"); db.type = "button";
           db.addEventListener("click", () => { const d = dismissed(); d.offers = d.offers || {}; d.items = d.items || {}; (x.dis ? x.undo : x.set)(d); setDismissed(d); renderOffers(); });
           btns.appendChild(db); detail.appendChild(btns);

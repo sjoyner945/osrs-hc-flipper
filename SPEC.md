@@ -1229,3 +1229,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   the board's own steps with its picks, frees any bid they would cancel or switch, and plans again until they agree.
   Every freed bid counts as a slot. Account plans leave out decants and sets, which took a slot the board couldn't show.
   A slot with nothing to suggest says "no good pick for the cash now".
+- Dec 23 (Sam: "should be able to turn off the crafting designation"): a part's slot has a "Not for crafting" button.
+  It turns Crafting off for that account (dismissed().craftOff, shared with the other devices): the parts get ordinary
+  flip advice and can be picks again, until "For crafting" on the same slot turns it back on. Also: held parts already
+  made into staffs no longer count (3,693 old Water orbs asked for 3,423 more Battlestaffs): each staff sold with no buy
+  in the last 48 hours, or listed now, has used one of each part.
