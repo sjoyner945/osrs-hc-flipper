@@ -1234,3 +1234,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   flip advice and can be picks again, until "For crafting" on the same slot turns it back on. Also: held parts already
   made into staffs no longer count (3,693 old Water orbs asked for 3,423 more Battlestaffs): each staff sold with no buy
   in the last 48 hours, or listed now, has used one of each part.
+- Dec 23 (Sam: "why not showing things to buy in sold slots and the button?"): a listing that has maybe all sold
+  (traded at exactly its price) now gets a next pick and a Done button, like one that has almost certainly sold:
+  "Maybe sold? Buy X · qty · price". It counts as a slot in the account's plan, but its coins aren't counted until Done.

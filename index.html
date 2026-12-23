@@ -800,7 +800,11 @@ function renderPicks() {
         const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
         const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
         if (e0 && e0.est === "full") { if (!o.buy) { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; } continue; }
-        if (!o.buy) continue;
+        // Dec 23 (Sam: "why not showing things to buy in sold slots and the button?"): a listing that has maybe all sold gets
+        // a pick too; its coins aren't counted until it's marked done, so the other picks never lean on them
+        if (!o.buy) { const sy = o.fromShot && o.seen ? o.seen : syncS, e1 = sy ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(sy, o.start || 0)) : null;
+          if (e1 && e1.est === "maybe" && e1.qty >= o.asked && Trades.adviseOffer(o, E.all[o.id] || null, nowS, null, (v, id) => net(v, id), Trades.ruleFor(WORLD)).act === "keep") freedSlots[acctOf(o)]++;
+          continue; }
         // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
         const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
         const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
@@ -1847,7 +1851,9 @@ function renderOffers() {
     // trades at the bid's price cover all of it, it may well be bought: say what to list it at, if so
     const maybeAll = !done && ef && ef.est === "maybe" && ef.qty >= o.asked && adv.act === "keep" && !isDisO(o);
     if (maybeAll && o.buy) { short = "Maybe bought? List " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : ""); label = "Maybe bought: list " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : ""); newP = listAt; }
-    if (maybeAll && !o.buy) { short = "Maybe sold? Collect"; label = "Maybe sold: collect"; }
+    if (maybeAll && !o.buy) { const nx = q && q.length ? q.shift() : null;
+      short = nx ? "Maybe sold? Buy " + nx.name + " · " + QP(nx.q, nx.buy) : "Maybe sold? Collect"; label = nx ? "Maybe sold: if so, collect and buy " + QTY(nx.q) : "Maybe sold: collect";
+      if (nx) { alt = nx; newP = nx.buy; } }
     // Dec 21: a part of a staff the account is making for Crafting (TRAINING)
     const tr = o.buy ? trainOf(acctOf(o), o.id) : null; let trWhy = "";
     if (tr) {
@@ -2254,7 +2260,7 @@ function undoDone(a) {
 function doneOf(x, si, acct) {
   const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
   if (x.cls === "dis" || x.train) return null;   // Dec 21: parts bought for Crafting have no flip step to mark done
-  if (x.done || (x.maybeAll && o.buy)) {
+  if (x.done || x.maybeAll) {
     if (o.buy) return x.listAt ? { label: "Done: listed " + QP(o.asked, x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + x.name + " · " + QP(o.asked, x.listAt), cash: 0 } : null;
     // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
     // inventory. General rule"): what had sold when last seen is already in the coin stack, so only the rest is added
