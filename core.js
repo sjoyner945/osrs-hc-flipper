@@ -102,6 +102,16 @@ function defaultWeights(world, checkH) {
   const w = {}; FACTORS.forEach(([k, , d]) => w[k] = d);
   const g = weightGap(world, checkH); return g == null ? w : Object.assign(w, WORLD_W[world][g]);
 }
+// Dec 23 (Sam: 40m across two accounts; "Yes" to switching): an account with BIG_BANK or more (coins + open offers) uses
+// its own weights at checks of 2 hours or less: no "Profit per 4h cycle", "Margin persistence" at 20 (replayed 9-22 Dec,
+// two accounts at 20m each: +16% at 1 hour, +15% at 30 min; at 5m and under it did a little worse). null = the usual set
+const BIG_BANK = 12e6, BIG_CHANGE = { profit: 0, persist: 20 };
+function bankWeights(world, checkH, bank) {
+  const g = weightGap(world, checkH);
+  return world === "hc" && g != null && g <= 120 && bank >= BIG_BANK ? Object.assign(defaultWeights(world, checkH), BIG_CHANGE) : null;
+}
+// an analysed row's score under other weights, from its factor ranks
+function scoreWith(r, w) { let s = 0, t = 0; for (const [k] of FACTORS) if (w[k] > 0) { t += w[k]; s += w[k] * (r["f_" + k] == null ? 0.5 : r["f_" + k]); } return t ? s / t * 100 : 0; }
 // constants for the new-factors spec
 const NF = { TOD_MIN: 0.25, TOD_MAX: 2.0, N_REF: 12, DUMP_SHARE: 0.5, PERSIST_TAG: 0.25, IMB_MIN_UNITS: 20, CRASH_TAG: 0.2, INDEX_BASKET: 300 };
 // market index (spec F2): each hour, the gp-weighted mean change in log mid of the 300 items with the most gp traded
@@ -630,7 +640,8 @@ function engine(S, O) {
   }
   function makePlan(ov) {
     // ov (Dec 17, Sam: two accounts): plan for one account: { cash, slots, capBase, locks } replace the settings' cash,
-    // slots and 25% base, items leaves out decants and sets (the board's slots can't show them: Dec 22), and locks adds items to leave out (the other account's offers and picks)
+    // slots and 25% base, items leaves out decants and sets (the board's slots can't show them: Dec 22), weights ranks the items with that
+    // set instead (bankWeights: Dec 23), and locks adds items to leave out (the other account's offers and picks)
     const C = ctx(); if (ov) { if (ov.cash != null) C.cash = +ov.cash || 0; if (ov.slots != null) C.slots = +ov.slots || 0;
       C.capBase = Math.max(C.cash, +ov.capBase || 0); C.per = C.slots ? C.cash / C.slots : 0; }
     const picks = []; let left = C.cash;
@@ -639,7 +650,7 @@ function engine(S, O) {
     // score × profit put the cash into big, expensive items with inflated profit estimates; overnight, choosing by
     // profit among the top 30 made Hardcore 8h +88k a run vs +27k, main game +95k vs −3.4m)
     const held = new Set((S.locks || []).concat((ov && ov.locks) || []).map(String)), elig = rows.filter((r) => !r.spike && !r.jump && !held.has(String(r.id)))
-      .sort((a, b) => b.score - a.score).slice(0, PICK_POOL);
+      .map((r) => [ov && ov.weights ? scoreWith(r, ov.weights) : r.score, r]).sort((a, b) => b[0] - a[0]).map((x) => x[1]).slice(0, PICK_POOL);
     const cut = elig.length ? elig[elig.length - 1].score : -Infinity, pool = ov && ov.items ? elig : elig.concat(combos.filter((c) => c.score >= cut)), used = new Set();
     const ev = (c, budget) => c.kind ? sizeCombo(c, budget, C) : evalItem(c.id, budget, C);
     const cap = (C.capBase || C.cash) * MAX_PICK_SHARE;
@@ -777,5 +788,5 @@ function engine(S, O) {
     get noWeights() { return noWeights; }, get all() { return all; }, get rows() { return rows; }, get combos() { return combos; }, get nat() { return cache.nat; }, get index() { return cache.index || null; }
   };
 }
-return { engine, fractionalRanks, FACTORS, WORLD_W, HC_PREV, defaultWeights, weightGap, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
+return { engine, fractionalRanks, FACTORS, WORLD_W, HC_PREV, defaultWeights, bankWeights, scoreWith, BIG_BANK, weightGap, NF, marketIndex, CHECKIN_H, LADDER, MAX_PICK_SHARE, LVL, BOND: "13190", walk, mean, sd, median, theilSen, gp, full, pct, sgn, hrs };
 });

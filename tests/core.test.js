@@ -259,3 +259,14 @@ test("Dec 18: 8 and 10 hours use crash 40, steadiness 20, cheap vs history 10 an
   }
   assert.equal(Core.defaultWeights("hc", 4).profit, 30);
 });
+
+test("Dec 23: accounts with 12m or more use their own weights at checks of 2 hours or less", () => {
+  for (const h of [0.5, 1, 2]) { const w = Core.bankWeights("hc", h, 12e6), d = Core.defaultWeights("hc", h);
+    assert.equal(w.profit, 0); assert.equal(w.persist, 20); for (const k of Object.keys(d)) if (k !== "profit" && k !== "persist") assert.equal(w[k], d[k]);
+    assert.equal(Core.bankWeights("hc", h, 11.9e6), null); }
+  assert.equal(Core.bankWeights("hc", 4, 40e6), null); assert.equal(Core.bankWeights("hc", 8, 40e6), null); assert.equal(Core.bankWeights("main", 1, 40e6), null);
+  const E = Core.engine(market({ 1: { low: 1000, high: 1100, name: "A" }, 2: { low: 2000, high: 2200, name: "B" }, 3: { low: 500, high: 560, name: "C" } }), Object.assign({}, SETTINGS, { maxFill: 48 }));
+  const rows = E.analyse(), w = Core.defaultWeights("hc", 1);
+  assert.ok(Array.isArray(E.makePlan({ cash: 1e6, slots: 2, capBase: 1e6, items: true, weights: Core.bankWeights("hc", 1, 20e6) }).picks));
+  for (const r of rows) { const s = Core.scoreWith(r, w); assert.ok(s >= 0 && s <= 100); }
+});

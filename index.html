@@ -338,7 +338,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
       <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
       <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
     </div>
-    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. Hardcore's weights change with "Next check in" unless you move a slider; Reset weights goes back to that. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
+    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. Hardcore's weights change with "Next check in" unless you move a slider; Reset weights goes back to that. An account with 12m or more in cash and offers ranks with its own set at checks of 2 hours or less: no Profit per 4h cycle, Margin persistence 20. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
     <div class="wgrid" id="wgrid"></div>
   </div>
 </details>
@@ -424,7 +424,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261222a"></script>
+<script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261220b"></script>
 <script src="tools/trades.js?v=20261222d"></script>
@@ -774,7 +774,7 @@ function renderPicks() {
   // appear here when they make the picks
   const g = $("picks"); g.innerHTML = "";
   if (E.noWeights) { $("pickNote").textContent = ""; g.innerHTML = '<div class="empty">Every factor weight is 0, so nothing can be scored. Set at least one weight in Settings.</div>'; plan = []; return; }
-  const mp = makePlan(); plan = mp.picks; RT.planBy = null;
+  const mp = makePlan(); plan = mp.picks; RT.planBy = null; RT.listW = null;
   // Dec 17 (Sam): with Edd's accounts loaded, each account gets its own plan: its own cash (its box, or Cash free split by
   // empty slots) and its own empty slots, leaving out every item in any account's offers or already picked for another
   // account. Those picks are the ★ rows here and fill the empty slots on the board.
@@ -785,7 +785,7 @@ function renderPicks() {
       const isTrainP = (o) => o.buy && trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id));
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
-      RT.planBy = {}; const all = [];
+      RT.planBy = {}; const all = [], banks = [];
       // Dec 17 (Sam): a bid the board says to switch or cancel gives back its unfilled cash, and its slot (a cancel with
       // nothing bought, or a switch): those go into that account's plan, so the replacement is sized with that cash
       const dis = dismissed(), disO = (dis && dis.offers) || {}, nowS = Date.now() / 1000;
@@ -815,8 +815,10 @@ function renderPicks() {
         // Dec 17 (Sam: Belle's folly on Hal Raiser): with two accounts, an account plans only on the cash in its own box
         // (no box: no picks, its empty slots ask for it); with one account, Cash free as before
         const own = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal(), ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
+        // Dec 23: a big account ranks with its own weights (Core.bankWeights), unless the weights were changed by hand
+        const bw = WC[WORLD] ? null : Core.bankWeights(WORLD, nextH(), own + ge); if (cashBy[a] != null || accts.length === 1) banks.push(bw);
         const planNow = () => { const cash = own + freedCash[a], slots = empty[a] + freedSlots[a];
-          return slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken], items: true }).picks : []; };
+          return slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken], items: true, weights: bw }).picks : []; };
         // Dec 22 (Sam: "missing recommendation": Uncut ruby was switched on the board, against this account's own picks, but
         // not freed here, where it was judged against another pick, so 4 slots shared 3 picks): run the board's own steps
         // with this plan, free any bid it would cancel or switch that isn't freed yet, and plan again until they agree
@@ -840,7 +842,7 @@ function renderPicks() {
         for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
         RT.planBy[a] = p; all.push(...p);
       }
-      plan = all;
+      plan = all; if (banks.length && banks.every(Boolean)) RT.listW = banks[0];   // the list below follows when every account with cash is big
     }
   } catch (e) { RT.planBy = null; }
   // Dec 18 (Sam: "the rankings should just show the best items to buy at any time, and why"; he fills slots from the
@@ -849,7 +851,7 @@ function renderPicks() {
   $("pickNote").textContent = "Best items to buy right now, by ranking. The board's empty slots say how many to buy with each account's cash."
     + (sharingAs() ? " · sharing as " + sharingAs() : "");
   if (!rows.length) { g.innerHTML = '<div class="empty">Nothing passes the filters right now.</div>'; return; }
-  const top = rows.filter((r) => !r.kind).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25);
+  const top = rows.filter((r) => !r.kind).map((r) => [RT.listW ? Core.scoreWith(r, RT.listW) : r.score || 0, r]).sort((a, b) => b[0] - a[0]).slice(0, 25).map((x) => x[1]);
   const t = document.createElement("table"), tb = document.createElement("tbody");
   t.innerHTML = "<thead><tr><th>#</th><th>Item</th><th>Buy at</th><th>List at</th><th>Margin</th><th>Why</th></tr></thead>";
   top.forEach((r, i) => {
@@ -870,8 +872,9 @@ const WHY = { profit: "big profit", roi: "big margin for its price", nowroi: "wi
   sellTight: "sellers' price steady", buyDir: "buyers' prices rising", gpMargin: "big gp margin", sizeFit: "easy to sell the stack", volLim: "trades far more than its buy limit",
   jumpF: "calm last hour", swingF: "steady hour to hour", slideF: "margin not slipping", evF: "margin likely to last", snapF: "snaps back fast", ewmaF: "calm lately", impactF: "small for the market" };
 function whyOf(r) {
-  const tot = FACTORS.reduce((s, [k]) => s + (W[k] || 0), 0) || 1;
-  const parts = FACTORS.filter(([k]) => W[k] > 0 && r["f_" + k] != null).map(([k, label]) => ({ k, label, f: r["f_" + k], lift: W[k] / tot * (r["f_" + k] - 0.5) }))
+  const W_ = RT.listW || W;
+  const tot = FACTORS.reduce((s, [k]) => s + (W_[k] || 0), 0) || 1;
+  const parts = FACTORS.filter(([k]) => W_[k] > 0 && r["f_" + k] != null).map(([k, label]) => ({ k, label, f: r["f_" + k], lift: W_[k] / tot * (r["f_" + k] - 0.5) }))
     .filter((x) => x.f >= 0.7).sort((a, b) => b.lift - a.lift).slice(0, 3);
   return parts.length ? parts.map((x) => WHY[x.k] || x.label.toLowerCase()).join(", ") : "good all round";
 }

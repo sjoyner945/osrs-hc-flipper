@@ -1245,3 +1245,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   10 or 30, ROI now 15, liquidity 20) agree in direction. Steadiness helps at every size (off: −5%, −7%, −9%, −6%, −3%).
   Profit a day with today's weights: 1.22m, 2.01m, 2.35m, 2.52m, 2.81m: 30 times the coins, 2.3 times the profit, as 8
   slots and thin markets become the limit. Not live yet: proposed, by each account's own size (switch over near 12m).
+- Dec 23 (Sam: "We have about 40m now across the two accounts", then "Yes" to switching): live. An account with 12m or
+  more (its cash box + open offers) ranks with bankWeights at checks of 2 hours or less: today's set without "Profit per
+  4h cycle" and with "Margin persistence" 20. Two accounts, 9–22 Dec, never the same item, 20m each: hourly 4.18m → 4.87m
+  a day (10 of 14 days), every 30 min 5.14m → 5.93m (12 of 14); 30m + 10m 4.09m → 4.61m; all 40m on one account 2.74m /
+  2.54m. Smaller accounts, 4, 8 and 10 hours, hand-set weights and the main game are unchanged. Buy now follows when
+  every account with a cash figure is big. The nightly tracking still plays one account at 10m with the usual set.
