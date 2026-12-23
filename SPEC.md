@@ -1237,3 +1237,11 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 23 (Sam: "why not showing things to buy in sold slots and the button?"): a listing that has maybe all sold
   (traded at exactly its price) now gets a next pick and a Done button, like one that has almost certainly sold:
   "Maybe sold? Buy X · qty · price". It counts as a slot in the account's plan, but its coins aren't counted until Done.
+- Dec 23 (Sam: "you know how much cash I'm working with ... does that change how we should think about factor
+  weightings"). Standard factor test, 1h checks, 9–22 Dec (14 days, 4 start times), one account at 1m, 5m, 10m, 15m, 30m
+  (CASH= on view-log.js and factor-replay.js; MIX= adds mixes). It does: one more pattern than single factors. Dropping
+  "Profit per 4h cycle" and adding "Margin persistence" at 20 (the pair suggested Dec 21): −2.7%, −3.8%, +2.5% (t 0.9),
+  +6.7% (t 2.2), +14.5% (t 2.7); on the unseen days (20–22 Dec) −3%, +4%, +15%, +20%, +38%. Nearby mixes (persistence
+  10 or 30, ROI now 15, liquidity 20) agree in direction. Steadiness helps at every size (off: −5%, −7%, −9%, −6%, −3%).
+  Profit a day with today's weights: 1.22m, 2.01m, 2.35m, 2.52m, 2.81m: 30 times the coins, 2.3 times the profit, as 8
+  slots and thin markets become the limit. Not live yet: proposed, by each account's own size (switch over near 12m).

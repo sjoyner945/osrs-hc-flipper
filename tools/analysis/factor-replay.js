@@ -13,7 +13,8 @@
    The view log comes from view-log.js at the same step (5 minutes). A log made at 30 minutes serves 1h, 2h and 4h too
    (only the 8h and 10h settings change quantities; "Expected margin kept" ranks use the log's interval).
    Usage: node tools/analysis/factor-replay.js <data dir> <view log> <gap minutes> <log step minutes> <days a,b,...>
-          <out.json> [factors k1,k2,... (default: all)] [on weight, default 20] */
+          <out.json> [factors k1,k2,... (default: all)] [on weight, default 20]
+   CASH=<gp> plays with that much cash (Dec 23, default 10m; use a view log made with the same CASH) */
 "use strict";
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const S = require("../sim.js"), T = require("../trades.js"), Core = require("../../core.js");
@@ -49,6 +50,9 @@ const MIXES = { today };
 for (const k of facs) { if (!KEYS.includes(k)) throw new Error("no factor " + k);
   if (today[k] > 0) MIXES[k + " off"] = Object.assign({}, today, { [k]: 0 }); else MIXES[k + " at " + ON] = Object.assign({}, today, { [k]: ON }); }
 
+// Dec 23: MIX='{"name":{"profit":0,"persist":20}}' adds mixes that change several weights at once
+for (const [n, ch] of Object.entries(JSON.parse(process.env.MIX || "{}"))) MIXES[n] = Object.assign({}, today, ch);
+
 const nOff = Math.min(MAXOFF[gap], gap / step), offStep = Math.round(gap / nOff / step) * step;
 const res = { gap, step, on: ON, offsets: [...Array(nOff).keys()].map((i) => i * offStep), today: Object.fromEntries(KEYS.filter((k) => today[k]).map((k) => [k, today[k]])), runs: [] };
 for (const day of days) {
@@ -61,7 +65,7 @@ for (const day of days) {
     for (const [name, W] of Object.entries(MIXES)) {
       const wv = KEYS.map((k) => W[k] || 0), tot = wv.reduce((a, b) => a + b, 0);
       const score = (rec) => { if (!rec.f) return -1; let s = 0; for (let i = 0; i < wv.length; i++) if (wv[i]) s += wv[i] * (rec.f[i] == null ? 0.5 : rec.f[i]); return s / tot; };
-      const r = S.simulate(runs, blocks, { cash: 10e6, checkMin: gap, dayStart: 0, dayEnd: 24, share: 1, raiseRule: T.ruleFor("hc"), score, buyUntil: d1 });
+      const r = S.simulate(runs, blocks, { cash: +(process.env.CASH || 10e6), checkMin: gap, dayStart: 0, dayEnd: 24, share: 1, raiseRule: T.ruleFor("hc"), score, buyUntil: d1 });
       row.gp[name] = Math.round(r.endWorst);
     }
     res.runs.push(row);

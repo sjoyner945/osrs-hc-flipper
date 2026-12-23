@@ -9,7 +9,8 @@
    settings.logNear), kept only for items failing at most one check; f = each factor's 0–1 rank, passing items only.
    History: the replay plus the backtest's 7-day hourly file for the hours before the archive (replay.js hist7Back).
 
-   Usage: node tools/analysis/view-log.js <data dir> <gap minutes> <from ISO> <to ISO> <out.jsonl.gz> [step minutes, default 30] */
+   Usage: node tools/analysis/view-log.js <data dir> <gap minutes> <from ISO> <to ISO> <out.jsonl.gz> [step minutes, default 30]
+   CASH=<gp> sets the account's cash (Dec 23, default 10m: quantities and the profit ranks depend on it) */
 "use strict";
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const R = require("./replay.js"), Core = require("../../core.js");
@@ -26,7 +27,7 @@ const r3 = (x) => x == null || !isFinite(x) ? null : Math.round(x * 1000) / 1000
 fs.writeFileSync(out, ""); let runs = 0;
 for (let t = from; t <= to; t += STEP) {
   const snap = R.snapAt(ctx, t); if (!snap.five.size) continue;
-  const settings = Object.assign({}, CONFIG.settings.hc, { cash: 10e6, slots: 8, checkH: gapH, maxFill: Math.max(4, gapH), logNear: true, now: snap.now });
+  const settings = Object.assign({}, CONFIG.settings.hc, { cash: +(process.env.CASH || 10e6), slots: 8, checkH: gapH, maxFill: Math.max(4, gapH), logNear: true, now: snap.now });
   const E = Core.engine(snap, settings), rows = E.analyse();
   const pass = new Map(rows.map((r) => [String(r.id), r])), items = [];
   for (const id in E.all) {
