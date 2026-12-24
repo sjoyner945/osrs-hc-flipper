@@ -1,0 +1,44 @@
+name: Weight lab
+# Dec 24 (Sam: test factor combinations every day): scores one finished day of the weight lab (tools/analysis/weight-lab.js)
+# and saves it to the weight-lab branch. A workflow of its own, about half an hour, so it never holds up the
+# backtest chain, which logs prices every 15 minutes and starts this once a day has finished (backtest.yml).
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: weight-lab
+  cancel-in-progress: false
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: backtest-data
+          path: data
+      - uses: actions/checkout@v4
+        with:
+          ref: weight-lab
+          path: lab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Score the next finished day
+        run: |
+          day=$(node tools/analysis/weight-lab.js next data lab/results)
+          if [ -z "$day" ]; then echo "Nothing to score."; exit 0; fi
+          node --max-old-space-size=5000 tools/analysis/weight-lab.js day data "$day" lab/results --step 5
+          node tools/analysis/weight-lab.js report lab/results
+          echo "DAY=$day" >> "$GITHUB_ENV"
+      - name: Save the results
+        if: env.DAY != ''
+        working-directory: lab
+        run: |
+          git config user.name "backtest-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Weight lab: $DAY"
+          git push -q origin HEAD:weight-lab

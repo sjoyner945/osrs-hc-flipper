@@ -87,6 +87,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/archive-days.sh data
+      - name: Start the weight lab when a day is ready
+        # Dec 24 (Sam): one run a day of weight-lab.yml, in its own workflow; at most 3 tries in 24 hours, and a failure here
+        # never stops the chain
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p lab && gh api "repos/$GITHUB_REPOSITORY/contents/results?ref=weight-lab" --jq '.[].name' | while read -r f; do touch "lab/$f"; done
+          day=$(node tools/analysis/weight-lab.js next data lab)
+          if [ -z "$day" ]; then echo "No day waiting."; exit 0; fi
+          tries=$(gh run list -R "$GITHUB_REPOSITORY" -w weight-lab.yml -L 20 --json status,createdAt --jq '[.[] | select((now - (.createdAt | fromdateiso8601)) < 86400)] | length')
+          active=$(gh run list -R "$GITHUB_REPOSITORY" -w weight-lab.yml -L 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" -gt 0 ] || [ "$tries" -ge 3 ]; then echo "$day is waiting; $active active, $tries tries in 24 hours."; exit 0; fi
+          gh workflow run weight-lab.yml -R "$GITHUB_REPOSITORY" --ref main
       - name: Start the next run in 15 minutes
         if: always()
         env:

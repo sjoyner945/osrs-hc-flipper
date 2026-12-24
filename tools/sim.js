@@ -13,7 +13,11 @@ const T = require("./trades.js");
 
 const DEFAULTS = { cash: 10e6, geSlots: 8, share: 1, checkMin: 30, dayStart: 8, dayEnd: 23, tz: "Europe/London", advice: "full", maxShare: 0.25, pool: 30, grid: false, offsetMin: 0, staleMin: 45 };
 
-const hourIn = (ts, tz) => +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(ts * 1000));
+// one formatter per time zone, and each hour worked out once (Dec 24: a new formatter at every check used memory outside the
+// heap that wasn't given back, gigabytes over a long study; that is what killed the big factor tests)
+const FMT = {}, HOURS = new Map();
+const hourIn = (ts, tz) => { const key = tz + Math.floor(ts / 900); let h = HOURS.get(key); if (h == null) {
+  const f = FMT[tz] || (FMT[tz] = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" })); HOURS.set(key, h = +f.format(new Date(ts * 1000))); } return h; };
 const daytime = (ts, o) => { const h = hourIn(ts, o.tz); return o.dayStart <= o.dayEnd ? h >= o.dayStart && h < o.dayEnd : h >= o.dayStart || h < o.dayEnd; };
 
 // the screener's view of an item at a check, in the shape adviseOffer expects (core.js engine row)
@@ -25,12 +29,17 @@ function rOf(rec) {
 
 // runs: [{ ts, recs: Map(id -> record) }] sorted by ts; blocks: [{ t, d: { id: [lo, loVol, hi, hiVol] } }] sorted by t;
 // score(rec): the ranking score (default: the score logged with the record)
-function simulate(runs, blocks, opts) {
+// Dec 24 (two accounts): the game is a generator that pauses after every check, so simulateAccounts can play accounts side
+// by side; simulate plays one account straight through, as before. o.locked(id): items to leave out of the picks (another
+// account has them); o.expose gets ids(), the items this account has in offers or in hand
+function simulate(runs, blocks, opts) { const g = game(runs, blocks, opts); for (;;) { const x = g.next(); if (x.done) return x.value; } }
+function* game(runs, blocks, opts) {
   const o = Object.assign({}, DEFAULTS, opts || {}), score = o.score || ((r) => r.score);
   // Dec 10: the GE tax on sales (main game; replay runs carry it as run.net, Hardcore's is none). Before this, main-game
   // simulations counted sales before tax, so their profits were too high
   const net = o.net || ((runs.find((r) => r && r.net) || {}).net) || ((p) => p);
   const st = { cash: o.cash, offers: [], holds: new Map(), flips: [], n: 0, counts: { checks: 0, buys: 0, lists: 0, raise: 0, switch: 0, cancel: 0, lower: 0 }, inMarket: [] };
+  if (o.expose) o.expose.ids = () => new Set([...st.offers.map((x) => String(x.id)), ...[...st.holds.keys()].map(String)]);
   const hold = (id, lot) => { if (lot.qty > 1e-9) (st.holds.get(id) || st.holds.set(id, []).get(id)).push(lot); };
   // a listing's sales so far become flips (matched first-in-first-out to its lots) when it ends or is re-listed
   const closeSell = (of, keepRest) => {
@@ -76,7 +85,7 @@ function simulate(runs, blocks, opts) {
     });
     // free picks for switches: the picker's choices in items with no offer or stock (computed before slots are used)
     const busy = new Set([...st.offers.map((x) => x.id), ...st.holds.keys()]);
-    const ranked = [...run.recs.values()].filter((r) => r.kind === "item" && r.sample !== "excluded" && r.buy > 0 && r.Q >= 1);
+    const ranked = [...run.recs.values()].filter((r) => r.kind === "item" && r.sample !== "excluded" && r.buy > 0 && r.Q >= 1 && !(o.locked && o.locked(String(r.ids[0]))));
     // Dec 12 (Sam, main game cash): o.pickPool(ranked, run) can choose the candidates instead (tools/analysis/main-deploy.js)
     const pool = o.pickPool ? o.pickPool(ranked.slice(), run) : ranked.sort((a, b) => score(b) - score(a)).slice(0, o.pool).sort((a, b) => (b.p4h || 0) - (a.p4h || 0));
     const free = pool.filter((r) => !busy.has(String(r.ids[0]))).map((r) => ({ id: String(r.ids[0]), name: String(r.ids[0]), p4h: r.p4h || 0 }));
@@ -168,13 +177,14 @@ function simulate(runs, blocks, opts) {
       while (bi < blocks.length && blocks[bi].t < t) fill(blocks[bi++]);
       while (ri + 1 < runs.length && runs[ri + 1].ts <= t) ri++;
       if (ri < 0 || t - runs[ri].ts > o.staleMin * 60) continue;
-      lastRun = runs[ri]; check(Object.assign({}, runs[ri], { ts: t }));
+      lastRun = runs[ri]; check(Object.assign({}, runs[ri], { ts: t })); yield;
     }
   } else for (const run of runs) {
     while (bi < blocks.length && blocks[bi].t < run.ts) fill(blocks[bi++]);
     if (bi >= blocks.length) break;
     lastRun = run;
     if (daytime(run.ts, o) && run.ts - lastCheck >= o.checkMin * 60 - 120) { check(run); lastCheck = run.ts; }
+    yield;
   }
   while (bi < blocks.length) fill(blocks[bi++]);
   // the end: value stock still held, listed or bought in open offers at sellers' price (the worst case) and at buyers' price
@@ -193,6 +203,18 @@ function simulate(runs, blocks, opts) {
     realised, roi: cost ? realised / cost : null, flips: st.flips.length, winRate: st.flips.length ? won / st.flips.length : null,
     endWorst: st.cash + lo - o.cash, endBest: st.cash + hi - o.cash, heldAtEnd: lo, inMarket: st.inMarket.length ? st.inMarket.reduce((a, b) => a + b, 0) / st.inMarket.length : 0,
     counts: st.counts, openAtEnd: st.offers.length, byDay, ...(o.fillLog ? { flipList: st.flips } : {}) };
+}
+
+// Dec 24: several accounts on the same runs and prices, checked in turn, never the same item (a pick is left out while
+// another account has it in an offer or in hand, as the page's plans do). optsList: one options object per account
+function simulateAccounts(runs, blocks, optsList) {
+  const seen = optsList.map(() => ({ ids: () => new Set() })), res = new Array(optsList.length), held = seen.map(() => new Set());
+  const games = optsList.map((o, i) => game(runs, blocks, Object.assign({}, o, { expose: seen[i], locked: (id) => held.some((h, j) => j !== i && h.has(id)) })));
+  let open = games.length;
+  while (open) for (let i = 0; i < games.length; i++) { if (!games[i]) continue;
+    const x = games[i].next(); held[i] = seen[i].ids();
+    if (x.done) { res[i] = x.value; games[i] = null; open--; } }
+  return res;
 }
 
 // check times on a fixed timetable: from dayStart (London) + offsetMin, every checkMin minutes, within the day only
@@ -243,4 +265,4 @@ if (require.main === module) {
   for (const [label, o] of VARIANTS) show(label, simulate(runs, blocks, Object.assign({ cash }, o)));
 }
 
-module.exports = { simulate, load, rOf, daytime, checkTimes, DEFAULTS, VARIANTS };
+module.exports = { simulate, simulateAccounts, load, rOf, daytime, checkTimes, DEFAULTS, VARIANTS };

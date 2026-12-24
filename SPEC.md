@@ -1259,3 +1259,22 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 24 (Sam: "include the item pictures on the screener too? ... neatly"): the wiki's item picture sits in the free top
   right corner of each board slot (fainter on empty slots' picks) and just before the name in Buy now and the lists under
   the slots. Slots don't grow for it.
+- Dec 24 (Sam: "let's make sure we're testing the right thing ... test all sorts of factor combinations and weights each
+  day to track"). **The weight lab** (tools/analysis/weight-lab.js, .github/workflows/weight-lab.yml, results on the
+  weight-lab branch). The nightly comparison (weight-nightly.js) plays one 10m account, stops at midnight with unsold stock
+  at the sellers' price, and tracks the usual weights, not bankWeights; at 8 hours that leaves about 3 checks a day. The lab
+  plays two 20m accounts, never the same item (sim.js simulateAccounts), each with the live weights for its size, and
+  listings carry on for the next day, so a day is scored once the next has finished. Intervals: 30m, 1h, 2h, 4h, 8h, and
+  "daynight" (every 30 min 07:00-23:00, offers left in overnight, last check ranked for 8 hours). About 280 mixes each:
+  every factor off / half / double or at 10 / 20, named sets, a candidate, and 200 fixed random combinations of 3-6
+  changes; a least-squares fit over all of them gives each factor level's own effect. The panel stays the same until the
+  live weights change. Runs once a day in its own workflow, started by the chain. No live weights changed.
+  - First look, 10-22 Dec (13 days, starts every 10 minutes; most of these days also chose the live weights). Live a day:
+    30m 6.53m, 1h 5.61m, 2h 4.44m, 4h 2.84m, 8h 2.13m, daynight 4.63m. Past the 95% luck bar (sign-flip over the
+    whole panel, t about 4): Limit ROI 20 (30m), Stack vs buyer demand 20 (30m), Recent swings 20 (30m, 1h), Cheap vs
+    main game 10 (1h, 2h), Volume vs limit 10 (8h): +1.4% to +3.1% each. No whole mix passed. The 10 best mixes of one
+    half of the days mostly did not repeat in the other half, so fresh days (from 23 Dec) decide.
+  - Traded volume and steadiness earn their place at 30m, 1h, 2h and daynight (off: -5% to -9%), as do steadiness and
+    crash risk at 8h (-9%, -12%).
+- Dec 24: sim.js made a new Intl.DateTimeFormat at every check, whose memory outside the heap wasn't given back (6 GB in
+  a few minutes); one is kept per time zone now. Results identical, about 0.4 GB. This is what killed the long factor tests.
