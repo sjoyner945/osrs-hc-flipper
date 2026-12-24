@@ -1289,3 +1289,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 24 (Sam: "assume that items are bought or sold when blue and factor into advice"): what traded at an offer's own price
   since it was last seen counts as filled (Trades.estDone, asFilled): in the advice, the picks' cash (a listing's blue part
   is coins in hand) and slots, the tile (qty ~N/M) and Done. Replaces the "Maybe bought / sold" labels.
+- Dec 24 (Sam, four more screenshots: "These all work?"): Dragon bones, 62 of 1,000 bought and cancelled, then 450 at the
+  same price, counted 450 in all. A History row of exactly what an unfinished offer was last seen with now marks it as ended
+  there (edit "ended", { uuid }), and later rows no longer finish it (Trades.matchRow, dropShotDupes).

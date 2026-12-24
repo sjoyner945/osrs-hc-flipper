@@ -433,7 +433,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261224a"></script>
-<script src="tools/trades.js?v=20261224a"></script>
+<script src="tools/trades.js?v=20261224b"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -2144,11 +2144,13 @@ async function shotReadHistory(acct, file, px, w, h) {
     const o = seen.find((o) => (o.acct || first) === acct && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= Math.max(1, 0.0005 * (x.each || 0)) && at - (o.at || o.start || 0) < 3 * 86400);
     if (o && x.qty && x.each && Math.abs(x.total - x.qty * x.each) <= x.qty) { x.id = String(o.id); x.name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || x.name; x.check = false; }
   }
+  const ends = new Set();
   RT.shot = { acct, at, kind: "history", rows: hr.rows.map((x, i) => {
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
     // (Dec 24: only this account's trades, one item's price to the gp: Trades.matchRow)
-    const { dup, part } = Trades.matchRow(x, seen.filter((o) => (o.acct || first) === acct), at);
+    const { dup, part, ends: e0 } = Trades.matchRow(x, seen.filter((o) => (o.acct || first) === acct), at, RT.endedParts); if (e0 && !x.check) ends.add(e0);
     return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; }) };
+  for (const uuid of ends) rtEdit("ended", { uuid });
   renderOffers();
 }
 function shotReviewHistory(acct, box) {
@@ -2356,7 +2358,8 @@ async function rtGapSeries(list) {
 function rtCombine() {
   const a = Trades.allTrades(RT.base || [], RT.vanished || [], Trades.buyersFromHours(RT.gapSeries), rtEditLines());
   RT.ended = a.ended; RT.hiddenOffers = a.hiddenOffers; RT.assumed = a.assumed; RT.added = a.added;
-  return Trades.dropShotDupes(a.offers);
+  RT.endedParts = Trades.applyEdits(rtEditLines()).ended;   // part-filled offers a History row showed to have stopped there
+  return Trades.dropShotDupes(a.offers, RT.endedParts);
 }
 function rtEdit(op, fields) {
   const key = rtKey(), demo = location.hash === "#trades-demo";   // the demo's edits stay on this page

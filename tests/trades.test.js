@@ -635,3 +635,13 @@ test("Dec 24: the blue part of a bar counts as filled: finished when it covers t
   assert.equal(T.adviseOffer(eo, r, now, alt).act, "keep");            // blue: filling
   assert.match(T.adviseOffer(eo, { ok: false, buy: 540, sell: 530 }, now, null).text, /list the 4,960 bought/);
 });
+test("Dec 24: a cancelled part-filled offer with its own History row is not finished by a later one (Dragon bones 62 + 450)", () => {
+  const at = 1e6, r = { uuid: "u62", id: "536", buy: true, qty: 62, asked: 1000, price: 5136, start: at - 9000, at: at - 6000, closed: false, acct: "F" };
+  assert.equal(T.matchRow({ id: 536, side: "buy", qty: 450, each: 5136 }, [r], at).part, r);          // not known yet: as before
+  const m = T.matchRow({ id: 536, side: "buy", qty: 62, each: 5136 }, [r], at); assert.equal(m.dup, true); assert.equal(m.ends, "u62");
+  const ended = T.applyEdits([{ type: "manual", op: "ended", uuid: m.ends, t: 1 }]).ended;
+  assert.equal(T.matchRow({ id: 536, side: "buy", qty: 450, each: 5136 }, [r], at, ended).part, null);
+  assert.equal(T.matchRow({ id: 536, side: "buy", qty: 62, each: 5136 }, [r], at, ended).ends, null);
+  const shot = { uuid: "man-s", id: "536", buy: true, qty: 450, asked: 450, price: 5136, start: at, at, manual: true, fromShot: true, acct: "F" };
+  assert.equal(T.dropShotDupes([r, shot], ended).reduce((s, x) => s + x.qty, 0), 512);
+});

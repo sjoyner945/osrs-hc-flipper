@@ -316,7 +316,7 @@ function gapSales(vanished, buyersAt, edits) {
 // Later edits win. Returns { added: [offers], hidden: Set, gap: { confirmed, denied } }.
 const MANUAL_FILE = "views-1970-01-01.jsonl";
 function applyEdits(lines) {
-  const adds = new Map(), hidden = new Set(), confirmed = new Set();
+  const adds = new Map(), hidden = new Set(), confirmed = new Set(), ended = new Set();
   for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
     if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
       if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
@@ -324,10 +324,11 @@ function applyEdits(lines) {
     else if (e.op === "remove" && e.mid) adds.delete(e.mid);
     else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
     else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));
+    else if (e.op === "ended" && e.uuid) ended.add(String(e.uuid));
     else if (e.op === "sold" && e.uuid) { confirmed.add(String(e.uuid)); hidden.delete(String(e.uuid)); }
   }
   const gapHidden = new Set([...hidden].filter((u) => u.startsWith("gap-")));
-  return { added: [...adds.values()], hidden, gap: { confirmed, denied: gapHidden } };
+  return { added: [...adds.values()], hidden, ended, gap: { confirmed, denied: gapHidden } };
 }
 // every trade in one list: recorded offers (Flipping Utilities + slot history), sales assumed or confirmed for
 // vanished listings, and added ones, less the hidden; ended = vanished listings not counted as sales (handled for
@@ -686,11 +687,16 @@ function partOf(list, qty, price) {
 }
 // a row of the History tab ({ id, side, qty, each }) against an account's recorded trades: { dup } when it's already
 // there, or { part } the offer it finishes
-function matchRow(x, offers, at) {
+// Dec 24 (Sam: Dragon bones, 62 of 1,000 bought and cancelled, then 450 at the same price: the 62 were taken off the 450):
+// a row of exactly what an unfinished offer was last seen with means it ended there, { ends: its uuid }. The page keeps that
+// (edit "ended"), and no later row is taken to finish such an offer
+function matchRow(x, offers, at, ended) {
   const near = (o, days) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && at - (o.at || o.start || 0) < days * 86400
     && Math.abs((o.price || 0) - (x.each || 0)) <= priceTol(x.qty);
   const dup = offers.some((o) => near(o, 3) && (o.qty + (o.shotPart || 0)) === x.qty);
-  return { dup, part: dup ? null : partOf(offers.filter((o) => !o.manual && near(o, 1)), x.qty, x.each) || null };
+  const was = offers.find((o) => !o.manual && !o.closed && o.qty > 0 && o.qty < (o.asked || 0) && o.qty === x.qty && near(o, 3));
+  return { dup, ends: was && !(ended && ended.has(was.uuid)) ? was.uuid : null,
+    part: dup ? null : partOf(offers.filter((o) => !o.manual && !(ended && ended.has(o.uuid)) && near(o, 1)), x.qty, x.each) || null };
 }
 // Dec 24 (Sam: three sales ticked and saved from a screenshot never arrived): edits wait in an outbox until the shared file
 // has them. box: [{ e, sent }] (sent: ms it last went, 0 never); eids: what the file holds; listedAt: ms the file was asked
@@ -703,7 +709,7 @@ function outboxAfter(box, eids, listedAt) {
 }
 // Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same
 // account (same item, side and quantity, price within 1 gp, within 6 hours), so it isn't counted twice
-function dropShotDupes(offers) {
+function dropShotDupes(offers, ended) {
   // Dec 18 (Sam's Flipping Hal checks): also a screenshot trade saved twice (Dust rune sold 35,509 at 13, at 08:38 and
   // 08:45), and one that finishes an offer RuneLite saw only part of (Cake sold 545 at 842; RuneLite had 225 of 545):
   // only the part RuneLite didn't see is counted
@@ -716,7 +722,7 @@ function dropShotDupes(offers) {
     if (real.some((r) => like(r, o) && r.qty === o.qty && Math.abs(tOf(r) - tOf(o)) <= 6 * 3600)) continue;
     if (kept.some((k) => like(k, o) && k.qty === o.qty && Math.abs(tOf(k) - tOf(o)) <= 6 * 3600)) continue;
     kept.push(o);
-    const part = partOf(real.filter((r) => like(r, o) && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600), o.qty, o.price);
+    const part = partOf(real.filter((r) => !(ended && ended.has(r.uuid)) && like(r, o) && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600), o.qty, o.price);
     out.push(part ? Object.assign({}, o, { qty: o.qty - part.qty, asked: o.qty - part.qty, shotPart: part.qty }) : o);
   }
   return out;
