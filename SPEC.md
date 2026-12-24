@@ -1251,3 +1251,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   a day (10 of 14 days), every 30 min 5.14m → 5.93m (12 of 14); 30m + 10m 4.09m → 4.61m; all 40m on one account 2.74m /
   2.54m. Smaller accounts, 4, 8 and 10 hours, hand-set weights and the main game are unchanged. Buy now follows when
   every account with a cash figure is big. The nightly tracking still plays one account at 10m with the usual set.
+- Dec 24 (Sam: "on the real trades, show top 20 and include a ranking arrow for change over the last day"): Best performers
+  is now Top 20 items, full width: place, arrow, the item with its wiki picture, profit, profit in the last 24 hours,
+  return, flips, won. The arrow compares with the same board 24 hours ago (All: everything sold up to then; 7 and 30
+  days: the window a day earlier; Today: yesterday up to this time); it used to compare with the period before, so All
+  had none. "new" = not on the board then. Worst performers uses the same columns.

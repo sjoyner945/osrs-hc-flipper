@@ -83,6 +83,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .rtgrid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 #rtChart svg { width: 100%; height: auto; display: block; }
 #rtStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
+.rank .mv { font: 600 .8rem var(--mono); color: var(--muted); white-space: nowrap; } .rank .mv.rt-up { color: var(--green, #4caf7a); } .rank .mv.rt-down { color: #e06c6c; } .rank .mv.new { color: var(--gold); }
+.rank .itm { display: flex; align-items: center; gap: 8px; } .rank .ic { flex: 0 0 26px; height: 26px; display: grid; place-items: center; } .rank .ic img { max-width: 26px; max-height: 26px; image-rendering: pixelated; }
+.rank th:nth-child(-n+3), .rank td:nth-child(-n+3) { text-align: left; } .rank td:first-child { color: var(--muted); } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 560px) { .rank td, .rank th { padding: 6px 5px; } .rank td:nth-child(3) { white-space: normal; min-width: 116px; } }
 .rt-up { color: var(--green, #4caf7a); } .rt-down { color: #e06c6c; }
 .tape { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
 .tday { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: .78rem; font-weight: 600; color: var(--muted); }
@@ -364,10 +368,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
   </div>
   <div class="summary" id="rtStats"></div>
   <div class="panel" style="padding:12px 14px"><h3 style="margin:0 0 6px">Profit over time</h3><div id="rtChart"></div><p class="note" id="rtChartNote" style="margin:6px 0 0"></p></div>
-  <div class="rtgrid">
-    <div><h3 style="margin:0 0 6px">Best performers</h3><div class="tbl" id="rtBest"></div></div>
-    <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
-  </div>
+  <div><h3 style="margin:0 0 2px">Top 20 items</h3><p class="note" id="rtBestNote" style="margin:0 0 6px"></p><div class="tbl" id="rtBest"></div></div>
+  <div><h3 style="margin:0 0 6px">Worst performers</h3><div class="tbl" id="rtWorst"></div></div>
   <div id="dailyBox" hidden>
     <h3 style="margin:0 0 6px">Daily summary</h3>
     <div class="tbl" id="rtDaily"></div>
@@ -540,10 +542,10 @@ async function loadExempt() {
   D.exempt = new Set(names.map((n) => byName[n.toLowerCase()]).filter(Boolean).concat([BOND]));
 }
 async function loadMapping() {
-  try { const c = JSON.parse(localStorage.getItem("hcvalue.map2") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("hcvalue.map3") || "null"); if (c && Date.now() - c.at < 864e5) { D.map = c.m; return; } } catch (e) {}
   const m = await get(HCB + "mapping", 20000); D.map = {};
-  m.forEach((x) => D.map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0, ha: x.highalch || 0 });
-  try { localStorage.setItem("hcvalue.map2", JSON.stringify({ at: Date.now(), m: D.map })); } catch (e) {}
+  m.forEach((x) => D.map[x.id] = { n: x.name, l: x.limit || null, m: x.members ? 1 : 0, d: /dose/i.test(x.examine || "") ? 1 : 0, ha: x.highalch || 0, i: x.icon || "" });
+  try { localStorage.setItem("hcvalue.map3", JSON.stringify({ at: Date.now(), m: D.map })); } catch (e) {}
 }
 // keep a rolling 4h of 5-minute blocks and 24h of hourly blocks, fetching only what's missing
 async function loadWindows(first) {
@@ -2456,18 +2458,24 @@ function rtRender() {
     stat("Flips", String(flips.length)) + stat("Made money", flips.length ? pct(wins / flips.length, 0) : "–") +
     stat("Open offers", open.length + (open.length ? " · " + gp(open.filter((o) => o.buy).reduce((s, o) => s + o.qty * o.price, 0)) + " bought" : ""));
   rtChart(flips, from || (flips.length ? flips[0].bought : now), now);
-  // leaderboard, with the change in place against the period before
-  const board = rtBoard(flips), prevFrom = from ? from - (now - from) : null;
-  const prevRank = new Map(prevFrom == null ? [] : rtBoard(all.filter((f) => f.sold >= prevFrom && f.sold < from)).map((x, i) => [x.id, i]));
-  const row = (x) => { const i = board.indexOf(x), p = prevRank.get(x.id);
-    const mv = prevFrom == null ? "" : p == null ? ' <span class="note">new</span>' : p > i ? ' <span class="rt-up">▲' + (p - i) + "</span>" : p < i ? ' <span class="rt-down">▼' + (i - p) + "</span>" : "";
-    return "<tr><td>" + (i + 1) + ". " + rtName(x.id, RT.offers) + mv + '</td><td class="' + (x.pl >= 0 ? "rt-up" : "rt-down") + '">' + (x.pl >= 0 ? "+" : "") + gp(x.pl) +
-      "</td><td>" + (x.cost ? pct(x.pl / x.cost, 1) : "–") + "</td><td>" + x.flips + "</td><td>" + pct(x.wins / x.flips, 0) + "</td></tr>"; };
-  const head = "<table><thead><tr><th>Item</th><th>Profit</th><th>Return</th><th>Flips</th><th>Won</th></tr></thead><tbody>";
-  // best: the top 10; worst: the bottom 10 (losers first), never repeating an item already in the best list
-  const best = board.filter((x) => x.pl > 0).slice(0, 10), worst = board.filter((x) => !best.includes(x)).slice(-10).reverse();
+  // leaderboard. Dec 24 (Sam: "show top 20 and include a ranking arrow for change over the last day"): the place each item
+  // held 24 hours ago, on the same board (for Today: yesterday up to this time), and what it made in the last 24 hours
+  const DAY = 86400, board = rtBoard(flips), was = new Map(rtBoard(all.filter((f) => f.sold >= (from ? from - DAY : 0) && f.sold < now - DAY)).map((x, i) => [x.id, i]));
+  const day = new Map(rtBoard(all.filter((f) => f.sold >= now - DAY)).map((x) => [x.id, x.pl])), today = RT.period === "today";
+  const sgn = (v) => (v > 0 ? "+" : "") + gp(v), cls = (v) => v > 0 ? "rt-up" : v < 0 ? "rt-down" : "";
+  const move = (x) => { const i = board.indexOf(x), p = was.get(x.id);
+    return p == null ? '<span class="mv new">new</span>' : p > i ? '<span class="mv rt-up" aria-label="up ' + (p - i) + '">▲' + (p - i) + "</span>" : p < i ? '<span class="mv rt-down" aria-label="down ' + (i - p) + '">▼' + (i - p) + "</span>" : '<span class="mv" aria-label="no change">–</span>'; };
+  const pic = (id) => { const n = D.map && D.map[id] && D.map[id].i; return '<span class="ic">' + (n ? '<img alt="" loading="lazy" src="https://oldschool.runescape.wiki/images/' + encodeURIComponent(n.replace(/ /g, "_")) + '">' : "") + "</span>"; };
+  const row = (x) => "<tr><td>" + (board.indexOf(x) + 1) + "</td><td>" + move(x) + '</td><td><span class="itm">' + pic(x.id) + "<span>" + rtName(x.id, RT.offers) + '</span></span></td><td class="' + cls(x.pl) + '">' + sgn(x.pl) + "</td>" +
+    (today ? "" : '<td class="' + cls(day.get(x.id) || 0) + '">' + (day.has(x.id) ? sgn(day.get(x.id)) : "–") + "</td>") +
+    "<td>" + (x.cost ? pct(x.pl / x.cost, 1) : "–") + "</td><td>" + x.flips + "</td><td>" + pct(x.wins / x.flips, 0) + "</td></tr>";
+  const head = '<table class="rank"><thead><tr><th>#</th><th><span class="sr">Change</span></th><th>Item</th><th>Profit</th>' + (today ? "" : "<th>Last 24h</th>") + "<th>Return</th><th>Flips</th><th>Won</th></tr></thead><tbody>";
+  // best: the top 20; worst: the bottom 10 (losers first), never repeating an item already in the best list
+  const best = board.filter((x) => x.pl > 0).slice(0, 20), worst = board.filter((x) => !best.includes(x)).slice(-10).reverse();
+  $("rtBestNote").textContent = today ? "Arrows show places moved against yesterday at this time." : "Arrows show places moved in the last 24 hours.";
   $("rtBest").innerHTML = best.length ? head + best.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">No winning flips in this period yet.</p>';
   $("rtWorst").innerHTML = worst.length ? head + worst.map(row).join("") + "</tbody></table>" : '<p class="note" style="padding:10px">Not enough items yet to show a bottom ten.</p>';
+  for (const im of document.querySelectorAll(".rank img")) im.addEventListener("error", () => im.remove());
   rtTape();
   $("rtOpen").innerHTML = open.length ? "<table><thead><tr><th>Item</th><th>Side</th><th>Filled</th><th>Price</th><th>Started</th></tr></thead><tbody>" +
     open.sort((a, b) => b.start - a.start).map((o) => "<tr><td>" + rtName(o.id, RT.offers) + "</td><td>" + (o.buy ? "Buy" : "Sell") + "</td><td>" + o.qty.toLocaleString("en-GB") + " / " + o.asked.toLocaleString("en-GB") +
