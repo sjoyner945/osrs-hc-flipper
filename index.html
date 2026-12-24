@@ -432,8 +432,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261220b"></script>
-<script src="tools/trades.js?v=20261222d"></script>
+<script src="ge-shot.js?v=20261224a"></script>
+<script src="tools/trades.js?v=20261224a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -659,7 +659,32 @@ function sharedPost(store, value, t) {
   const e = { v: 1, at: 0, type: "manual", who: shareAs() || "page", t, eid: t.toString(36) + Math.random().toString(36).slice(2, 8), op: "state", store, value };
   if (JSON.stringify(e).length > 19000) return;   // the receiver takes up to 20 KB a line
   RT.pending.push(e);
-  fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(e) }).catch(() => {});
+  outAdd(e);
+}
+// Dec 24 (Sam: three of the sales he saved from two screenshots never arrived): the receiver takes one edit at a time,
+// rewriting the whole file for each and turning away what waits over 10 seconds, so a screenful sent at once could lose
+// some, with nothing to show for it. Edits now go one after another and stay in an outbox on this device, sent again
+// until the file has them (also after closing the page): Trades.outboxAfter
+const outbox = () => { try { const a = JSON.parse(localStorage.getItem("hcvalue.outbox") || "[]"); return Array.isArray(a) ? a.filter((x) => x && x.e && x.e.eid) : []; } catch (e) { return []; } };
+const outSave = (a) => { try { localStorage.setItem("hcvalue.outbox", JSON.stringify(a)); } catch (e) {} };
+let outBusy = false;
+function outAdd(e) {
+  outSave(outbox().filter((x) => !(e.op === "state" && x.e.op === "state" && x.e.store === e.store && x.e.t <= e.t)).concat({ e, sent: 0 }));
+  if (!outbox().some((x) => x.e.eid === e.eid)) { outSend(e); return; }   // no room on this device: send it straight away, as before
+  outPump();
+}
+function outSend(e) { return fetch(RT_URL + "?key=" + encodeURIComponent(rtKey()) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(e) }); }
+async function outPump() {
+  if (outBusy || !rtKey() || location.hash === "#trades-demo") return;
+  outBusy = true; let trades = false;
+  try {
+    for (;;) { const next = outbox().find((x) => !x.sent); if (!next) break;
+      await outSend(next.e);   // offline: throws, tried again at the next load
+      if (next.e.op !== "state") trades = true;
+      outSave(outbox().map((x) => x.e.eid === next.e.eid ? { e: x.e, sent: Date.now() } : x)); }
+  } catch (e) { /* kept for later */ }
+  outBusy = false;
+  if (trades) setTimeout(() => rtLoad(true), 3000);
 }
 function sharedSet(store, value) {
   const t = Date.now();
@@ -809,18 +834,16 @@ function renderPicks() {
       let fi0 = 0;
       for (const o of RT.open.slice().sort(freeOrder)) {
         if (disP(o) || isTrainP(o)) continue;
-        const syncS = Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
-        const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null;
-        if (e0 && e0.est === "full") { if (!o.buy) { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; } continue; }
-        // Dec 23 (Sam: "why not showing things to buy in sold slots and the button?"): a listing that has maybe all sold gets
-        // a pick too; its coins aren't counted until it's marked done, so the other picks never lean on them
-        if (!o.buy) { const sy = o.fromShot && o.seen ? o.seen : syncS, e1 = sy ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(sy, o.start || 0)) : null;
-          if (e1 && e1.est === "maybe" && e1.qty >= o.asked && Trades.adviseOffer(o, E.all[o.id] || null, nowS, null, (v, id) => net(v, id), Trades.ruleFor(WORLD)).act === "keep") freedSlots[acctOf(o)]++;
-          continue; }
+        const syncS = o.fromShot && o.seen ? o.seen : Math.max((RT.updBy && RT.updBy[acctOf(o)]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
+        const e0 = syncS ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(syncS, o.start || 0)) : null, eo = Trades.asFilled(o, e0);
+        // Dec 24 (Sam: "assume that items are bought or sold when blue"): a listing's blue part counts as sold, coins and all
+        // (Dec 23 left a "maybe sold" listing's coins out), and a listing that is all blue frees its slot
+        if (!o.buy) { const a = acctOf(o), all = Trades.estDone(o, e0); freedCash[a] += Math.max(0, (all ? o.asked : eo.qty) - (o.qty || 0)) * (o.price || 0); if (all) freedSlots[a]++; continue; }
+        if (Trades.estDone(o, e0)) continue;
         // judged with a replacement in hand and without one (the board's own advice uses the account's pick, or none)
         const r0 = E.all[o.id] || null, nf = (p, id) => net(p, id), rule = Trades.ruleFor(WORLD);
-        const adv0 = Trades.adviseOffer(o, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(o, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
-        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
+        const adv0 = Trades.adviseOffer(eo, r0, nowS, null, nf, rule), adv = Trades.adviseOffer(eo, r0, nowS, free0[fi0] || null, nf, rule); if (adv.alt) fi0++;
+        if (adv.act === "switch" || adv.act === "cancel" || adv0.act === "cancel") { const a = acctOf(o); freedCash[a] += Math.max(0, o.asked - eo.qty) * (o.price || 0); freedSlots[a]++; RT.freedIds = (RT.freedIds || new Set()).add(o.uuid); }
       }
       RT.freed = { cash: freedCash, slots: freedSlots };
       for (const a of accts) {
@@ -840,12 +863,12 @@ function renderPicks() {
           for (const o of RT.open.filter((x) => acctOf(x) === a && x.buy).sort(freeOrder)) {
             if (disP(o) || isTrainP(o)) continue;
             const sy = o.fromShot && o.seen ? o.seen : Math.max((RT.updBy && RT.updBy[a]) || RT.upd || 0, RT.slotsAt || 0) / 1000;
-            const e0 = sy ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(sy, o.start || 0)) : null; if (e0 && e0.est === "full") continue;
+            const e0 = sy ? Trades.estFill(o, [...D.five.entries()], D.latest, Math.max(sy, o.start || 0)) : null, eo = Trades.asFilled(o, e0); if (Trades.estDone(o, e0)) continue;
             const c = q.length ? { id: String(q[0].id), name: q[0].name, buy: q[0].buy, p4h: q[0].p4h } : null;
-            const adv = Trades.adviseOffer(o, E.all[o.id] || null, nowS, c, (v, id) => net(v, id), Trades.ruleFor(WORLD)), freed = RT.freedIds.has(o.uuid);
+            const adv = Trades.adviseOffer(eo, E.all[o.id] || null, nowS, c, (v, id) => net(v, id), Trades.ruleFor(WORLD)), freed = RT.freedIds.has(o.uuid);
             const out = adv.act === "cancel" || adv.act === "switch" || (c && adv.act === "raise" && freed);
             if (c && (out || adv.alt)) q.shift();
-            if (out && !freed) more.push(o);
+            if (out && !freed) more.push(eo);
           }
           if (!more.length) break;
           for (const o of more) { RT.freedIds.add(o.uuid); freedCash[a] += Math.max(0, o.asked - o.qty) * (o.price || 0); freedSlots[a]++; }
@@ -1611,7 +1634,7 @@ async function rtLoad(force) {
   // the first load on this page: build from the copies kept on this device first (no network), then check below
   if (!RT.offers && !RT.offlineTried && !RT.offline) { RT.offlineTried = true; RT.offline = true; try { await rtLoad(true); } catch (e) {} RT.offline = false; if (RT.busy) return; }
   // the four lists at once (each is one slow round trip to the receiver)
-  if (!RT.offline) { RT.listP = {}; for (const k of ["flipping", "slots", "dink", "views"]) RT.listP[k] = rxListNow(key, k).catch((e) => ({ ok: false, error: e.message })); }
+  if (!RT.offline) { RT.listAt = Date.now(); RT.listP = {}; for (const k of ["flipping", "slots", "dink", "views"]) RT.listP[k] = rxListNow(key, k).catch((e) => ({ ok: false, error: e.message })); }
   RT.busy = true; if (!RT.offers) $("rtNote").textContent = RT.offline ? "Showing the trades kept on this device…" : "Loading Edd's trades…";
   try {
     const list = await rxList(key, "flipping");
@@ -1831,22 +1854,22 @@ function renderOffers() {
   for (const o of RT.open.slice().sort(freeOrder)) {
     // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
     // switch frees); a cancel with a pick left becomes a switch to it
-    const ef = isDisO(o) ? null : estOf(o), done = ef && ef.est === "full";
+    const ef = isDisO(o) ? null : estOf(o), done = Trades.estDone(o, ef), eo = Trades.asFilled(o, ef), blue = eo.qty - (o.qty || 0);
     const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && !done && q && q.length ? q[0] : null) : done ? null : free[fi] || null;
-    let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : done ? { act: "keep", text: "" } : Trades.adviseOffer(o, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+    let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : done ? { act: "keep", text: "" } : Trades.adviseOffer(eo, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
     // Dec 17 (Sam): a probably-finished offer says what's next: list what was bought (at the screenshot's list price), or
     // buy the account's next pick with what was sold
     let nextUp = null;
     if (done && !o.buy && q && q.length) nextUp = q.shift();
     if (queue && o.buy && cand && (adv.act === "cancel" || (adv.act === "raise" && RT.freedIds && RT.freedIds.has(o.uuid)))) {
-      const a0 = Trades.adviseOffer(o, E.all[o.id] || null, now, null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
+      const a0 = Trades.adviseOffer(eo, E.all[o.id] || null, now, null, (p, id) => net(p, id), Trades.ruleFor(WORLD));
       adv = Object.assign({}, a0.act === "cancel" ? a0 : adv, { act: "switch", alt: cand, text: (a0.act === "cancel" ? a0.text : adv.text) + ". Then buy " + cand.name + " with the cash" }); }
     if (adv.alt) { if (queue) { q.shift(); adv = Object.assign({}, adv, { price: adv.alt.buy || adv.price }); } else fi++; }
-    const small = smallPart(o) && adv.act === "switch" && !!adv.alt;
-    if (small) adv.text += ". Keep the " + o.qty.toLocaleString("en-GB") + " already bought (" + gp(o.qty * o.price) + ") to list when a slot is spare";
-    const partial = o.buy && o.qty > 0 && !small && (adv.act === "switch" || adv.act === "cancel");
+    const small = smallPart(eo) && adv.act === "switch" && !!adv.alt;
+    if (small) adv.text += ". Keep the " + eo.qty.toLocaleString("en-GB") + " already bought (" + gp(eo.qty * o.price) + ") to list when a slot is spare";
+    const partial = o.buy && eo.qty > 0 && !small && (adv.act === "switch" || adv.act === "cancel");
     let label = isDisO(o) ? "Not flipping" : adv.act === "keep" ? "OK" : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid" : "Check bid") : "Relist up") : adv.act === "lower" ? (adv.exit ? "Sell now" : "Lower")
-      : adv.act === "switch" ? (partial ? "Cancel rest, list " + QTY(o.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") + ", switch" : "Switch") : partial ? "Cancel rest, list " + QTY(o.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") : "Cancel";
+      : adv.act === "switch" ? (partial ? "Cancel rest, list " + QTY(eo.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") + ", switch" : "Switch") : partial ? "Cancel rest, list " + QTY(eo.qty) + (listAt0(o) ? " · " + EACH(listAt0(o)) : "") : "Cancel";
     let cls = isDisO(o) ? "dis" : adv.act === "keep" ? "ok" : adv.act === "switch" || adv.act === "cancel" || adv.exit ? "bad" : "adj", newP = adv.price, alt = adv.alt;
     // Dec 19 (Sam: "if you show expected fully bought then should show what to list at"): the screener's list price, or
     // for an item it doesn't list now, what buyers last paid
@@ -1854,21 +1877,14 @@ function renderOffers() {
     if (done) { label = o.buy ? "Probably bought: list " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : "") : "Probably sold" + (nextUp ? ": buy " + nextUp.name + " · " + QP(nextUp.q, nextUp.buy) : ": collect");
       cls = "ok"; newP = o.buy ? listAt : nextUp ? nextUp.buy : null; alt = nextUp; }
     const efWhy = !ef ? "" : ef.est === "full" ? "Since the last sync (" + hrs((now - ef.since) / 3600) + " ago) " + (o.buy ? "someone sold at " + full(ef.beyond) + ", under your bid, so your bid has almost certainly been filled first." : "someone bought at " + full(ef.beyond) + ", over your listing, so your listing has almost certainly sold first.") + " Check the GE" + (o.buy ? (listAt ? ", collect and list them at " + full(listAt) + ". " : ", collect and list them. ") : nextUp ? ", collect the coins and buy " + nextUp.name + " · " + QP(nextUp.q, nextUp.buy) + ". " : " and collect the coins. ")
-      : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: some may be yours, or an offer ahead of you at the same price. " : "";
+      : ef.est === "maybe" ? "Since the last sync, " + ef.upTo.toLocaleString("en-GB") + " traded at exactly your price: counted as " + (o.buy ? "bought" : "sold") + " (the blue bar)" + (done ? ". Check the GE" + (o.buy ? ", collect and list them" + (listAt ? " at " + full(listAt) : "") : ", collect the coins") + ". " : ". If the GE shows less, add a screenshot. ") : "";
     // Dec 17 (Sam): the slot says exactly what to do, with the price
-    const at = (v) => v ? " " + EACH(v) : "", bought = o.buy && o.qty > 0 && !small ? o.qty : 0;
+    const at = (v) => v ? " " + EACH(v) : "", bought = o.buy && eo.qty > 0 && !small ? eo.qty : 0;
     let short = isDisO(o) ? "" : done ? (o.buy ? "Bought? List " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : "") : nextUp ? "Sold? Buy " + nextUp.name + " · " + QP(nextUp.q, nextUp.buy) : "Sold? Collect")
       : adv.act === "raise" ? (o.buy ? (o.price ? "Raise bid to" + at(newP) : "Check your bid") : "Relist at" + at(newP))
       : adv.act === "lower" ? (adv.exit ? "Sell now at" + at(newP) : "Relist at" + at(newP))
       : adv.act === "switch" ? (bought ? "Cancel, list " + QTY(bought) + (listAt ? " · " + EACH(listAt) : "") + ", buy " + (alt ? alt.name : "the pick") : "Cancel, buy " + (alt ? alt.name : "the pick") + (alt && alt.q ? " · " + QTY(alt.q) : "") + (newP ? " ·" + at(newP) : ""))
       : adv.act === "cancel" ? (bought ? "Cancel, list " + QTY(bought) + (listAt ? " · " + EACH(listAt) : "") : o.buy && queue ? "Cancel: no good pick for the cash now" : "Cancel") : "";
-    // Dec 19 (Sam: Tome of Water, a bid for 1 with 1 traded at exactly its price: "why no suggestion to list"): when the
-    // trades at the bid's price cover all of it, it may well be bought: say what to list it at, if so
-    const maybeAll = !done && ef && ef.est === "maybe" && ef.qty >= o.asked && adv.act === "keep" && !isDisO(o);
-    if (maybeAll && o.buy) { short = "Maybe bought? List " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : ""); label = "Maybe bought: list " + QTY(o.asked) + (listAt ? " · " + EACH(listAt) : ""); newP = listAt; }
-    if (maybeAll && !o.buy) { const nx = q && q.length ? q.shift() : null;
-      short = nx ? "Maybe sold? Buy " + nx.name + " · " + QP(nx.q, nx.buy) : "Maybe sold? Collect"; label = nx ? "Maybe sold: if so, collect and buy " + QTY(nx.q) : "Maybe sold: collect";
-      if (nx) { alt = nx; newP = nx.buy; } }
     // Dec 21: a part of a staff the account is making for Crafting (TRAINING)
     const tr = o.buy ? trainOf(acctOf(o), o.id) : null; let trWhy = "";
     if (tr) {
@@ -1883,7 +1899,7 @@ function renderOffers() {
       cls = gap > 0 ? "adj" : "train"; newP = null; alt = null;
     }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, maybeAll, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, canTrain: !tr && o.buy && !!trainAny[acctOf(o)] && trainAny[acctOf(o)].recipe.ins.includes(String(o.id)), small,
+    offs.push({ o, eo, blue, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, canTrain: !tr && o.buy && !!trainAny[acctOf(o)] && trainAny[acctOf(o)].recipe.ins.includes(String(o.id)), small,
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
       set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
@@ -1928,7 +1944,7 @@ function renderOffers() {
         b.appendChild(mk("span", "gside", o.buy ? "Buy" : "Sell")); b.appendChild(itemPic(o.id, "gpic"));
         b.appendChild(mk("span", "gname", x.name));
         const bar = mk("span", "gbar"), f1 = mk("i", "gfill"), f2 = mk("i", "gest"); f1.style.width = (100 * pf).toFixed(1) + "%"; f2.style.width = (100 * pe).toFixed(1) + "%"; bar.append(f1, f2); b.appendChild(bar);
-        const gq = mk("span", "gqty", "qty " + o.qty.toLocaleString("en-GB") + "/"); gq.append(document.createElement("wbr"), o.asked.toLocaleString("en-GB")); b.appendChild(gq);
+        const gq = mk("span", "gqty", "qty " + (x.done ? "~" + o.asked.toLocaleString("en-GB") : x.blue > 0 ? "~" + x.eo.qty.toLocaleString("en-GB") : o.qty.toLocaleString("en-GB")) + "/"); gq.append(document.createElement("wbr"), o.asked.toLocaleString("en-GB")); b.appendChild(gq);
         b.appendChild(mk("span", "gprice", o.price ? full(o.price) + " ea" : "? ea"));
         if (x.short) b.appendChild(actText(mk("span", "gact"), x.short));
         b.setAttribute("aria-label", (o.buy ? "Buy " : "Sell ") + x.name + ", " + o.qty + " of " + o.asked + ", " + x.label);
@@ -2129,9 +2145,9 @@ async function shotReadHistory(acct, file, px, w, h) {
     if (o && x.qty && x.each && Math.abs(x.total - x.qty * x.each) <= x.qty) { x.id = String(o.id); x.name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || x.name; x.check = false; }
   }
   RT.shot = { acct, at, kind: "history", rows: hr.rows.map((x, i) => {
-    const dup = seen.some((o) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 3 * 86400);
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
-    const part = dup ? null : seen.find((o) => !o.manual && String(o.id) === String(x.id) && o.buy === (x.side === "buy") && o.qty > 0 && o.qty < x.qty && (o.asked || 0) >= x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= 1 && at - (o.at || o.start || 0) < 86400);
+    // (Dec 24: only this account's trades, one item's price to the gp: Trades.matchRow)
+    const { dup, part } = Trades.matchRow(x, seen.filter((o) => (o.acct || first) === acct), at);
     return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; }) };
   renderOffers();
 }
@@ -2273,9 +2289,10 @@ function undoDone(a) {
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x, si, acct) {
-  const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
+  // Dec 24: the blue part counts as filled here too (x.eo), except when the whole offer is done, where all the rest is added
+  const o = x.done ? x.o : x.eo || x.o, blue = x.done ? 0 : x.blue || 0, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
   if (x.cls === "dis" || x.train) return null;   // Dec 21: parts bought for Crafting have no flip step to mark done
-  if (x.done || x.maybeAll) {
+  if (x.done) {
     if (o.buy) return x.listAt ? { label: "Done: listed " + QP(o.asked, x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + x.name + " · " + QP(o.asked, x.listAt), cash: 0 } : null;
     // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
     // inventory. General rule"): what had sold when last seen is already in the coin stack, so only the rest is added
@@ -2299,7 +2316,7 @@ function doneOf(x, si, acct) {
       msg: "bid " + x.alt.name + " · " + QP(x.alt.q, p) + (o.buy && o.qty ? " (list the " + n(o.qty) + " " + x.name + " bought)" : ""), cash: (o.buy ? left * o.price : 0) - x.alt.q * p }; }
   if (x.act === "cancel") return { label: "Done: cancelled", slot: null, msg: "cancelled " + x.name + (o.buy && o.qty ? " (list the " + n(o.qty) + " bought)" : ""), cash: o.buy ? left * o.price : 0 };
   if ((x.act === "raise" || x.act === "lower") && x.price && x.price !== o.price)
-    return { label: "Done: changed to " + EACH(x.price), slot: { price: x.price, approx: false }, msg: x.name + " now at " + EACH(x.price), cash: o.buy ? -left * (x.price - o.price) : 0 };
+    return { label: "Done: changed to " + EACH(x.price), slot: Object.assign({ price: x.price, approx: false }, blue ? { qty: o.qty } : {}), msg: x.name + " now at " + EACH(x.price), cash: o.buy ? -left * (x.price - o.price) : blue * net(o.price, o.id) };
   return null;
 }
 // Dec 17 (Sam: Buy now sized picks to 10m he didn't have): with two accounts, Cash free is the total of the cash entered
@@ -2322,12 +2339,15 @@ RT.pending = []; RT.gapSeries = {}; RT.gapAt = {}; RT.tapeN = 50;
 // the list says, so what it reads is not marked as up to date; the second pass then checks it (no download if it is)
 async function rtEditsLoad(key) {
   try {
-    const vl = await rxList(key, "views"), f = ((vl && vl.ok && vl.files) || []).find((x) => x.name === Trades.MANUAL_FILE);
+    const asked = RT.offline ? 0 : Date.now(), vl = await rxList(key, "views"), f = ((vl && vl.ok && vl.files) || []).find((x) => x.name === Trades.MANUAL_FILE);
     if (f && (!RT.editFile || RT.editFile.updated !== f.updated)) RT.editFile = { updated: RT.offline ? null : f.updated, lines: jsonLines(await rxText(key, "views", f)) };
+    if (asked && f && RT.editFile) { outSave(Trades.outboxAfter(outbox(), new Set(RT.editFile.lines.map((e) => e.eid)), RT.listAt || asked)); outPump(); }
   } catch (e) { /* edits are optional */ }
 }
 const rtEditLines = () => { const file = (RT.editFile && RT.editFile.lines) || [], have = new Set(file.map((e) => e.eid));
-  RT.pending = RT.pending.filter((e) => !have.has(e.eid) && Date.now() - e.t < 600e3); return file.concat(RT.pending); };
+  // (Dec 24: and what still waits in this device's outbox)
+  RT.pending = RT.pending.filter((e) => !have.has(e.eid) && Date.now() - e.t < 600e3); const pend = new Set(RT.pending.map((e) => e.eid));
+  return file.concat(RT.pending, outbox().map((x) => x.e).filter((e) => !have.has(e.eid) && !pend.has(e.eid))); };
 // hourly prices for the items whose listings vanished, so a sale can be assumed when buyers paid that much meanwhile
 async function rtGapSeries(list) {
   const ids = [...new Set((list || []).filter((v) => Date.now() / 1000 - v.gone < 29 * 86400).map((v) => v.id))].filter((id) => !RT.gapAt[id] || Date.now() - RT.gapAt[id] > 900e3);
@@ -2343,10 +2363,9 @@ function rtEdit(op, fields) {
   if (!key && !demo) return;
   const e = Object.assign({ v: 1, at: 0, type: "manual", who: shareAs() || "page", t: Date.now(), eid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), op }, fields);
   RT.pending.push(e);
-  if (!demo) fetch(RT_URL + "?key=" + encodeURIComponent(key) + "&kind=view", { method: "POST", mode: "no-cors", body: JSON.stringify(e) }).catch(() => {});
+  if (!demo) outAdd(e);
   RT.offers = rtCombine(); if (RT.openRaw) RT.open = Trades.withHeldSince(RT.openRaw, RT.offers);
   rtRender(); try { renderOffers(); } catch (err) {}
-  if (!demo) setTimeout(() => rtLoad(true), 8000);
 }
 // Dec 18 (Sam): which account a trade or item is on: a coloured badge with the account's initials (HR, FH), the same
 // colour everywhere; nothing with one account

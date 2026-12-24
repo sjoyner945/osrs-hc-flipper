@@ -673,6 +673,34 @@ function accountsOf(fileNames, tracked) {
   const files = fileNames || [];
   return (tracked || TRACKED).map((n) => files.find((f) => f.toLowerCase() === n.toLowerCase()) || n);
 }
+// Dec 24 (Sam's Flipping Hal checks): the price each of a stack can be a gp out (spent ÷ quantity, rounded), but one item's
+// price is exact: a Tome of Fire bought at 4,200,002 is not the one bought at 4,200,001
+const priceTol = (qty) => qty === 1 ? 0 : 1;
+// the recorded offer that is part of a History row (RuneLite saw only some of it fill): the closest price, then the one
+// that asked for exactly the row's quantity (Wyrmling bones: 2,904 at 1,148 is the rest of 196 of 2,904, not of the 859
+// of 3,763 at 1,147)
+function partOf(list, qty, price) {
+  const off = (r) => Math.abs((r.price || 0) - (price || 0));
+  return list.filter((r) => r.qty > 0 && r.qty < qty && (r.asked || 0) >= qty)
+    .sort((a, b) => off(a) - off(b) || (b.asked === qty) - (a.asked === qty))[0];
+}
+// a row of the History tab ({ id, side, qty, each }) against an account's recorded trades: { dup } when it's already
+// there, or { part } the offer it finishes
+function matchRow(x, offers, at) {
+  const near = (o, days) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && at - (o.at || o.start || 0) < days * 86400
+    && Math.abs((o.price || 0) - (x.each || 0)) <= priceTol(x.qty);
+  const dup = offers.some((o) => near(o, 3) && (o.qty + (o.shotPart || 0)) === x.qty);
+  return { dup, part: dup ? null : partOf(offers.filter((o) => !o.manual && near(o, 1)), x.qty, x.each) || null };
+}
+// Dec 24 (Sam: three sales ticked and saved from a screenshot never arrived): edits wait in an outbox until the shared file
+// has them. box: [{ e, sent }] (sent: ms it last went, 0 never); eids: what the file holds; listedAt: ms the file was asked
+// for. Gone: those in it, older copies of the same store, and week-old ones. Due again: sent over 45 s before that
+// and still not there. The same edit arriving twice is harmless (adds are kept by mid, states by time)
+function outboxAfter(box, eids, listedAt) {
+  const newest = {}; for (const x of box) if (x.e.op === "state") newest[x.e.store] = Math.max(newest[x.e.store] || 0, x.e.t);
+  return box.filter((x) => !eids.has(x.e.eid) && listedAt - x.e.t < 7 * 86400e3 && !(x.e.op === "state" && x.e.t < newest[x.e.store]))
+    .map((x) => x.sent && listedAt - x.sent > 45e3 ? Object.assign({}, x, { sent: 0 }) : x);
+}
 // Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same
 // account (same item, side and quantity, price within 1 gp, within 6 hours), so it isn't counted twice
 function dropShotDupes(offers) {
@@ -681,14 +709,14 @@ function dropShotDupes(offers) {
   // only the part RuneLite didn't see is counted
   const list = offers || [], real = list.filter((o) => !o.manual && o.qty > 0);
   const tOf = (o) => o.at || o.start || 0, sameAcct = (a, b) => !a.acct || !b.acct || a.acct === b.acct;
-  const like = (a, b) => String(a.id) === String(b.id) && a.buy === b.buy && Math.abs((a.price || 0) - (b.price || 0)) <= 1 && sameAcct(a, b);
+  const like = (a, b) => String(a.id) === String(b.id) && a.buy === b.buy && Math.abs((a.price || 0) - (b.price || 0)) <= priceTol(b.qty) && sameAcct(a, b);
   const kept = [], out = [];
   for (const o of list) {
     if (!(o.manual && o.fromShot)) { out.push(o); continue; }
     if (real.some((r) => like(r, o) && r.qty === o.qty && Math.abs(tOf(r) - tOf(o)) <= 6 * 3600)) continue;
     if (kept.some((k) => like(k, o) && k.qty === o.qty && Math.abs(tOf(k) - tOf(o)) <= 6 * 3600)) continue;
     kept.push(o);
-    const part = real.find((r) => like(r, o) && r.qty < o.qty && (r.asked || 0) >= o.qty && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600);
+    const part = partOf(real.filter((r) => like(r, o) && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600), o.qty, o.price);
     out.push(part ? Object.assign({}, o, { qty: o.qty - part.qty, asked: o.qty - part.qty, shotPart: part.qty }) : o);
   }
   return out;
@@ -735,18 +763,26 @@ function estFill(o, five, latest, since) {
   const left = Math.max(0, (o.asked || 0) - (o.qty || 0)), P = o.price, id = String(o.id);
   if (!left || !P) return null;
   const past = (x) => o.buy ? x < P : x > P;
-  let beyond = null, atVol = 0, atSeen = false, blocks = 0;
-  const see = (p, v) => { if (p == null || !v) return; if (past(p)) { if (beyond == null || (o.buy ? p < beyond : p > beyond)) beyond = p; } else if (p === P) { atVol += v; atSeen = true; } };
+  let beyond = null, atVol = 0, atSeen = false, blocks = 0, lastAt = 0;
+  const see = (p, v, t) => { if (p === P && v) lastAt = Math.max(lastAt, t || 0); if (p == null || !v) return; if (past(p)) { if (beyond == null || (o.buy ? p < beyond : p > beyond)) beyond = p; } else if (p === P) { atVol += v; atSeen = true; } };
   for (const [ts, d] of five || []) { if (ts < since) continue; blocks++; const x = d && d[id]; if (!x) continue;
-    see(x.avgLowPrice, x.lowPriceVolume); see(x.avgHighPrice, x.highPriceVolume); }
+    see(x.avgLowPrice, x.lowPriceVolume, +ts + 300); see(x.avgHighPrice, x.highPriceVolume, +ts + 300); }
   const L = latest && latest[id];
-  if (L) { if (L.lowTime >= since) see(L.low, 1e-9); if (L.highTime >= since) see(L.high, 1e-9); }
+  if (L) { if (L.lowTime >= since) see(L.low, 1e-9, L.lowTime); if (L.highTime >= since) see(L.high, 1e-9, L.highTime); }
   if (beyond != null) return { est: "full", qty: o.asked, beyond, since, blocks };
-  if (atSeen) { const up = Math.min(left, Math.max(1, Math.round(atVol))); return { est: "maybe", qty: (o.qty || 0) + up, upTo: up, since, blocks }; }
+  if (atSeen) { const up = Math.min(left, Math.max(1, Math.round(atVol))); return { est: "maybe", qty: (o.qty || 0) + up, upTo: up, since, blocks, lastAt }; }
   return { est: "none", qty: o.qty || 0, since, blocks };
+}
+// Dec 24 (Sam: "assume that items are bought or sold when blue and factor into advice"): the blue part of a slot's bar is
+// what traded at its price since it was last seen. estDone: all of it, so the offer counts as finished. asFilled: the
+// offer as it would be with the blue part filled, last filled when that last traded; judged like any part-filled offer
+const estDone = (o, ef) => !!ef && (ef.est === "full" || (ef.est === "maybe" && ef.qty >= (o.asked || 0)));
+function asFilled(o, ef) {
+  if (!ef || ef.est !== "maybe" || !(ef.qty > (o.qty || 0))) return o;
+  return Object.assign({}, o, { qty: Math.min(ef.qty, o.asked), at: Math.max(o.at || 0, o.start || 0, ef.lastAt || 0), listed: o.listed === true || !o.qty });
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { matchedSales, soldNoBuy, dropShotDupes, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, estFill, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

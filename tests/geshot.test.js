@@ -66,3 +66,13 @@ test("Dec 20: stack numbers on gold pictures (coins 1,664K and 51,913, Gold ore 
     }
   }
 });
+test("Dec 24: one item has no number (ring, wand and tome pictures aren't digits), and 19M coins in green", () => {
+  // crops from Sam's 24 Dec Flipping Hal screenshots: number areas only
+  const zlib = require("node:zlib"), fs = require("node:fs"), path = require("node:path");
+  const crops = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "ge-shot-dec24.json.gz"))));
+  for (const c of crops) {
+    const px = new Uint8ClampedArray(zlib.inflateSync(Buffer.from(c.data, "base64"))), box = [0, 0, c.W - 1, c.H - 1];
+    if (c.kind === "qty") { const g = G.readQty(px, c.W, c.H, box, c.L, G.TEMPLATES); assert.equal(g.words.length ? G.readWord(g.words[0], G.TEMPLATES.stack) : "", c.want, c.shot); }
+    else { const coins = G.readCoins(px, c.W, c.H, box, c.L, G.TEMPLATES); assert.equal(coins && coins.text, c.want, c.shot + " coins"); assert.equal(coins.n, 19e6); }
+  }
+});

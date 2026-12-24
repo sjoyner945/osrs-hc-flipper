@@ -608,3 +608,30 @@ test("Dec 22: an assumed sale keeps its account; a listing added in parts is set
   assert.equal(T.settledByAdds([v], [add(462, 2534, "B")]).length, 1);
   assert.equal(T.settledByAdds([v], [add(462, 2534, "A"), add(177, 2542, "A")]).length, 1);
 });
+test("Dec 24: matchRow: one item's price is exact; a row finishes the closest recorded offer", () => {
+  const at = 1e6, o = (id, qty, asked, price, x) => Object.assign({ uuid: "u" + qty + price, id: String(id), buy: true, qty, asked, price, start: at - 9000, at: at - 9000, acct: "F" }, x);
+  const tome = o(1, 1, 1, 4200001), b859 = o(2, 859, 3763, 1147), b196 = o(2, 196, 2904, 1148);
+  assert.equal(T.matchRow({ id: 1, side: "buy", qty: 1, each: 4200002 }, [tome], at).dup, false);
+  assert.equal(T.matchRow({ id: 1, side: "buy", qty: 1, each: 4200001 }, [tome], at).dup, true);
+  assert.equal(T.matchRow({ id: 2, side: "buy", qty: 859, each: 1148 }, [b859], at).dup, true);   // a stack's price each can be a gp out
+  assert.equal(T.matchRow({ id: 2, side: "buy", qty: 2904, each: 1148 }, [b859, b196], at).part, b196);
+  const shot = o(2, 2904, 2904, 1148, { manual: true, fromShot: true }), r = T.dropShotDupes([b859, b196, shot]);
+  assert.equal(r.reduce((s, x) => s + x.qty, 0), 2904 + 859);
+  assert.equal(T.dropShotDupes([tome, o(1, 1, 1, 4200002, { manual: true, fromShot: true })]).length, 2);
+});
+test("Dec 24: the outbox keeps an edit until the file has it, and sends it again when it never arrived", () => {
+  const now = 1e12, add = (eid, sent) => ({ e: { eid, op: "add", t: now - 100e3 }, sent }), st = (eid, t) => ({ e: { eid, op: "state", store: "acctCash", t }, sent: 0 });
+  const r = T.outboxAfter([add("in", now - 90e3), add("lost", now - 90e3), add("fresh", now - 5e3), st("old", now - 9e3), st("new", now - 8e3)], new Set(["in"]), now);
+  assert.deepEqual(r.map((x) => [x.e.eid, x.sent]), [["lost", 0], ["fresh", now - 5e3], ["new", 0]]);
+});
+test("Dec 24: the blue part of a bar counts as filled: finished when it covers the rest, else part-filled and fresh", () => {
+  const now = 100000, o = { uuid: "a", id: "1", buy: true, qty: 0, asked: 7641, price: 536, start: now - 7200, at: now - 7200 };
+  const five = (v) => [[now - 900, { 1: { avgLowPrice: 536, lowPriceVolume: v, avgHighPrice: 580, highPriceVolume: 3 } }]];
+  const part = T.estFill(o, five(4960), {}, now - 3600), eo = T.asFilled(o, part);
+  assert.equal(T.estDone(o, part), false); assert.equal(eo.qty, 4960); assert.equal(eo.at, now - 600); assert.equal(o.qty, 0);
+  assert.equal(T.estDone(o, T.estFill(o, five(9000), {}, now - 3600)), true);
+  const r = { ok: true, buy: 540, sell: 580, p4h: 1e5 }, alt = { name: "X", p4h: 1e6 };
+  assert.equal(T.adviseOffer(o, r, now, alt).act === "keep", false);   // unseen: told to raise or switch
+  assert.equal(T.adviseOffer(eo, r, now, alt).act, "keep");            // blue: filling
+  assert.match(T.adviseOffer(eo, { ok: false, buy: 540, sell: 530 }, now, null).text, /list the 4,960 bought/);
+});

@@ -1278,3 +1278,14 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
     crash risk at 8h (-9%, -12%).
 - Dec 24: sim.js made a new Intl.DateTimeFormat at every check, whose memory outside the heap wasn't given back (6 GB in
   a few minutes); one is kept per time zone now. Results identical, about 0.4 GB. This is what killed the long factor tests.
+- Dec 24 (Sam: 40 Flipping Hal screenshots, "Diagnose", "Yes fix all"): the screenshot reader and its saves.
+  - A slot with no number is one item: digits only count at the icon's top left corner in full height (a Berserker ring had
+    read as 8,000, and Done on it paid 48bn into the cash box). Slots and coins are placed from the GE window's borders,
+    not from the slots in use. Coins from 10m (green) read; a yellow number beats a white or green one only on a good match.
+    History: "x N" touching the name is cut apart; a quantity only worked out from the total is flagged when several fit.
+  - Trades.matchRow: one item's price must match to the gp; a row finishes the closest recorded offer (price, then asked).
+  - Edits (added trades, cash, slots) go to the receiver one at a time from an outbox kept on the device (hcvalue.outbox),
+    sent again until the shared file has them (Trades.outboxAfter). Sent all at once, some timed out and were lost.
+- Dec 24 (Sam: "assume that items are bought or sold when blue and factor into advice"): what traded at an offer's own price
+  since it was last seen counts as filled (Trades.estDone, asFilled): in the advice, the picks' cash (a listing's blue part
+  is coins in hand) and slots, the tile (qty ~N/M) and Done. Replaces the "Maybe bought / sold" labels.
