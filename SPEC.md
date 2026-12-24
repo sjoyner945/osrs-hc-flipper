@@ -1256,3 +1256,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   return, flips, won. The arrow compares with the same board 24 hours ago (All: everything sold up to then; 7 and 30
   days: the window a day earlier; Today: yesterday up to this time); it used to compare with the period before, so All
   had none. "new" = not on the board then. Worst performers uses the same columns.
+- Dec 24 (Sam: "include the item pictures on the screener too? ... neatly"): the wiki's item picture sits in the free top
+  right corner of each board slot (fainter on empty slots' picks) and just before the name in Buy now and the lists under
+  the slots. Slots don't grow for it.
