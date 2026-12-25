@@ -782,6 +782,18 @@ function estFill(o, five, latest, since) {
 // Dec 24 (Sam: "assume that items are bought or sold when blue and factor into advice"): the blue part of a slot's bar is
 // what traded at its price since it was last seen. estDone: all of it, so the offer counts as finished. asFilled: the
 // offer as it would be with the blue part filled, last filled when that last traded; judged like any part-filled offer
+// Dec 25 (Sam: "a pokedex page ... where we have owned the item or not"): every item with something bought or sold (selling
+// one means having had it): when first, on which account, how many bought and sold, and who has had it
+function ownedOf(offers, home) {
+  const m = new Map();
+  for (const o of offers || []) { if (!(o.qty > 0)) continue;
+    const id = String(o.id), t = o.at || o.start || 0, a = o.acct || home || TRACKED[0]; if (!t) continue;
+    let x = m.get(id); if (!x) m.set(id, x = { first: Infinity, by: a, accts: [], bought: 0, sold: 0 });
+    if (t < x.first) { x.first = t; x.by = a; }
+    if (!x.accts.includes(a)) x.accts.push(a);
+    if (o.buy) x.bought += o.qty; else x.sold += o.qty; }
+  return m;
+}
 // Dec 25 (Sam: "parse the character name to flag if the wrong account"): which account a roughly read name is ("© Flipping
 // Hel:"), by the fewest wrong letters against the best-fitting part of the text; null when none is clearly nearest
 function playerOf(text, accts) {
@@ -800,6 +812,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, ownedOf, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

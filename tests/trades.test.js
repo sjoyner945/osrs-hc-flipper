@@ -651,3 +651,10 @@ test("Dec 25: playerOf: a roughly read chat name finds its account, junk doesn't
   assert.equal(T.playerOf("= Hel Raiser:", A), "Hal Raiser");
   for (const t of ["", "Hal", "Wilderness.", "pushing through the wheat"]) assert.equal(T.playerOf(t, A), null);
 });
+test("Dec 25: ownedOf: items had by either account, first when and by whom", () => {
+  const o = (id, buy, qty, at, acct) => ({ id, buy, qty, at, start: at - 50, acct });
+  const m = T.ownedOf([o("1", true, 5, 200, "A"), o("1", false, 3, 300, "B"), o("1", true, 2, 100, "B"), o("2", true, 0, 100, "A"), o("3", false, 4, 500)], "A");
+  assert.deepEqual(m.get("1"), { first: 100, by: "B", accts: ["A", "B"], bought: 7, sold: 3 });
+  assert.equal(m.has("2"), false);                       // a bid with nothing bought isn't owning it
+  assert.equal(m.get("3").by, "A");
+});

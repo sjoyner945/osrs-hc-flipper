@@ -77,6 +77,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #viewScreener[hidden], #viewTrades[hidden], #viewMore[hidden] { display: none !important; }
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
+@media (max-width: 480px) { .tabs button { font-size: .92rem; padding: 0 4px; } }
+/* Itemdex (Dec 25) */
+.dexbar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .dexbar i { display: block; height: 100%; background: var(--good); }
+.dexhead { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; } .dexhead b { font: 700 1.7rem/1 var(--display); }
+.dexctl { display: flex; flex-wrap: wrap; gap: 8px; } .dexctl button { min-height: 40px; } .dexctl button[aria-pressed="true"] { background: var(--ink); color: var(--bg); } .dexctl .filter { flex: 1 1 150px; min-height: 40px; }
+.dexgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; }
+.dexgrid button { position: relative; aspect-ratio: 1; padding: 4px; min-height: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; display: grid; place-items: center; overflow: hidden; }
+.dexgrid button[hidden] { display: none; }
+.dexgrid img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; image-rendering: pixelated; filter: grayscale(1); opacity: .28; }
+.dexgrid .own { background: var(--good-soft); border-color: var(--good); } .dexgrid .own img { filter: none; opacity: 1; }
+.dexgrid .new { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .dexgrid .new::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+.dexgrid .sel { outline: 3px solid var(--ink); outline-offset: -1px; }
+.dexday { margin: 14px 0 6px; font: 600 1.05rem var(--body); } .dexday:first-child { margin-top: 0; }
+.dexinfo { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); max-width: 460px; margin: 0 auto; padding: 12px; background: var(--panel); border: 1px solid var(--ink); border-radius: 10px; display: flex; gap: 12px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.dexinfo[hidden] { display: none; } .dexinfo img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; } .dexinfo .t { flex: 1; } .dexinfo .t b { display: block; } .dexinfo .b { display: grid; gap: 6px; }
 .tabs button + button { border-left: 1px solid var(--line); }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
 .rtbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -135,6 +150,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="tabs" role="tablist" aria-label="View">
   <button type="button" role="tab" id="tabScreener" aria-selected="true" aria-controls="viewScreener">Screener</button>
   <button type="button" role="tab" id="tabTrades" aria-selected="false" aria-controls="viewTrades">Real trades</button>
+  <button type="button" role="tab" id="tabDex" aria-selected="false" aria-controls="viewDex">Itemdex</button>
   <button type="button" role="tab" id="tabMore" aria-selected="false" aria-controls="viewMore">More</button>
 </div>
 <div id="viewScreener" role="tabpanel" aria-labelledby="tabScreener" style="display:grid;gap:18px">
@@ -397,6 +413,16 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
     <button type="button" id="tapeMore" hidden>Show more</button>
   </div>
 </section>
+<section id="viewDex" role="tabpanel" aria-labelledby="tabDex" style="display:grid;gap:14px" hidden>
+  <div class="panel" style="display:grid;gap:12px">
+    <div class="dexhead"><span><b id="dexN">–</b> <span id="dexOf"></span></span><span class="note" id="dexBy"></span></div>
+    <div class="dexbar"><i id="dexFill" style="width:0"></i></div>
+    <div class="dexctl" id="dexCtl"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="own" aria-pressed="false">Owned</button><button type="button" data-v="not" aria-pressed="false">Not owned</button><button type="button" data-v="new" aria-pressed="false">New</button><input id="dexQ" class="filter" type="search" placeholder="Find an item…" aria-label="Find an item"></div>
+    <p class="note" id="dexNote">Green: owned by either account. Grey: not yet. Gold dot: first owned in the last 3 days. Tap one for more.</p>
+    <div id="dexBody"></div>
+  </div>
+  <div class="dexinfo" id="dexInfo" role="status" hidden></div>
+</section>
 <section id="viewMore" role="tabpanel" aria-labelledby="tabMore" style="display:grid;gap:14px" hidden>
 <details class="panel more">
   <summary>All ranked items</summary>
@@ -433,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225a"></script>
-<script src="tools/trades.js?v=20261225a"></script>
+<script src="tools/trades.js?v=20261225b"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1519,16 +1545,76 @@ $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
 // ---- views: Screener / Real trades (Dec 7) ----
 function showView(v) {
-  const t = v === "trades", mo = v === "more";
-  $("tabScreener").setAttribute("aria-selected", String(!t && !mo)); $("tabTrades").setAttribute("aria-selected", String(t)); $("tabMore").setAttribute("aria-selected", String(mo));
-  $("viewScreener").hidden = t || mo; $("viewTrades").hidden = !t; $("viewMore").hidden = !mo;
-  try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : location.pathname + location.search); } catch (e) {}
+  const t = v === "trades", mo = v === "more", dx = v === "dex";
+  $("tabScreener").setAttribute("aria-selected", String(!t && !mo && !dx)); $("tabDex").setAttribute("aria-selected", String(dx)); $("tabTrades").setAttribute("aria-selected", String(t)); $("tabMore").setAttribute("aria-selected", String(mo));
+  $("viewScreener").hidden = t || mo || dx; $("viewDex").hidden = !dx; $("viewTrades").hidden = !t; $("viewMore").hidden = !mo;
+  try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : dx ? "#dex" : location.pathname + location.search); } catch (e) {}
   if (t && RT.offers && $("rtNote").textContent.startsWith("Demo")) RT.offers = null;
   if (t) rtLoad(false);
+  if (dx) renderDex();
 }
 $("tabScreener").addEventListener("click", () => showView("screener"));
 $("tabTrades").addEventListener("click", () => showView("trades"));
 $("tabMore").addEventListener("click", () => showView("more"));
+$("tabDex").addEventListener("click", () => showView("dex"));
+
+// ---- Itemdex (Dec 25, Sam: "a pokedex page with a big grid of all the items (just their pictures) with indications of where
+// we have owned the item or not ... as well as a way to see new items added recently"): every tradeable item in the game's
+// own order; New lists the last 14 days' first-time items by day ----
+const DEX = { view: "all", q: "", sel: null, tiles: null, sig: "" }, DEXNEW = 3 * 86400;
+function dexTile(id) {
+  const b = document.createElement("button"), im = new Image(), u = itemPicUrl(id); b.type = "button"; b.dataset.id = id;
+  im.loading = "lazy"; im.decoding = "async"; im.alt = ""; let tries = 0;
+  im.addEventListener("error", () => { if (tries++ < 2) setTimeout(() => { im.src = u + "?r=" + tries; }, 2000 * tries); else im.remove(); });
+  if (u) im.src = u; b.appendChild(im); return b;
+}
+function dexDress(b, x, now) {
+  const n = D.map[b.dataset.id].n, isNew = !!x && now - x.first < DEXNEW;
+  b.className = (x ? "own" : "") + (isNew ? " new" : "") + (DEX.sel === b.dataset.id ? " sel" : "");
+  b.title = n; b.setAttribute("aria-label", n + (x ? isNew ? ", new" : ", owned" : ", not owned"));
+}
+async function renderDex() {
+  if ($("viewDex").hidden) return;
+  if (!D.map) { $("dexOf").textContent = "loading the items…"; try { await loadMapping(); } catch (e) { $("dexOf").textContent = "couldn't load the item list, try again in a minute"; return; } }
+  const now = Date.now() / 1000, home = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], own = DEX.own = Trades.ownedOf(RT.offers || [], home);
+  const ids = Object.keys(D.map).sort((a, b) => a - b), have = ids.filter((id) => own.has(id)).length, q = DEX.q.trim().toLowerCase(), hit = (id) => !q || D.map[id].n.toLowerCase().includes(q);
+  $("dexN").textContent = RT.offers ? have.toLocaleString("en-GB") : "–"; $("dexFill").style.width = (100 * have / ids.length).toFixed(1) + "%";
+  $("dexOf").textContent = "of " + ids.length.toLocaleString("en-GB") + " items owned (" + pct(have / ids.length, 1) + ")" + (RT.offers ? "" : rtKey() ? " · loading trades…" : " · add the read key on Real trades to see yours");
+  const by = $("dexBy"); by.textContent = ""; if ((RT.accounts || []).length > 1) for (const a of RT.accounts) { const n = [...own.values()].filter((x) => x.accts.includes(a)).length; by.append(acctBadge(a), n.toLocaleString("en-GB") + " "); }
+  for (const b of $("dexCtl").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === DEX.view));
+  const body = $("dexBody");
+  if (DEX.view === "new") {
+    const day = (t) => new Date(t * 1000).toDateString(), list = ids.filter((id) => own.has(id) && now - own.get(id).first < 14 * 86400 && hit(id)).sort((a, b) => own.get(b).first - own.get(a).first);
+    const sig = "new" + q + list.map((id) => id + ":" + own.get(id).first).join(); if (sig !== DEX.sig) {
+      body.textContent = ""; DEX.sig = sig; let last = "", grid = null;
+      for (const id of list) { const d = day(own.get(id).first);
+        if (d !== last) { last = d; const n = list.filter((i) => day(own.get(i).first) === d).length, h = document.createElement("h3"); h.className = "dexday";
+          h.textContent = (d === day(now) ? "Today" : d === day(now - 86400) ? "Yesterday" : new Date(own.get(id).first * 1000).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })) + " · " + n + " new";
+          grid = document.createElement("div"); grid.className = "dexgrid"; body.append(h, grid); }
+        grid.appendChild(dexTile(id)); }
+      if (!list.length) body.textContent = q ? "No new item matches." : "Nothing new in the last 14 days."; }
+    for (const b of body.querySelectorAll(".dexgrid button")) dexDress(b, own.get(b.dataset.id), now);
+  } else {
+    if (!DEX.tiles || DEX.map !== D.map) { DEX.map = D.map; DEX.tiles = document.createElement("div"); DEX.tiles.className = "dexgrid"; const f = document.createDocumentFragment(); for (const id of ids) f.appendChild(dexTile(id)); DEX.tiles.appendChild(f); }
+    DEX.sig = ""; let n = 0;
+    for (const b of DEX.tiles.children) { const x = own.get(b.dataset.id), show = hit(b.dataset.id) && (DEX.view === "all" || (DEX.view === "own") === !!x); dexDress(b, x, now); if (b.hidden === show) b.hidden = !show; if (show) n++; }
+    if (n) { if (body.firstChild !== DEX.tiles || body.childNodes.length > 1) body.replaceChildren(DEX.tiles); } else body.textContent = "No item matches.";
+  }
+  dexInfo();
+}
+function dexInfo() {
+  const box = $("dexInfo"), id = DEX.sel; if (!id || !D.map[id]) { box.hidden = true; return; }
+  const x = DEX.own && DEX.own.get(id), n = (v) => v.toLocaleString("en-GB"), t = document.createElement("div"), h = document.createElement("b"), p = document.createElement("div"), bs = document.createElement("div"), im = new Image();
+  im.alt = ""; im.src = itemPicUrl(id) || ""; t.className = "t"; h.textContent = D.map[id].n; p.className = "note";
+  if (x) { p.append("First owned " + new Date(x.first * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " by " + x.by, document.createElement("br"), "Bought " + n(x.bought) + " · sold " + n(x.sold) + (x.accts.length > 1 ? " · both accounts" : "")); } else p.textContent = "Not owned yet";
+  bs.className = "b"; const b = (l, f) => { const e = document.createElement("button"); e.type = "button"; e.textContent = l; e.addEventListener("click", f); bs.appendChild(e); };
+  if (E) b("Prices", () => openDetail(id)); b("Close", () => { DEX.sel = null; for (const s of $("dexBody").querySelectorAll(".sel")) s.classList.remove("sel"); dexInfo(); });
+  t.append(h, p); box.replaceChildren(im, t, bs); box.hidden = false;
+}
+$("dexCtl").addEventListener("click", (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { DEX.view = v; renderDex(); } });
+$("dexQ").addEventListener("input", () => { DEX.q = $("dexQ").value; renderDex(); });
+$("dexBody").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (!b) return;
+  for (const s of $("dexBody").querySelectorAll(".sel")) s.classList.remove("sel"); DEX.sel = DEX.sel === b.dataset.id ? null : b.dataset.id; if (DEX.sel) b.classList.add("sel"); dexInfo(); });
 
 // ---- Real trades: read Edd's file straight from the receiver in Sam's Drive (read key kept in this browser) ----
 const RT_URL = "https://script.google.com/macros/s/AKfycbwsPMwcmCm85EdNTfEm1LqCJZMLKN_0h35rw_Zw0IictSI5XG_dc2uH7b7faXogJG6SFw/exec";
@@ -2506,6 +2592,7 @@ function rtBoard(flips) {
 const rtName = (id, offers) => (D.map && D.map[id] && D.map[id].n) || ((offers.find((o) => o.id === id && o.name) || {}).name) || "Item " + id;
 function rtRender() {
   if (!RT.offers) return;
+  try { renderDex(); } catch (e) { /* the grid is extra */ }
   const now = Date.now() / 1000, from = rtFrom(RT.period, now), all = Trades.flipsOf(RT.offers, (p) => p);
   const flips = all.filter((f) => f.sold >= from).sort((a, b) => a.sold - b.sold);
   const pl = flips.reduce((s, f) => s + f.profit, 0), cost = flips.reduce((s, f) => s + f.qty * f.buy, 0), wins = flips.filter((f) => f.profit > 0).length;
@@ -2593,7 +2680,7 @@ function rtDemo() {
   RT.offers = rtCombine(); RT.at = Date.now(); $("rtKeyBox").hidden = true; $("rtNote").textContent = "Demo: made-up trades.";
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
-if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#trades-demo") rtDemo();
+if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#dex") showView("dex"); else if (location.hash === "#trades-demo") rtDemo();
 setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);
 setInterval(() => { if (!document.hidden) rtDinkCheck(); }, 15000);   // Dec 12: Dink's messages, within seconds   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
 // Dec 17 (Sam): the last saved offers first (estimated fills are worked out afresh from the latest prices), then the real load
