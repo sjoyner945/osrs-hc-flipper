@@ -1304,3 +1304,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   "x N" line is hidden (it read as 1 item) and mends a one-digit misread that doesn't fit the total. "(10)" in a name is kept
   (Black mask (10)). Identical rows in one screenshot count separately. A row takes off what was added by hand before it,
   and no longer finishes an offer RuneLite saw cancelled (Trades.matchRow, dropShotDupes, partOf).
+- Dec 25 (Sam: "Yes" to three reader improvements): Add screenshots takes many at once (shotBatch): each goes to the account
+  named in it, oldest first, rows already saved or repeated between screenshots are left out, of the slots only each
+  account's newest counts (and only if newer than the board's), one review, Save all, one Undo. Part-filled amounts come
+  from the chat's "Sold N / M x Item" lines when they agree with the bar (GEShot.chatInk, Trades.chatFills, fillOf). The
+  coins are found by their picture anywhere in the bag (GEShot.coinCell).

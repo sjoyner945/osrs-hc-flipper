@@ -684,3 +684,13 @@ test("Dec 25: a row's quantity already added by hand isn't counted again (Gold o
   const ended = o("c", 4882, 11000, 145, at - 9000, { closed: true });
   assert.equal(sum([ended, shot(6118, 146, at)]), 11000);                                // cancelled part-way, the rest listed again
 });
+test("Dec 25: a part-filled amount comes from the chat's line when it agrees with the bar", () => {
+  const L = T.chatFills("Grand Exchange: Sald 1,520 / &,.@@@:« Magic lags.\nGrend Exchange: Bought 86 / 3,000 x Snepe gress.\nSending Abort request...\nGrand Exchange: Finished selling 2 x Tome of Water");
+  assert.deepEqual(L.map((l) => [l.side, l.qty]), [["sell", 1520], ["buy", 86]]);
+  const f = (side, asked, fill, name) => T.fillOf({ side, asked, fill, name }, L);
+  assert.equal(f("sell", 4000, 0.369, "Magic logs"), 1520);
+  assert.equal(f("buy", 3000, 0.02, "Snape grass"), 86);
+  assert.equal(f("sell", 4000, 0.6, "Magic logs"), 2400);     // the bar has moved on since the line
+  assert.equal(f("buy", 4000, 0.369, "Magic logs"), 1476);    // the other side
+  assert.equal(f("sell", 4000, 0.369, "Yew logs"), 1476);     // another item... unless the name is close
+});

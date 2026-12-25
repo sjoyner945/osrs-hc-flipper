@@ -76,3 +76,10 @@ test("Dec 24: one item has no number (ring, wand and tome pictures aren't digits
     else { const coins = G.readCoins(px, c.W, c.H, box, c.L, G.TEMPLATES); assert.equal(coins && coins.text, c.want, c.shot + " coins"); assert.equal(coins.n, 19e6); }
   }
 });
+test("Dec 25: the coins are found in any place of the bag, and faint digits read", () => {
+  const zlib = require("node:zlib"), fs = require("node:fs"), path = require("node:path");   // crops of the bag's top two rows only
+  for (const c of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "ge-shot-dec25.json.gz"))))) {
+    const px = new Uint8ClampedArray(zlib.inflateSync(Buffer.from(c.data, "base64"))), cell = G.coinCell(px, c.W, c.H, { x0: 460 - c.x0, y0: 346 - c.y0, W: 1020, H: 638 });
+    assert.ok(cell, c.want); assert.equal(G.readCoins(px, c.W, c.H, cell, 224, G.TEMPLATES).text, c.want);
+  }
+});

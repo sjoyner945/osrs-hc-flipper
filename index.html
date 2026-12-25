@@ -458,8 +458,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261225b"></script>
-<script src="tools/trades.js?v=20261225d"></script>
+<script src="ge-shot.js?v=20261225c"></script>
+<script src="tools/trades.js?v=20261225e"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -2017,7 +2017,7 @@ function renderOffers() {
       inp.addEventListener("change", () => { const raw = acctCashRaw(); raw[a] = inp.value.trim(); if (!raw[a]) delete raw[a]; setAcctCash(raw); });
       lab.appendChild(inp); head.appendChild(lab);
     }
-    const sb = mk("button", "geshotbtn", "Add screenshot"); sb.type = "button"; sb.title = "Read " + a + "'s Grand Exchange slots, or its History tab, from a screenshot of the game";
+    const sb = mk("button", "geshotbtn", "Add screenshots"); sb.type = "button"; sb.title = "Read " + a + "'s Grand Exchange slots, or its History tab, from screenshots of the game (pick as many as you like)";
     sb.addEventListener("click", () => { const f = shotInput(); f.dataset.acct = a; f.click(); });
     head.appendChild(sb);
     const eb = mk("button", "geshotbtn", "Edit slots"); eb.type = "button"; eb.title = "Change " + a + "'s offers by hand";
@@ -2143,8 +2143,8 @@ function acctCash() { const r = acctCashRaw(), out = {}; for (const k of Object.
 // names go through the text reader and are matched to the item list. The reading is shown for checking, then saved to
 // the shared store mobileSlots (and the coins to the account's cash), so every browser shows it.
 function shotInput() { let f = document.getElementById("shotFile");
-  if (!f) { f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.id = "shotFile"; f.hidden = true; document.body.appendChild(f);
-    f.addEventListener("change", () => { const file = f.files && f.files[0], acct = f.dataset.acct; f.value = ""; if (file && acct) shotRead(acct, file); }); }
+  if (!f) { f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.multiple = true; f.id = "shotFile"; f.hidden = true; document.body.appendChild(f);
+    f.addEventListener("change", () => { const files = [...(f.files || [])], acct = f.dataset.acct; f.value = ""; if (!files.length || !acct) return; if (files.length > 1) shotBatch(acct, files); else shotRead(acct, files[0]); }); }
   return f; }
 // items an account has had an offer in over the last 3 days, as ids
 function shotKnown(acct) { const now = Date.now() / 1000, first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
@@ -2181,86 +2181,118 @@ function shotMatch(text, price, known) {
     // the account had an offer in it at this very price: sure
     || !!(price && known && known.get && (known.get(String(best.id)) || []).some((p) => Math.abs(p - price) <= Math.max(1, 0.01 * price))) } : null;
 }
-async function shotRead(acct, file, sure) {
-  RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers();
-  try {
-    const img = await loadImage(file), c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const g = c.getContext("2d"); g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, c.width, c.height).data;
-    // Dec 19 (Sam): the window sits in the same place every time, and its heading says which screen it is ("Grand
-    // Exchange Trade History" or "Grand Exchange"): the window last found is remembered for this screen size
-    let hint = null; try { hint = JSON.parse(localStorage.getItem("hcvalue.geWin") || "null"); } catch (e) {}
-    const k = GEShot.kindOf(px, c.width, c.height, hint);
-    if (k && k.win && !k.win.fromHint) try { localStorage.setItem("hcvalue.geWin", JSON.stringify({ w: c.width, h: c.height, win: k.win })); } catch (e) {}
-    RT.shotHint = hint;
-    // Dec 25 (Sam: a screenshot added to the wrong account): the character's name in the chat line says whose it is; when
-    // it's another account's, ask before reading or saving anything
-    if (!sure && k && k.win && (RT.accounts || []).length > 1) try {
-      const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
-      const text = (await worker.recognize(shotNameCanvas(px, c.width, c.height, null, null, 1, GEShot.nameInk(px, c.width, c.height, k.win)))).data.text; await worker.terminate();
-      const who = Trades.playerOf(text, RT.accounts);
-      if (who && who !== acct) { RT.shot = { acct, wrong: who, file }; renderOffers(); return; }
-    } catch (e) { /* no name read: carry on as before */ }
-    if (k && k.kind === "history") { await shotReadHistory(acct, file, px, c.width, c.height); return; }
-    const r = GEShot.read(px, c.width, c.height);
-    if (!r.slots.length) { await shotReadHistory(acct, file, px, c.width, c.height); return; }
-    RT.shot.msg = "Reading the item names…"; renderOffers();
-    const T = await tesseract(), worker = await T.createWorker("eng"), kn = shotKnown(acct);
-    for (const sl of r.slots) {
-      // the name box read whole, and line by line (a name over two lines, "Amulet of / fire", reads better a line at a
-      // time; lines that touch, "Moonlight moth mix (2)", read better whole): keep the better match
-      await worker.setParameters({ tessedit_pageseg_mode: "6" });
-      const whole = (await worker.recognize(shotNameCanvas(px, c.width, c.height, sl.nameBox))).data.text.replace(/\s+/g, " ").trim();
-      const ink = GEShot.inkBox(px, c.width, c.height, sl.nameBox, "orange"), minH = 0.06 * r.scale, bands = []; let st = -1;
-      for (let y = 0; y <= ink.H; y++) { let on = false; if (y < ink.H) for (let x = 0; x < ink.W; x++) if (ink.v[y * ink.W + x] > 0.3) { on = true; break; }
-        if (on && st < 0) st = y; if (!on && st >= 0) { if (y - st >= minH) bands.push([st, y - 1]); st = -1; } }
-      let byLine = "";
-      if (bands.length > 1) { await worker.setParameters({ tessedit_pageseg_mode: "7" });
-        for (const [b0, b1] of bands) byLine += " " + (await worker.recognize(shotNameCanvas(px, c.width, c.height, [sl.nameBox[0], ink.y0 + b0 - 3, sl.nameBox[2], ink.y0 + b1 + 3]))).data.text.replace(/\s+/g, " ").trim(); }
-      const mW = shotMatch(whole, sl.price, kn), mL = byLine ? shotMatch(byLine.trim(), sl.price, kn) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
-      const text = m === mL ? byLine.trim() : whole;
-      sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
-    }
-    await worker.terminate();
-    const at = Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000);
-    RT.shot = { acct, at, coins: r.coins ? r.coins.n : null, slots: r.slots.map((sl) => ({ slot: sl.slot, side: sl.side, id: sl.id, name: sl.name, nameText: sl.nameText,
-      qty: sl.colour === "green" ? sl.asked : Math.round(sl.fill * sl.asked), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
-  } catch (e) { RT.shot = { acct, err: e.message }; }
-  renderOffers();
+// Dec 25 (Sam: "pick all 20 at once"): the steps of reading one screenshot, shared by one (shotRead) and many (shotBatch)
+async function shotLoad(file) {
+  const img = await loadImage(file), c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height;
+  // Dec 19 (Sam): the window sits in the same place every time, and its heading says which screen it is ("Grand
+  // Exchange Trade History" or "Grand Exchange"): the window last found is remembered for this screen size
+  let hint = null; try { hint = JSON.parse(localStorage.getItem("hcvalue.geWin") || "null"); } catch (e) {}
+  const k = GEShot.kindOf(px, w, h, hint);
+  if (k && k.win && !k.win.fromHint) try { localStorage.setItem("hcvalue.geWin", JSON.stringify({ w, h, win: k.win })); } catch (e) {}
+  return { px, w, h, k, hint };
+}
+async function shotText(worker, canvas, mode) { await worker.setParameters({ tessedit_pageseg_mode: mode || "7" }); return (await worker.recognize(canvas)).data.text; }
+// Dec 25 (Sam: a screenshot added to the wrong account): the character's name in the chat line says whose it is
+async function shotOwner(im, worker) {
+  if (!im.k || !im.k.win || (RT.accounts || []).length < 2) return null;
+  try { return Trades.playerOf(await shotText(worker, shotNameCanvas(im.px, im.w, im.h, null, null, 1, GEShot.nameInk(im.px, im.w, im.h, im.k.win))), RT.accounts); } catch (e) { return null; }
+}
+const shotTime = (file) => Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000);
+// the GE slots: { at, coins, slots }, or null when there are none in it
+async function shotSlots(im, acct, worker, at) {
+  const { px, w, h } = im, r = GEShot.read(px, w, h); if (!r.slots.length) return null;
+  const kn = shotKnown(acct), one = async (box, mode) => (await shotText(worker, shotNameCanvas(px, w, h, box), mode)).replace(/\s+/g, " ").trim();
+  for (const sl of r.slots) {
+    // the name box read whole, and line by line (a name over two lines, "Amulet of / fire", reads better a line at a
+    // time; lines that touch, "Moonlight moth mix (2)", read better whole): keep the better match
+    const whole = await one(sl.nameBox, "6");
+    const ink = GEShot.inkBox(px, w, h, sl.nameBox, "orange"), minH = 0.06 * r.scale, bands = []; let st = -1;
+    for (let y = 0; y <= ink.H; y++) { let on = false; if (y < ink.H) for (let x = 0; x < ink.W; x++) if (ink.v[y * ink.W + x] > 0.3) { on = true; break; }
+      if (on && st < 0) st = y; if (!on && st >= 0) { if (y - st >= minH) bands.push([st, y - 1]); st = -1; } }
+    let byLine = "";
+    if (bands.length > 1) for (const [b0, b1] of bands) byLine += " " + await one([sl.nameBox[0], ink.y0 + b0 - 3, sl.nameBox[2], ink.y0 + b1 + 3], "7");
+    const mW = shotMatch(whole, sl.price, kn), mL = byLine ? shotMatch(byLine.trim(), sl.price, kn) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
+    const text = m === mL ? byLine.trim() : whole;
+    sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
+  }
+  // Dec 25: part-filled amounts from the chat's own lines where they agree with the bar
+  let lines = [];
+  if (im.k && im.k.win && r.slots.some((sl) => sl.colour !== "green")) try { const ink = GEShot.chatInk(px, w, h, im.k.win); if (ink.n > 200) lines = Trades.chatFills(await shotText(worker, shotNameCanvas(px, w, h, null, null, 1, ink), "6")); } catch (e) { /* the bars do */ }
+  return { at, coins: r.coins ? r.coins.n : null, slots: r.slots.map((sl) => ({ slot: sl.slot, side: sl.side, id: sl.id, name: sl.name, nameText: sl.nameText,
+    qty: sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
 }
 // Dec 17 (Sam): the History tab's rows become trades of the account (manual trades, shared like the trade tape's own),
-// timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked
-async function shotReadHistory(acct, file, px, w, h) {
-  const hr = GEShot.readHistory(px, w, h, null, RT.shotHint);
-  if (!hr || !hr.rows.length) throw new Error("couldn't find the GE slots or the History rows in it. Screenshot the Grand Exchange window or its History tab.");
-  RT.shot.msg = "Reading the History tab…"; renderOffers();
-  const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
+// timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked. extra: rows of
+// the screenshots read just before it (many at once). { at, rows, ends }, or null when it isn't a History tab
+async function shotRows(im, acct, worker, at, extra) {
+  const { px, w, h } = im, hr = GEShot.readHistory(px, w, h, null, im.hint); if (!hr || !hr.rows.length) return null;
+  const known = shotKnown(acct);
   for (const row of hr.rows) {
-    const text = (await worker.recognize(shotNameCanvas(px, w, h, row.nameBox, hr.ink, hr.zoom))).data.text.replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, shotKnown(acct));
+    const text = (await shotText(worker, shotNameCanvas(px, w, h, row.nameBox, hr.ink, hr.zoom))).replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, known);
     row.id = m ? m.id : ""; row.name = m ? m.n : text; if (!m || !m.sure) row.check = true;
   }
-  await worker.terminate();
-  const at = Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000), seen = RT.offers || [];
+  const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], seen = (RT.offers || []).filter((o) => (o.acct || first) === acct).concat(extra || []);
   // Dec 19 (Sam's "Coal" read as "Cosl L"): a name that matched nothing, or only unsure, is the account's recorded
   // trade with the same side, quantity and price each when there is one (that trade's item)
-  const first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
   for (const x of hr.rows) if (!x.id || x.check) {
-    const o = seen.find((o) => (o.acct || first) === acct && o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= Math.max(1, 0.0005 * (x.each || 0)) && at - (o.at || o.start || 0) < 3 * 86400);
+    const o = seen.find((o) => o.buy === (x.side === "buy") && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - (x.each || 0)) <= Math.max(1, 0.0005 * (x.each || 0)) && at - (o.at || o.start || 0) < 3 * 86400);
     if (o && x.qty && x.each && Math.abs(x.total - x.qty * x.each) <= x.qty) { x.id = String(o.id); x.name = (D.map && D.map[o.id] && D.map[o.id].n) || o.name || x.name; x.check = false; }
   }
   const ends = new Set();
-  RT.shot = { acct, at, kind: "history", rows: hr.rows.map((x, i) => {
+  const rows = hr.rows.map((x, i) => {
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
     // (Dec 24: only this account's trades, one item's price to the gp: Trades.matchRow)
-    const { dup, part, ends: e0 } = Trades.matchRow(x, seen.filter((o) => (o.acct || first) === acct), at, RT.endedParts, 1 + hr.rows.slice(0, i).filter((y) => String(y.id) === String(x.id) && y.side === x.side && y.qty === x.qty && y.each === x.each).length); if (e0 && !x.check) ends.add(e0);
-    return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; }) };
-  for (const uuid of ends) rtEdit("ended", { uuid });
+    const { dup, part, ends: e0 } = Trades.matchRow(x, seen, at, RT.endedParts, 1 + hr.rows.slice(0, i).filter((y) => String(y.id) === String(x.id) && y.side === x.side && y.qty === x.qty && y.each === x.each).length); if (e0 && !x.check) ends.add(e0);
+    return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; });
+  return { at, rows, ends };
+}
+const NOGE = "couldn't find the GE slots or the History rows in it. Screenshot the Grand Exchange window or its History tab.";
+async function shotRead(acct, file, sure) {
+  RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers(); let worker = null;
+  try {
+    const im = await shotLoad(file), at = shotTime(file); worker = await (await tesseract()).createWorker("eng");
+    // when it's another account's, ask before reading or saving anything
+    const who = sure ? null : await shotOwner(im, worker);
+    if (who && who !== acct) { RT.shot = { acct, wrong: who, file }; await worker.terminate(); renderOffers(); return; }
+    const sl = im.k && im.k.kind === "history" ? null : await shotSlots(im, acct, worker, at);
+    if (sl) RT.shot = Object.assign({ acct }, sl);
+    else { const hr = await shotRows(im, acct, worker, at); if (!hr) throw new Error(NOGE);
+      RT.shot = { acct, at, kind: "history", rows: hr.rows }; for (const uuid of hr.ends) rtEdit("ended", { uuid }); }
+  } catch (e) { RT.shot = { acct, err: e.message }; }
+  if (worker) try { await worker.terminate(); } catch (e) {}
   renderOffers();
 }
-function shotReviewHistory(acct, box) {
-  const sh = RT.shot, p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
-  box.appendChild(p("History read from the screenshot taken " + new Date(sh.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Ticked rows are saved as " + acct + "'s trades; rows already recorded are unticked. Yellow: check it.", "note"));
+// many screenshots at once: each goes to the account whose name is in it (or the card's, when none can be read), oldest
+// first; of the slots only each account's newest one counts, and only when it's newer than what the board has. One review
+async function shotBatch(acct, files) {
+  const run = RT.shotRun = {}, live = () => RT.shotRun === run && RT.shot && RT.shot.run === run, say = (t) => { RT.shot = { acct, run, msg: t }; renderOffers(); };
+  say("Reading " + files.length + " screenshots…"); let worker = null;
+  try {
+    worker = await (await tesseract()).createWorker("eng");
+    const list = files.map((file, i) => ({ file, i, at: shotTime(file) })).sort((a, b) => a.at - b.at || a.i - b.i), bad = [], noName = [], groups = {}, ends = new Set(); let old = 0;
+    list.forEach((x, i) => { if (i && x.at <= list[i - 1].at) x.at = Math.min(Math.floor(Date.now() / 1000), list[i - 1].at + 1); });
+    const G = (a) => groups[a] || (groups[a] = { acct: a, rows: [], dups: 0, extra: [], slotFile: null, slots: null });
+    for (let i = 0; i < list.length; i++) { const x = list[i]; if (!live()) break; say("Reading screenshot " + (i + 1) + " of " + list.length + "…");
+      try {
+        const im = await shotLoad(x.file), who = await shotOwner(im, worker), a = who || acct; if (!who && (RT.accounts || []).length > 1) noName.push(x.file.name);
+        if (!im.k || im.k.kind !== "history") { if (GEShot.read(im.px, im.w, im.h).slots.length) { const g = G(a); if (g.slotFile) old++; g.slotFile = x; continue; } }
+        const hr = await shotRows(im, a, worker, x.at, G(a).extra); if (!hr) throw new Error(NOGE); const g = G(a);
+        for (const u of hr.ends) ends.add(u);
+        for (const r of hr.rows) { if (r.dup) g.dups++; else { g.rows.push(r);
+          if (r.keep) g.extra.push({ uuid: "man-shot" + x.at.toString(36) + "-0", id: String(r.id), buy: r.side === "buy", qty: r.qty, asked: r.qty, price: r.each, start: r.t, at: r.t, closed: true, manual: true, fromShot: true, acct: a }); } }
+      } catch (e) { bad.push(x.file.name); } }
+    for (const a of Object.keys(groups)) { const g = groups[a], x = g.slotFile; if (!x || !live()) continue; say("Reading " + a + "'s slots…");
+      const newest = Math.max((RT.shotAt && RT.shotAt[a]) || 0, ((RT.updBy && RT.updBy[a]) || 0) / 1000); if (x.at <= newest) { g.stale = true; continue; }
+      try { g.slots = await shotSlots(await shotLoad(x.file), a, worker, x.at); } catch (e) { bad.push(x.file.name); } }
+    if (live()) { RT.shot = { acct, run, kind: "batch", n: list.length, groups: Object.values(groups), bad, noName, old }; for (const uuid of ends) rtEdit("ended", { uuid }); }
+  } catch (e) { if (live()) RT.shot = { acct, err: e.message }; }
+  if (worker) try { await worker.terminate(); } catch (e) {}
+  renderOffers();
+}
+function shotRowTable(rows) {
   const t = document.createElement("table"); t.innerHTML = "<thead><tr><th></th><th>Item</th><th>Side</th><th>Qty</th><th>Each</th></tr></thead>"; const tb = document.createElement("tbody");
-  for (const x of sh.rows) {
+  for (const x of rows) {
     const tr = document.createElement("tr"); if (x.check || !x.id) tr.className = "chk";
     const td = (el) => { const c = document.createElement("td"); c.appendChild(el); tr.appendChild(c); return el; };
     const keep = td(document.createElement("input")); keep.type = "checkbox"; keep.checked = x.keep; keep.addEventListener("change", () => x.keep = keep.checked);
@@ -2272,7 +2304,57 @@ function shotReviewHistory(acct, box) {
     num("qty"); num("each");
     tb.appendChild(tr);
   }
-  t.appendChild(tb); const wt = document.createElement("div"); wt.className = "tbl"; wt.appendChild(t); box.appendChild(wt);
+  t.appendChild(tb); const wt = document.createElement("div"); wt.className = "tbl"; wt.appendChild(t); return wt;
+}
+function shotSlotTable(sh) {
+  const t = document.createElement("table"); t.innerHTML = "<thead><tr><th></th><th>Item</th><th>Side</th><th>Filled</th><th>Of</th><th>Price</th></tr></thead>"; const tb = document.createElement("tbody");
+  for (const sl of sh.slots) {
+    const tr = document.createElement("tr"); if (sl.check || (!sl.id && sh.kind !== "edit")) tr.className = "chk";
+    const td = (el) => { const c = document.createElement("td"); c.appendChild(el); tr.appendChild(c); return el; };
+    const keep = td(document.createElement("input")); keep.type = "checkbox"; keep.checked = sl.keep; keep.setAttribute("aria-label", "Keep slot " + (sl.slot + 1)); keep.addEventListener("change", () => sl.keep = keep.checked);
+    const it = td(document.createElement("input")); it.value = sl.name || ""; it.setAttribute("list", "trItems"); it.className = "it"; it.setAttribute("aria-label", "Item in slot " + (sl.slot + 1));
+    it.addEventListener("change", () => { const id = Object.keys(D.map).find((k) => D.map[k].n.toLowerCase() === it.value.trim().toLowerCase()); const m = id ? { id, n: D.map[id].n } : matchItem(it.value);
+      sl.id = m ? m.id : ""; sl.name = m ? m.n : it.value; it.value = sl.name; tr.className = sl.id ? "" : "chk"; });
+    const side = td(document.createElement("select")); side.innerHTML = '<option value="buy">Buy</option><option value="sell">Sell</option>'; side.value = sl.side; side.addEventListener("change", () => sl.side = side.value);
+    const num = (k) => { const i = td(document.createElement("input")); i.inputMode = "numeric"; i.value = sl[k] == null ? "" : String(sl[k]); i.className = "num"; i.addEventListener("input", () => { sl[k] = amount(i.value) || 0; }); return i; };
+    num("qty"); num("asked"); num("price");
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb); const wrapT = document.createElement("div"); wrapT.className = "tbl"; wrapT.appendChild(t); return wrapT;
+}
+function shotCash(sh) {
+  const cl = document.createElement("label"); cl.className = "shotcash"; cl.textContent = "Coins in the inventory "; const ci = document.createElement("input"); ci.inputMode = "numeric"; ci.value = sh.coins == null ? "" : String(sh.coins);
+  ci.addEventListener("input", () => { sh.coins = ci.value.trim() ? amount(ci.value) : null; }); cl.appendChild(ci); return cl;
+}
+const slotRows = (list) => list.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx }));
+// the review of many screenshots: per account the slots and the trades not recorded yet, one Save, one Undo
+function shotReviewBatch(sh, box, p, close) {
+  const s = (n, w) => n + " " + w + (n === 1 ? "" : "s"), dups = sh.groups.reduce((t, g) => t + g.dups, 0), fresh = sh.groups.reduce((t, g) => t + g.rows.length, 0);
+  box.appendChild(p(s(sh.n, "screenshot") + " read: " + s(fresh, "new trade") + (dups ? ", " + dups + " already saved (left out)" : "") + (sh.old ? ", " + s(sh.old, "older slots screenshot") + " skipped" : "") + ". Check them, yellow rows especially, then Save.", "note"));
+  if (sh.bad.length) box.appendChild(p(s(sh.bad.length, "screenshot") + " couldn't be read: " + sh.bad.join(", ") + ". Add " + (sh.bad.length === 1 ? "it" : "them") + " again on their own.", "err"));
+  if (sh.noName.length) box.appendChild(p("No character name could be read on " + s(sh.noName.length, "screenshot") + ", so " + (sh.noName.length === 1 ? "it went" : "they went") + " to " + sh.acct + ".", "err"));
+  for (const g of sh.groups) { const h = document.createElement("h4"); h.style.margin = "6px 0 0"; h.textContent = g.acct; box.appendChild(h);
+    if (g.stale) box.appendChild(p("Slots: the board already has newer ones.", "note"));
+    if (g.slots) { box.appendChild(p("Slots at " + new Date(g.slots.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), "note")); box.append(shotSlotTable(g.slots), shotCash(g.slots)); }
+    if (g.rows.length) { box.appendChild(p("Trades", "note")); box.appendChild(shotRowTable(g.rows)); } else box.appendChild(p("No new trades.", "note")); }
+  const bs = document.createElement("div"); bs.className = "shotbtns"; const save = document.createElement("button"), cancel = document.createElement("button");
+  save.type = cancel.type = "button"; save.className = cancel.className = "lockbtn"; save.textContent = "Save all"; cancel.textContent = "Cancel"; cancel.addEventListener("click", close);
+  save.addEventListener("click", () => {
+    const mids = [], stores = {}, cash = {}, raw = acctCashRaw(), ms = sharedGet("mobileSlots", {}); let n = 0;
+    for (const g of sh.groups) if (g.slots) { stores[g.acct] = ms[g.acct] || null; cash[g.acct] = raw[g.acct] == null ? "" : raw[g.acct]; }
+    RT.shot = null;
+    for (const g of sh.groups) for (const x of g.rows) if (x.keep && x.id && x.qty > 0) { n++; const mid = "shot" + x.t.toString(36) + "-" + n + "-" + Math.random().toString(36).slice(2, 6); mids.push(mid);
+      rtEdit("add", { mid, trade: { id: String(x.id), buy: x.side === "buy", qty: x.qty, price: x.each, t: x.t, acct: g.acct, shot: true } }); }
+    try { localStorage.setItem("hcvalue.undo", JSON.stringify({ batch: true, accts: sh.groups.map((g) => g.acct), t: Math.floor(Date.now() / 1000), msg: s(sh.n, "screenshot"), mids, stores, cash })); } catch (e) {}
+    for (const g of sh.groups) if (g.slots) saveSlots(g.acct, g.slots.at, slotRows(g.slots.slots), g.slots.coins, true);
+    try { document.activeElement.blur(); } catch (e) {} renderOffers(); toast("Saved " + s(n, "trade") + (Object.keys(stores).length ? " and the slots of " + Object.keys(stores).join(" and ") : ""));
+  });
+  bs.append(save, cancel); box.appendChild(bs); return box;
+}
+function shotReviewHistory(acct, box) {
+  const sh = RT.shot, p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
+  box.appendChild(p("History read from the screenshot taken " + new Date(sh.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Ticked rows are saved as " + acct + "'s trades; rows already recorded are unticked. Yellow: check it.", "note"));
+  box.appendChild(shotRowTable(sh.rows));
   const bs = document.createElement("div"); bs.className = "shotbtns";
   const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = "Save trades to " + acct;
   save.addEventListener("click", () => {
@@ -2292,7 +2374,7 @@ function shotReview(acct) {
   const sh = RT.shot, box = document.createElement("div"); box.className = "shotrev";
   const p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
   const close = () => { RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); };
-  if (sh.msg && !sh.slots && !sh.rows) { box.appendChild(p(sh.msg)); return box; }
+  if (sh.msg && !sh.slots && !sh.rows) { box.appendChild(p(sh.msg)); if (sh.run) { const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Cancel"; b.addEventListener("click", close); box.appendChild(b); } return box; }
   if (sh.wrong) {
     box.appendChild(p("This looks like " + sh.wrong + "'s screenshot (the name in the chat), but you're adding it to " + acct + ". Nothing is saved yet.", "err"));
     const bs = document.createElement("div"); bs.className = "shotbtns";
@@ -2302,30 +2384,16 @@ function shotReview(acct) {
   }
   if (sh.err) { box.appendChild(p("Couldn't read that screenshot: " + sh.err, "err")); const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Close"; b.addEventListener("click", close); box.appendChild(b); return box; }
   if (!$("trItems") && D.map) { const dl = document.createElement("datalist"); dl.id = "trItems"; dl.innerHTML = Object.values(D.map).map((x) => '<option value="' + x.n.replace(/"/g, "&quot;") + '">').join(""); document.body.appendChild(dl); }
+  if (sh.kind === "batch") return shotReviewBatch(sh, box, p, close);
   if (sh.kind === "history") return shotReviewHistory(acct, box);
   box.appendChild(p(sh.kind === "edit" ? "Change anything that's wrong, type an item into an empty row to add an offer, or untick a row to clear that slot, then Save."
     : "Read from the screenshot taken " + new Date(sh.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Check it, fix anything wrong (yellow rows especially), then Save.", "note"));
-  const t = document.createElement("table"); t.innerHTML = "<thead><tr><th></th><th>Item</th><th>Side</th><th>Filled</th><th>Of</th><th>Price</th></tr></thead>"; const tb = document.createElement("tbody");
-  for (const sl of sh.slots) {
-    const tr = document.createElement("tr"); if (sl.check || (!sl.id && sh.kind !== "edit")) tr.className = "chk";
-    const td = (el) => { const c = document.createElement("td"); c.appendChild(el); tr.appendChild(c); return el; };
-    const keep = td(document.createElement("input")); keep.type = "checkbox"; keep.checked = sl.keep; keep.setAttribute("aria-label", "Keep slot " + (sl.slot + 1)); keep.addEventListener("change", () => sl.keep = keep.checked);
-    const it = td(document.createElement("input")); it.value = sl.name || ""; it.setAttribute("list", "trItems"); it.className = "it"; it.setAttribute("aria-label", "Item in slot " + (sl.slot + 1));
-    it.addEventListener("change", () => { const id = Object.keys(D.map).find((k) => D.map[k].n.toLowerCase() === it.value.trim().toLowerCase()); const m = id ? { id, n: D.map[id].n } : matchItem(it.value);
-      sl.id = m ? m.id : ""; sl.name = m ? m.n : it.value; it.value = sl.name; tr.className = sl.id ? "" : "chk"; });
-    const side = td(document.createElement("select")); side.innerHTML = '<option value="buy">Buy</option><option value="sell">Sell</option>'; side.value = sl.side; side.addEventListener("change", () => sl.side = side.value);
-    const num = (k) => { const i = td(document.createElement("input")); i.inputMode = "numeric"; i.value = sl[k] == null ? "" : String(sl[k]); i.className = "num"; i.addEventListener("input", () => { sl[k] = amount(i.value) || 0; }); return i; };
-    num("qty"); num("asked"); num("price");
-    tb.appendChild(tr);
-  }
-  t.appendChild(tb); const wrapT = document.createElement("div"); wrapT.className = "tbl"; wrapT.appendChild(t); box.appendChild(wrapT);
-  const cl = document.createElement("label"); cl.className = "shotcash"; cl.textContent = "Coins in the inventory "; const ci = document.createElement("input"); ci.inputMode = "numeric"; ci.value = sh.coins == null ? "" : String(sh.coins);
-  ci.addEventListener("input", () => { sh.coins = ci.value.trim() ? amount(ci.value) : null; }); cl.appendChild(ci); if (sh.kind !== "edit") box.appendChild(cl);
+  box.appendChild(shotSlotTable(sh)); if (sh.kind !== "edit") box.appendChild(shotCash(sh));
   const bs = document.createElement("div"); bs.className = "shotbtns";
   const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = sh.kind === "edit" ? "Save" : "Save to " + acct;
   save.addEventListener("click", () => {
     if (sh.kind !== "edit") try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct, t: Math.floor(Date.now() / 1000), msg: "slots from a screenshot", store: sharedGet("mobileSlots", {})[acct] || null, cash: acctCashRaw()[acct] == null ? "" : acctCashRaw()[acct] })); } catch (e) {}
-    const n = saveSlots(acct, sh.kind === "edit" ? Math.floor(Date.now() / 1000) : sh.at, sh.slots.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx })),
+    const n = saveSlots(acct, sh.kind === "edit" ? Math.floor(Date.now() / 1000) : sh.at, slotRows(sh.slots),
       sh.kind === "edit" ? null : sh.coins, sh.kind !== "edit");
     toast("Saved " + n + " offers to " + acct + (sh.kind !== "edit" && sh.coins != null ? ", cash " + full(sh.coins) : ""));
   });
@@ -2394,10 +2462,15 @@ function setSlot(a, i, fields, msg, cash, extra) {
   saveSlots(a, t, sl.filter((x) => x && x.id && x.asked > 0), null);
   toast("Done at " + new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ": " + msg + cashMsg);
 }
-function undoOf(a) { try { const u = JSON.parse(localStorage.getItem("hcvalue.undo") || "null"); return u && u.acct === a && Date.now() / 1000 - u.t < 1800 ? u : null; } catch (e) { return null; } }
+function undoOf(a) { try { const u = JSON.parse(localStorage.getItem("hcvalue.undo") || "null"); return u && (u.acct === a || (u.accts || []).includes(a)) && Date.now() / 1000 - u.t < 1800 ? u : null; } catch (e) { return null; } }
 function undoDone(a) {
   const u = undoOf(a); if (!u) return;
   try { localStorage.removeItem("hcvalue.undo"); } catch (e) {}
+  if (u.batch) { for (const mid of u.mids) rtEdit("remove", { mid });
+    const st = Object.assign({}, sharedGet("mobileSlots", {})), c = Object.assign({}, acctCashRaw());
+    for (const k of Object.keys(u.stores)) { if (u.stores[k]) st[k] = u.stores[k]; else delete st[k]; if (u.cash[k]) c[k] = u.cash[k]; else delete c[k]; }
+    if (Object.keys(u.stores).length) { sharedSet("mobileSlots", st); sharedSet("acctCash", c); syncCashFree(); }
+    toast("Undone: " + u.msg); renderAll(); rtLoad(true); return; }
   if (u.mids) { for (const mid of u.mids) rtEdit("remove", { mid }); if (u.prev) try { localStorage.setItem("hcvalue.undo", JSON.stringify(u.prev)); } catch (e) {} toast("Undone: " + u.msg); renderOffers(); return; }
   if (u.store !== undefined) {   // a slots screenshot: the account's slots and cash as they were before it
     const st = Object.assign({}, sharedGet("mobileSlots", {})), c = Object.assign({}, acctCashRaw());

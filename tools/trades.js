@@ -820,6 +820,24 @@ function ownedOf(offers, home) {
     if (o.buy) x.bought += o.qty; else x.sold += o.qty; }
   return m;
 }
+// Dec 25: the chat's "Sold 1,520 / 4,000 x Magic logs" lines, roughly read: [{ side, qty, asked, name }], the newest last
+function chatFills(text) {
+  const num = (s) => { const t = s.replace(/[@OoQ]/g, "0").replace(/[,.]/g, ""); return /^\d+$/.test(t) ? +t : null; }, out = [];
+  for (const l of String(text || "").split("\n")) {
+    const m = /(b[ao]ught|s[ao]ld)\s+([\d,.@OoQ]+)\s+\S{1,2}\s*(\S+)\s+(?:\S{1,2}\s+)?(.{3,})$/i.exec(l.trim()); if (!m || num(m[2]) == null) continue;
+    out.push({ side: /^b/i.test(m[1]) ? "buy" : "sell", qty: num(m[2]), asked: num(m[3]), name: m[4].replace(/[^A-Za-z0-9() ']/g, "").trim() }); }
+  return out;
+}
+// how much of a slot has filled: its bar's share, or the chat's own number when a line for the same item and side agrees
+// with the bar (from 1.2% of the offer under it to 3% over: the bar is drawn short, and a line can be from before it moved)
+function fillOf(slot, lines) {
+  const est = Math.round((slot.fill || 0) * slot.asked), tri = (s) => { const t = " " + s.toLowerCase().replace(/[^a-z0-9() ]/g, "") + " ", o = new Set(); for (let i = 0; i < t.length - 1; i++) o.add(t.slice(i, i + 2)); return o; };
+  const a = tri(slot.name || ""); let got = null;
+  for (const l of lines || []) { if (l.side !== slot.side || l.qty > slot.asked) continue;
+    const b = tri(l.name); let c = 0; for (const x of a) if (b.has(x)) c++; if (2 * c / (a.size + b.size) < 0.5) continue;
+    const d = l.qty - est; if (Math.abs(d) <= 1 || (d >= -0.012 * slot.asked && d <= 0.03 * slot.asked)) got = l.qty; }
+  return got == null ? est : got;
+}
 // Dec 25 (Sam: "parse the character name to flag if the wrong account"): which account a roughly read name is ("© Flipping
 // Hel:"), by the fewest wrong letters against the best-fitting part of the text; null when none is clearly nearest
 function playerOf(text, accts) {
@@ -838,6 +856,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
