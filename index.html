@@ -2220,7 +2220,7 @@ async function shotSlots(im, acct, worker, at) {
   let lines = [];
   if (im.k && im.k.win && r.slots.some((sl) => sl.colour !== "green")) try { const ink = GEShot.chatInk(px, w, h, im.k.win); if (ink.n > 200) lines = Trades.chatFills(await shotText(worker, shotNameCanvas(px, w, h, null, null, 1, ink), "6")); } catch (e) { /* the bars do */ }
   return { at, coins: r.coins ? r.coins.n : null, slots: r.slots.map((sl) => ({ slot: sl.slot, side: sl.side, id: sl.id, name: sl.name, nameText: sl.nameText,
-    qty: sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
+    qty: sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines), exact: sl.colour !== "green" && lines.some((l) => l.qty === Trades.fillOf(sl, lines) && l.side === sl.side), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
 }
 // Dec 17 (Sam): the History tab's rows become trades of the account (manual trades, shared like the trade tape's own),
 // timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked. extra: rows of
@@ -2326,11 +2326,11 @@ function shotCash(sh) {
   const cl = document.createElement("label"); cl.className = "shotcash"; cl.textContent = "Coins in the inventory "; const ci = document.createElement("input"); ci.inputMode = "numeric"; ci.value = sh.coins == null ? "" : String(sh.coins);
   ci.addEventListener("input", () => { sh.coins = ci.value.trim() ? amount(ci.value) : null; }); cl.appendChild(ci); return cl;
 }
-const slotRows = (list) => list.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx }));
+const slotRows = (list) => list.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx, exact: !!x.exact }));
 // the review of many screenshots: per account the slots and the trades not recorded yet, one Save, one Undo
 function shotReviewBatch(sh, box, p, close) {
   const s = (n, w) => n + " " + w + (n === 1 ? "" : "s"), dups = sh.groups.reduce((t, g) => t + g.dups, 0), fresh = sh.groups.reduce((t, g) => t + g.rows.length, 0);
-  box.appendChild(p(s(sh.n, "screenshot") + " read: " + s(fresh, "new trade") + (dups ? ", " + dups + " already saved (left out)" : "") + (sh.old ? ", " + s(sh.old, "older slots screenshot") + " skipped" : "") + ". Check them, yellow rows especially, then Save.", "note"));
+  box.appendChild(p(s(sh.n, "screenshot") + " read: " + s(fresh, "new trade") + (dups ? ", " + dups + " already saved (left out)" : "") + (sh.old ? ", " + s(sh.old, "older slots screenshot") + " skipped" : "") + (fresh || sh.groups.some((g) => g.slots) ? ". Check them, yellow rows especially, then Save." : ". Nothing to save."), "note"));
   if (sh.bad.length) box.appendChild(p(s(sh.bad.length, "screenshot") + " couldn't be read: " + sh.bad.join(", ") + ". Add " + (sh.bad.length === 1 ? "it" : "them") + " again on their own.", "err"));
   if (sh.noName.length) box.appendChild(p("No character name could be read on " + s(sh.noName.length, "screenshot") + ", so " + (sh.noName.length === 1 ? "it went" : "they went") + " to " + sh.acct + ".", "err"));
   for (const g of sh.groups) { const h = document.createElement("h4"); h.style.margin = "6px 0 0"; h.textContent = g.acct; box.appendChild(h);
@@ -2349,7 +2349,8 @@ function shotReviewBatch(sh, box, p, close) {
     for (const g of sh.groups) if (g.slots) saveSlots(g.acct, g.slots.at, slotRows(g.slots.slots), g.slots.coins, true);
     try { document.activeElement.blur(); } catch (e) {} renderOffers(); toast("Saved " + s(n, "trade") + (Object.keys(stores).length ? " and the slots of " + Object.keys(stores).join(" and ") : ""));
   });
-  bs.append(save, cancel); box.appendChild(bs); return box;
+  if (fresh || sh.groups.some((g) => g.slots)) bs.append(save); else cancel.textContent = "Close";
+  bs.append(cancel); box.appendChild(bs); return box;
 }
 function shotReviewHistory(acct, box) {
   const sh = RT.shot, p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
@@ -2416,7 +2417,9 @@ function saveSlots(acct, at, slots, coins, shot) {
     ((o.approx || x.approx) && Math.abs(o.price - x.price) < Math.max(step(Math.max(o.price, x.price)), 0.001 * Math.max(o.price, x.price))));
   slots = slots.map((x) => { const o = prev.find((p) => same(p, x)); if (!o) return Object.assign({}, x, { since: x.since || at, last: x.last || x.since || at, seen: x.seen || at });
     // the amount filled is read off the bar on a screenshot: within 2% of the amount already known, keep the known one
-    if (shot && o.qty != null && Math.abs((+x.qty || 0) - (+o.qty || 0)) <= Math.max(1, 0.02 * (+x.asked || 0))) x = Object.assign({}, x, { qty: +o.qty || 0 });
+    // (Dec 25: not over an exact number from the chat)
+    const exact = x.exact; x = Object.assign({}, x); delete x.exact;
+    if (shot && !exact && o.qty != null && Math.abs((+x.qty || 0) - (+o.qty || 0)) <= Math.max(1, 0.02 * (+x.asked || 0))) x = Object.assign({}, x, { qty: +o.qty || 0 });
     const keep = (+o.qty || 0) === (+x.qty || 0);
     if (x.approx && !o.approx && o.price) x = Object.assign({}, x, { price: o.price, approx: false });
     return Object.assign({}, x, { since: o.start || at, last: keep ? (o.at || o.start || at) : at, seen: shot ? at : keep ? (o.seen || synced || at) : at }); });
@@ -2425,9 +2428,12 @@ function saveSlots(acct, at, slots, coins, shot) {
   sharedSet("mobileSlots", st);
   if (coins != null) { const c = Object.assign({}, acctCashRaw()); c[acct] = String(coins); sharedSet("acctCash", c); syncCashFree(); }
   // show it now; the next load applies it the same way
-  try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}, RT.slotsAtBy || {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
+  slotsNow(st);
   RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderAll(); rtLoad(true);
   return slots.length;
+}
+function slotsNow(st) {
+  try { const r = Trades.applyMobileSlots(RT.openRaw || RT.open || [], st, {}, RT.slotsAtBy || {}); RT.open = r.open; RT.shotAt = Object.assign(RT.shotAt || {}, r.used); RT.updBy = RT.updBy || {}; for (const k of Object.keys(r.used)) RT.updBy[k] = Math.max(RT.updBy[k] || 0, r.used[k] * 1000); } catch (e) {}
 }
 // Dec 18 (Sam: "should be able to manually adjust slots"): an account's 8 slots as the board shows them, in the
 // screenshot format, to edit by hand
@@ -2469,13 +2475,13 @@ function undoDone(a) {
   if (u.batch) { for (const mid of u.mids) rtEdit("remove", { mid });
     const st = Object.assign({}, sharedGet("mobileSlots", {})), c = Object.assign({}, acctCashRaw());
     for (const k of Object.keys(u.stores)) { if (u.stores[k]) st[k] = u.stores[k]; else delete st[k]; if (u.cash[k]) c[k] = u.cash[k]; else delete c[k]; }
-    if (Object.keys(u.stores).length) { sharedSet("mobileSlots", st); sharedSet("acctCash", c); syncCashFree(); }
+    if (Object.keys(u.stores).length) { sharedSet("mobileSlots", st); slotsNow(st); sharedSet("acctCash", c); syncCashFree(); }
     toast("Undone: " + u.msg); renderAll(); rtLoad(true); return; }
   if (u.mids) { for (const mid of u.mids) rtEdit("remove", { mid }); if (u.prev) try { localStorage.setItem("hcvalue.undo", JSON.stringify(u.prev)); } catch (e) {} toast("Undone: " + u.msg); renderOffers(); return; }
   if (u.store !== undefined) {   // a slots screenshot: the account's slots and cash as they were before it
     const st = Object.assign({}, sharedGet("mobileSlots", {})), c = Object.assign({}, acctCashRaw());
     if (u.store) st[a] = u.store; else delete st[a]; if (u.cash) c[a] = u.cash; else delete c[a];
-    sharedSet("mobileSlots", st); sharedSet("acctCash", c); syncCashFree(); toast("Undone: " + u.msg); renderAll(); rtLoad(true); return;
+    sharedSet("mobileSlots", st); slotsNow(st); sharedSet("acctCash", c); syncCashFree(); toast("Undone: " + u.msg); renderAll(); rtLoad(true); return;
   }
   if (u.cash != null) sharedSet("acctCash", Object.assign({}, acctCashRaw(), { [a]: u.cash }));
   else if (u.main != null) { $("cash").value = u.main; save(); }
