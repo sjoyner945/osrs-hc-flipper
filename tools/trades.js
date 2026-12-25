@@ -782,6 +782,13 @@ function estFill(o, five, latest, since) {
 // Dec 24 (Sam: "assume that items are bought or sold when blue and factor into advice"): the blue part of a slot's bar is
 // what traded at its price since it was last seen. estDone: all of it, so the offer counts as finished. asFilled: the
 // offer as it would be with the blue part filled, last filled when that last traded; judged like any part-filled offer
+// Dec 25 (Sam: the Itemdex "in order of daily traded value"): gp traded per item over the hourly blocks given (24 of them)
+function tradedValue(blocks) {
+  const v = {};
+  for (const b of blocks || []) for (const id in b || {}) { const x = b[id];
+    const g = (x.avgLowPrice || 0) * (x.lowPriceVolume || 0) + (x.avgHighPrice || 0) * (x.highPriceVolume || 0); if (g > 0) v[id] = (v[id] || 0) + g; }
+  return v;
+}
 // Dec 25 (Sam: "a pokedex page ... where we have owned the item or not"): every item with something bought or sold (selling
 // one means having had it): when first, on which account, how many bought and sold, and who has had it
 function ownedOf(offers, home) {
@@ -812,6 +819,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, ownedOf, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

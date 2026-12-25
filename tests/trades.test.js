@@ -658,3 +658,7 @@ test("Dec 25: ownedOf: items had by either account, first when and by whom", () 
   assert.equal(m.has("2"), false);                       // a bid with nothing bought isn't owning it
   assert.equal(m.get("3").by, "A");
 });
+test("Dec 25: tradedValue: gp traded per item, both sides, over the hours", () => {
+  const h = (l, lv, x, xv) => ({ avgLowPrice: l, lowPriceVolume: lv, avgHighPrice: x, highPriceVolume: xv });
+  assert.deepEqual(T.tradedValue([{ 1: h(10, 5, 12, 5), 2: h(null, 0, 100, 2) }, { 1: h(10, 1, null, 0), 3: h(null, 0, null, 0) }]), { 1: 120, 2: 200 });
+});

@@ -418,7 +418,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
     <div class="dexhead"><span><b id="dexN">–</b> <span id="dexOf"></span></span><span class="note" id="dexBy"></span></div>
     <div class="dexbar"><i id="dexFill" style="width:0"></i></div>
     <div class="dexctl" id="dexCtl"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="own" aria-pressed="false">Owned</button><button type="button" data-v="not" aria-pressed="false">Not owned</button><button type="button" data-v="new" aria-pressed="false">New</button><input id="dexQ" class="filter" type="search" placeholder="Find an item…" aria-label="Find an item"></div>
-    <p class="note" id="dexNote">Green: owned by either account. Grey: not yet. Gold dot: first owned in the last 3 days. Tap one for more.</p>
+    <p class="note" id="dexNote">Green: owned by either account. Grey: not yet. Gold dot: first owned in the last 3 days. Most traded first (gp over the last 24 hours). Tap one for more.</p>
     <div id="dexBody"></div>
   </div>
   <div class="dexinfo" id="dexInfo" role="status" hidden></div>
@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225a"></script>
-<script src="tools/trades.js?v=20261225b"></script>
+<script src="tools/trades.js?v=20261225c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1212,7 +1212,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + shareVal() + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); try { if (!DEX.order) renderDex(); } catch (e) { /* the grid is extra */ } }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1551,7 +1551,7 @@ function showView(v) {
   try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : dx ? "#dex" : location.pathname + location.search); } catch (e) {}
   if (t && RT.offers && $("rtNote").textContent.startsWith("Demo")) RT.offers = null;
   if (t) rtLoad(false);
-  if (dx) renderDex();
+  if (dx) { DEX.order = null; renderDex(); }
 }
 $("tabScreener").addEventListener("click", () => showView("screener"));
 $("tabTrades").addEventListener("click", () => showView("trades"));
@@ -1561,7 +1561,7 @@ $("tabDex").addEventListener("click", () => showView("dex"));
 // ---- Itemdex (Dec 25, Sam: "a pokedex page with a big grid of all the items (just their pictures) with indications of where
 // we have owned the item or not ... as well as a way to see new items added recently"): every tradeable item in the game's
 // own order; New lists the last 14 days' first-time items by day ----
-const DEX = { view: "all", q: "", sel: null, tiles: null, sig: "" }, DEXNEW = 3 * 86400;
+const DEX = { view: "all", q: "", sel: null, tiles: null, sig: "", order: null }, DEXNEW = 3 * 86400;
 function dexTile(id) {
   const b = document.createElement("button"), im = new Image(), u = itemPicUrl(id); b.type = "button"; b.dataset.id = id;
   im.loading = "lazy"; im.decoding = "async"; im.alt = ""; let tries = 0;
@@ -1577,14 +1577,17 @@ async function renderDex() {
   if ($("viewDex").hidden) return;
   if (!D.map) { $("dexOf").textContent = "loading the items…"; try { await loadMapping(); } catch (e) { $("dexOf").textContent = "couldn't load the item list, try again in a minute"; return; } }
   const now = Date.now() / 1000, home = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], own = DEX.own = Trades.ownedOf(RT.offers || [], home);
-  const ids = Object.keys(D.map).sort((a, b) => a - b), have = ids.filter((id) => own.has(id)).length, q = DEX.q.trim().toLowerCase(), hit = (id) => !q || D.map[id].n.toLowerCase().includes(q);
+  // the most traded first (gp over the last 24 hours); worked out when the tab opens or a filter is tapped, not each
+  // minute, so the pictures don't move about while he looks. In item order until the prices are in
+  if (E && !DEX.order) { const v = DEX.val = Trades.tradedValue(D.hour.values()); DEX.order = Object.keys(D.map).sort((a, b) => (v[b] || 0) - (v[a] || 0) || a - b); DEX.rank = new Map(DEX.order.map((id, i) => [id, i + 1])); }
+  const ids = DEX.order || Object.keys(D.map).sort((a, b) => a - b), have = ids.filter((id) => own.has(id)).length, q = DEX.q.trim().toLowerCase(), hit = (id) => !q || D.map[id].n.toLowerCase().includes(q);
   $("dexN").textContent = RT.offers ? have.toLocaleString("en-GB") : "–"; $("dexFill").style.width = (100 * have / ids.length).toFixed(1) + "%";
   $("dexOf").textContent = "of " + ids.length.toLocaleString("en-GB") + " items owned (" + pct(have / ids.length, 1) + ")" + (RT.offers ? "" : rtKey() ? " · loading trades…" : " · add the read key on Real trades to see yours");
   const by = $("dexBy"); by.textContent = ""; if ((RT.accounts || []).length > 1) for (const a of RT.accounts) { const n = [...own.values()].filter((x) => x.accts.includes(a)).length; by.append(acctBadge(a), n.toLocaleString("en-GB") + " "); }
   for (const b of $("dexCtl").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === DEX.view));
   const body = $("dexBody");
   if (DEX.view === "new") {
-    const day = (t) => new Date(t * 1000).toDateString(), list = ids.filter((id) => own.has(id) && now - own.get(id).first < 14 * 86400 && hit(id)).sort((a, b) => own.get(b).first - own.get(a).first);
+    const day = (t) => new Date(t * 1000).toDateString(), list = ids.filter((id) => own.has(id) && now - own.get(id).first < 14 * 86400 && hit(id)).sort((a, b) => new Date(own.get(b).first * 1000).setHours(0, 0, 0, 0) - new Date(own.get(a).first * 1000).setHours(0, 0, 0, 0));   // by day, then the most traded first
     const sig = "new" + q + list.map((id) => id + ":" + own.get(id).first).join(); if (sig !== DEX.sig) {
       body.textContent = ""; DEX.sig = sig; let last = "", grid = null;
       for (const id of list) { const d = day(own.get(id).first);
@@ -1596,6 +1599,7 @@ async function renderDex() {
     for (const b of body.querySelectorAll(".dexgrid button")) dexDress(b, own.get(b.dataset.id), now);
   } else {
     if (!DEX.tiles || DEX.map !== D.map) { DEX.map = D.map; DEX.tiles = document.createElement("div"); DEX.tiles.className = "dexgrid"; const f = document.createDocumentFragment(); for (const id of ids) f.appendChild(dexTile(id)); DEX.tiles.appendChild(f); }
+    if (DEX.shown !== ids && DEX.order) { const at = new Map([...DEX.tiles.children].map((b) => [b.dataset.id, b])), f = document.createDocumentFragment(); for (const id of ids) f.appendChild(at.get(id)); DEX.tiles.appendChild(f); DEX.shown = ids; }
     DEX.sig = ""; let n = 0;
     for (const b of DEX.tiles.children) { const x = own.get(b.dataset.id), show = hit(b.dataset.id) && (DEX.view === "all" || (DEX.view === "own") === !!x); dexDress(b, x, now); if (b.hidden === show) b.hidden = !show; if (show) n++; }
     if (n) { if (body.firstChild !== DEX.tiles || body.childNodes.length > 1) body.replaceChildren(DEX.tiles); } else body.textContent = "No item matches.";
@@ -1607,11 +1611,12 @@ function dexInfo() {
   const x = DEX.own && DEX.own.get(id), n = (v) => v.toLocaleString("en-GB"), t = document.createElement("div"), h = document.createElement("b"), p = document.createElement("div"), bs = document.createElement("div"), im = new Image();
   im.alt = ""; im.src = itemPicUrl(id) || ""; t.className = "t"; h.textContent = D.map[id].n; p.className = "note";
   if (x) { p.append("First owned " + new Date(x.first * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " by " + x.by, document.createElement("br"), "Bought " + n(x.bought) + " · sold " + n(x.sold) + (x.accts.length > 1 ? " · both accounts" : "")); } else p.textContent = "Not owned yet";
+  if (DEX.rank) p.append(document.createElement("br"), DEX.val[id] ? "No. " + n(DEX.rank.get(id)) + " by value · " + gp(DEX.val[id]) + " traded in 24h" : "Not traded in the last 24 hours");
   bs.className = "b"; const b = (l, f) => { const e = document.createElement("button"); e.type = "button"; e.textContent = l; e.addEventListener("click", f); bs.appendChild(e); };
   if (E) b("Prices", () => openDetail(id)); b("Close", () => { DEX.sel = null; for (const s of $("dexBody").querySelectorAll(".sel")) s.classList.remove("sel"); dexInfo(); });
   t.append(h, p); box.replaceChildren(im, t, bs); box.hidden = false;
 }
-$("dexCtl").addEventListener("click", (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { DEX.view = v; renderDex(); } });
+$("dexCtl").addEventListener("click", (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { DEX.view = v; DEX.order = null; renderDex(); } });
 $("dexQ").addEventListener("input", () => { DEX.q = $("dexQ").value; renderDex(); });
 $("dexBody").addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (!b) return;
   for (const s of $("dexBody").querySelectorAll(".sel")) s.classList.remove("sel"); DEX.sel = DEX.sel === b.dataset.id ? null : b.dataset.id; if (DEX.sel) b.classList.add("sel"); dexInfo(); });

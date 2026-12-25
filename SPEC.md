@@ -1297,6 +1297,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   it's the other account's, the card asks where it goes and nothing is saved until then. No readable name: as before.
   Undo on the account's card (30 minutes) now also takes back a saved screenshot (its trades, or its slots and cash).
 - Dec 25 (Sam: "a pokedex page with a big grid of all the items (just their pictures)"): the Itemdex tab (#dex). Every
-  tradeable item's wiki picture in item-id order (loaded as they scroll into view): green when either account has bought or
+  tradeable item's wiki picture, most gp traded in 24 hours first (Trades.tradedValue; re-ordered on opening or filtering) (loaded as they scroll into view): green when either account has bought or
   sold one (Trades.ownedOf), grey when not, a gold dot when first owned in the last 3 days. Filters All / Owned / Not owned /
   New (first owned in the last 14 days, by day) and a search. A tap shows the name, first date, account and amounts.
