@@ -1300,3 +1300,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   tradeable item's wiki picture, most gp traded in 24 hours first (Trades.tradedValue; re-ordered on opening or filtering) (loaded as they scroll into view): green when either account has bought or
   sold one (Trades.ownedOf), grey when not, a gold dot when first owned in the last 3 days. Filters All / Owned / Not owned /
   New (first owned in the last 14 days, by day) and a search. A tap shows the name, first date, account and amounts.
+- Dec 25 (Sam, 20 more screenshots: "Check these have all worked correctly"): readHistory leaves out a bottom row whose
+  "x N" line is hidden (it read as 1 item) and mends a one-digit misread that doesn't fit the total. "(10)" in a name is kept
+  (Black mask (10)). Identical rows in one screenshot count separately. A row takes off what was added by hand before it,
+  and no longer finishes an offer RuneLite saw cancelled (Trades.matchRow, dropShotDupes, partOf).

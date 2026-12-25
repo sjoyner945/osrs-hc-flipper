@@ -353,10 +353,20 @@
       const total = totalW.length ? +totalW[0].replace(/,/g, "") : null; let each = eachW.length ? +eachW[0].replace(/,/g, "") : null;   // (Dec 19: the first number after "=", not "each" misread as one)
       let qty = qW.length ? +qW[qW.length - 1].replace(/,/g, "") : null;
       if (total && each && total % each === 0 && qty !== total / each) qty = total / each;
+      // Dec 25 (Sam: 6,417 Iron ore for 1,324,251 at 206 read as 8,417): a quantity that doesn't fit the total and the price
+      // each, when changing just one of its digits gives exactly one that does
+      const fitsQ = (q) => q > 0 && Math.floor(total / q) === each;
+      if (qty && total && each && !fitsQ(qty)) { const s = String(qty), c = new Set();
+        for (let i = 0; i < s.length; i++) for (let d = i ? 0 : 1; d <= 9; d++) { const q = +(s.slice(0, i) + d + s.slice(i + 1)); if (q !== qty && fitsQ(q)) c.add(q); }
+        if (c.size === 1) qty = [...c][0]; }
       const known = !!qty;
       // the price each is rounded when it isn't whole (588,010 for 56 "= 10,500 each"): the nearest whole quantity
       if (!qty && total && each) { const q = Math.round(total / each); if (q > 0 && Math.abs(q * each - total) <= q) qty = q; }
       // Dec 18 (Sam: one Willow log sold for 202): a single item shows only the total, with no "x N" or "= each" line
+      // (Dec 25: 67 Death runes for 15,477 read as 1: at the bottom edge the "x 67" and "= each" lines can be hidden. The first
+      // lines of a two-line row stand higher than a single item's, level with its "Sold:"/"Bought:" word: such a row is left out)
+      const mid = ml[0] ? mBox.y0 + (ml[0][0] + ml[0][1]) / 2 - yc : 0;
+      if (total && !each && !qW.length && ml.length === 1 && mid < -0.016 * win.H && b >= sideBox.H - 0.06 * win.H) continue;
       if (total && !each && !qW.length && ml.length === 1) { qty = 1; each = total; }   // (Dec 19: the name can split into two ink lines, "Atlatl dart")   // the total and price each agree: trust them over a misread quantity
       const check = !(qty && each && Math.abs(total - qty * each) <= Math.max(0, qty - 1))
         // Dec 24: a quantity only worked out from the total, when more than one fits the (rounded down) price: to check

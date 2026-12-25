@@ -320,7 +320,7 @@ function applyEdits(lines) {
   for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
     if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
       if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
-        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null, acct: x.acct || undefined, fromShot: !!x.shot }); }
+        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null, acct: x.acct || undefined, fromShot: !!x.shot, added: e.t || 0 }); }
     else if (e.op === "remove" && e.mid) adds.delete(e.mid);
     else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
     else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));
@@ -682,7 +682,8 @@ const priceTol = (qty) => qty === 1 ? 0 : 1;
 // of 3,763 at 1,147)
 function partOf(list, qty, price) {
   const off = (r) => Math.abs((r.price || 0) - (price || 0));
-  return list.filter((r) => r.qty > 0 && r.qty < qty && (r.asked || 0) >= qty)
+  // (Dec 25: not one RuneLite saw end: Atlatl darts, 4,882 of 11,000 sold at 145, cancelled, then the other 6,118 at 146)
+  return list.filter((r) => !r.closed && r.qty > 0 && r.qty < qty && (r.asked || 0) >= qty)
     .sort((a, b) => off(a) - off(b) || (b.asked === qty) - (a.asked === qty))[0];
 }
 // a row of the History tab ({ id, side, qty, each }) against an account's recorded trades: { dup } when it's already
@@ -690,13 +691,22 @@ function partOf(list, qty, price) {
 // Dec 24 (Sam: Dragon bones, 62 of 1,000 bought and cancelled, then 450 at the same price: the 62 were taken off the 450):
 // a row of exactly what an unfinished offer was last seen with means it ended there, { ends: its uuid }. The page keeps that
 // (edit "ended"), and no later row is taken to finish such an offer
-function matchRow(x, offers, at, ended) {
+// Dec 25: nth: 2 for the second identical row in one screenshot (two Black masks at 1,450,000), which needs two recorded
+function matchRow(x, offers, at, ended, nth) {
   const near = (o, days) => String(o.id) === String(x.id) && o.buy === (x.side === "buy") && at - (o.at || o.start || 0) < days * 86400
     && Math.abs((o.price || 0) - (x.each || 0)) <= priceTol(x.qty);
-  const dup = offers.some((o) => near(o, 3) && (o.qty + (o.shotPart || 0)) === x.qty);
+  const same = offers.filter((o) => near(o, 3) && (o.qty + (o.shotPart || 0)) === x.qty).length;
   const was = offers.find((o) => !o.manual && !o.closed && o.qty > 0 && o.qty < (o.asked || 0) && o.qty === x.qty && near(o, 3));
+  const part = partOf(offers.filter((o) => !o.manual && !(ended && ended.has(o.uuid)) && near(o, 1)), x.qty, x.each) || null;
+  // Dec 25 (Gold ore: 2,000 of 6,000 seen by RuneLite, the other 4,000 added by hand, then the row of 6,000): added by hand
+  // at the same price in the day before, it's part of the row
+  const got = (part ? part.qty : 0) + handPart(offers.filter((o) => near(o, 1)), x.qty - (part ? part.qty : 0)), dup = same >= (nth || 1) || got === x.qty;
   return { dup, ends: was && !(ended && ended.has(was.uuid)) ? was.uuid : null,
-    part: dup ? null : partOf(offers.filter((o) => !o.manual && !(ended && ended.has(o.uuid)) && near(o, 1)), x.qty, x.each) || null };
+    part: dup ? null : got && (!part || got > part.qty) ? { qty: got } : part };
+}
+// how much of a History row was already added by hand (list: near it in item, side, price and time), at most `room`
+function handPart(list, room) {
+  let n = 0; for (const o of list) if (o.manual && !o.fromShot && o.qty > 0 && n + o.qty <= room) n += o.qty; return n;
 }
 // Dec 24 (Sam: three sales ticked and saved from a screenshot never arrived): edits wait in an outbox until the shared file
 // has them. box: [{ e, sent }] (sent: ms it last went, 0 never); eids: what the file holds; listedAt: ms the file was asked
@@ -716,14 +726,23 @@ function dropShotDupes(offers, ended) {
   const list = offers || [], real = list.filter((o) => !o.manual && o.qty > 0);
   const tOf = (o) => o.at || o.start || 0, sameAcct = (a, b) => !a.acct || !b.acct || a.acct === b.acct;
   const like = (a, b) => String(a.id) === String(b.id) && a.buy === b.buy && Math.abs((a.price || 0) - (b.price || 0)) <= priceTol(b.qty) && sameAcct(a, b);
-  const kept = [], out = [];
+  const kept = [], done = [], out = [];
   for (const o of list) {
     if (!(o.manual && o.fromShot)) { out.push(o); continue; }
-    if (real.some((r) => like(r, o) && r.qty === o.qty && Math.abs(tOf(r) - tOf(o)) <= 6 * 3600)) continue;
-    if (kept.some((k) => like(k, o) && k.qty === o.qty && Math.abs(tOf(k) - tOf(o)) <= 6 * 3600)) continue;
+    // Dec 25 (Sam: two Black masks bought at 1,450,000 each, one counted): identical rows of one screenshot are different
+    // trades (each row has its own time), so the second one is a copy only if two are recorded elsewhere
+    const same = (r) => like(r, o) && r.qty === o.qty && Math.abs(tOf(r) - tOf(o)) <= 6 * 3600, shot = (r) => String(r.uuid).split("-").slice(0, 2).join("-");
+    if (kept.some((k) => same(k) && shot(k) === shot(o) && tOf(k) === tOf(o))) continue;
+    const nth = 1 + new Set(done.filter((k) => same(k) && shot(k) === shot(o) && tOf(k) !== tOf(o)).map(tOf)).size; done.push(o);
+    if (real.filter(same).length >= nth || kept.filter((k) => same(k) && shot(k) !== shot(o)).length >= nth) continue;
     kept.push(o);
     const part = partOf(real.filter((r) => !(ended && ended.has(r.uuid)) && like(r, o) && Math.abs(tOf(r) - tOf(o)) <= 24 * 3600), o.qty, o.price);
-    out.push(part ? Object.assign({}, o, { qty: o.qty - part.qty, asked: o.qty - part.qty, shotPart: part.qty }) : o);
+    // Dec 25: and what was added by hand before the screenshot was saved (not after: that was added knowing the row; nor one
+    // with a row of its own)
+    const own = (h) => list.some((k) => k !== o && k.manual && k.fromShot && like(k, o) && k.qty === h.qty);
+    const got = (part ? part.qty : 0) + handPart(list.filter((h) => h.manual && !h.fromShot && like(h, o) && (h.added || 0) < (o.added || 0) && tOf(h) <= tOf(o) && tOf(o) - tOf(h) <= 24 * 3600 && !own(h)), o.qty - (part ? part.qty : 0));
+    if (got >= o.qty) continue;
+    out.push(got ? Object.assign({}, o, { qty: o.qty - got, asked: o.qty - got, shotPart: got }) : o);
   }
   return out;
 }

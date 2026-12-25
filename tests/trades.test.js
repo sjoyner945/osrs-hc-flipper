@@ -662,3 +662,25 @@ test("Dec 25: tradedValue: gp traded per item, both sides, over the hours", () =
   const h = (l, lv, x, xv) => ({ avgLowPrice: l, lowPriceVolume: lv, avgHighPrice: x, highPriceVolume: xv });
   assert.deepEqual(T.tradedValue([{ 1: h(10, 5, 12, 5), 2: h(null, 0, 100, 2) }, { 1: h(10, 1, null, 0), 3: h(null, 0, null, 0) }]), { 1: 120, 2: 200 });
 });
+test("Dec 25: identical rows in one screenshot are two trades; the same screenshot or another one again isn't", () => {
+  const s = (shot, n, t, x) => Object.assign({ uuid: "man-shot" + shot + "-" + n + "-aa", id: "8901", buy: true, qty: 1, asked: 1, price: 1450000, start: t, at: t, manual: true, fromShot: true, acct: "H", added: t }, x);
+  const a = s("a", 1, 1000), b = s("a", 2, 999), n = (l) => T.dropShotDupes(l).length;
+  assert.equal(n([b, a]), 2);
+  assert.equal(n([a, b, s("a", 1, 1000), s("a", 2, 999)]), 2);        // saved twice
+  assert.equal(n([a, b, s("b", 1, 1500), s("b", 2, 1499)]), 2);       // a later screenshot of the same list
+  const real = { uuid: "r", id: "8901", buy: true, qty: 1, asked: 1, price: 1450000, start: 900, at: 900, closed: true, acct: "H" };
+  assert.equal(n([real, a, b]), 2);                                    // RuneLite saw one of them
+  const x = { id: "8901", side: "buy", qty: 1, each: 1450000 };
+  assert.equal(T.matchRow(x, [real], 1000, null, 1).dup, true); assert.equal(T.matchRow(x, [real], 1000, null, 2).dup, false);
+});
+test("Dec 25: a row's quantity already added by hand isn't counted again (Gold ore, Grimy harralander, Atlatl dart)", () => {
+  const at = 1e6, o = (uuid, qty, asked, price, t, x) => Object.assign({ uuid, id: "444", buy: false, qty, asked, price, start: t, at: t, acct: "F" }, x);
+  const hand = (qty, t, added) => o("man-h" + qty, qty, qty, 344, t, { manual: true, added }), shot = (qty, price, t) => o("man-shotz-1-a", qty, qty, price, t, { manual: true, fromShot: true, added: t });
+  const sum = (l, e) => T.dropShotDupes(l, e).reduce((s, x) => s + x.qty, 0), rl = o("rl", 2000, 6000, 344, at - 9000);
+  assert.equal(sum([rl, hand(4000, at - 5000, at - 5000), shot(6000, 344, at)]), 6000);
+  assert.equal(sum([hand(319, at - 5000, at - 5000), shot(425, 344, at)]), 425);
+  assert.equal(sum([hand(319, at - 5000, at + 50), shot(425, 344, at)]), 744);          // added after it was saved: another trade
+  assert.equal(T.matchRow({ id: "444", side: "sell", qty: 6000, each: 344 }, [rl, hand(4000, at - 5000, at - 5000)], at).dup, true);
+  const ended = o("c", 4882, 11000, 145, at - 9000, { closed: true });
+  assert.equal(sum([ended, shot(6118, 146, at)]), 11000);                                // cancelled part-way, the rest listed again
+});
