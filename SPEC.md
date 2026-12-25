@@ -1292,3 +1292,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 24 (Sam, four more screenshots: "These all work?"): Dragon bones, 62 of 1,000 bought and cancelled, then 450 at the
   same price, counted 450 in all. A History row of exactly what an unfinished offer was last seen with now marks it as ended
   there (edit "ended", { uuid }), and later rows no longer finish it (Trades.matchRow, dropShotDupes).
+- Dec 25 (Sam: a screenshot saved to the wrong account; "parse the character name to flag"): before a screenshot is read, the
+  name in the chat's typing line (GEShot.nameInk, Trades.playerOf) is compared with the account it's being added to; if
+  it's the other account's, the card asks where it goes and nothing is saved until then. No readable name: as before.
+  Undo on the account's card (30 minutes) now also takes back a saved screenshot (its trades, or its slots and cash).

@@ -645,3 +645,9 @@ test("Dec 24: a cancelled part-filled offer with its own History row is not fini
   const shot = { uuid: "man-s", id: "536", buy: true, qty: 450, asked: 450, price: 5136, start: at, at, manual: true, fromShot: true, acct: "F" };
   assert.equal(T.dropShotDupes([r, shot], ended).reduce((s, x) => s + x.qty, 0), 512);
 });
+test("Dec 25: playerOf: a roughly read chat name finds its account, junk doesn't", () => {
+  const A = ["Hal Raiser", "Flipping Hal"];
+  for (const t of ["\u00a9 Flipping Hel:", "\u201c= Flippina Hal:", "-\u00ae Flipping Hal: *"]) assert.equal(T.playerOf(t, A), "Flipping Hal");
+  assert.equal(T.playerOf("= Hel Raiser:", A), "Hal Raiser");
+  for (const t of ["", "Hal", "Wilderness.", "pushing through the wheat"]) assert.equal(T.playerOf(t, A), null);
+});

@@ -432,8 +432,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261224a"></script>
-<script src="tools/trades.js?v=20261224b"></script>
+<script src="ge-shot.js?v=20261225a"></script>
+<script src="tools/trades.js?v=20261225a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1932,7 +1932,7 @@ function renderOffers() {
     const eb = mk("button", "geshotbtn", "Edit slots"); eb.type = "button"; eb.title = "Change " + a + "'s offers by hand";
     eb.addEventListener("click", () => editSlots(a)); head.appendChild(eb);
     const un = undoOf(a);
-    if (un) { const ub = mk("button", "geshotbtn", "Undo Done"); ub.type = "button"; ub.title = "Undo: " + un.msg; ub.addEventListener("click", () => undoDone(a)); head.appendChild(ub); }
+    if (un) { const ub = mk("button", "geshotbtn", un.mids || un.store !== undefined ? "Undo screenshot" : "Undo Done"); ub.type = "button"; ub.title = "Undo: " + un.msg; ub.addEventListener("click", () => undoDone(a)); head.appendChild(ub); }
     wrap.appendChild(head);
     if (RT.shot && RT.shot.acct === a) wrap.appendChild(shotReview(a));
     const grid = mk("div", "gegrid"), detail = mk("div", "gedetail"); detail.hidden = true;
@@ -2059,8 +2059,8 @@ function shotInput() { let f = document.getElementById("shotFile");
 function shotKnown(acct) { const now = Date.now() / 1000, first = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0];
   const m = new Map(); for (const o of (RT.offers || []).concat(RT.open || [])) if ((o.acct || first) === acct && now - (o.at || o.start || 0) < 3 * 86400) { const k = String(o.id); if (!m.has(k)) m.set(k, []); m.get(k).push(o.price); }
   return m; }
-function shotNameCanvas(px, w, h, box, kind, zoom) {   // (Dec 19: paler, smaller text from a smaller screen: "warm" ink, drawn bigger)
-  const ink = GEShot.inkBox(px, w, h, box, kind || "orange"), k = Math.round(4 * (zoom || 1)), c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
+function shotNameCanvas(px, w, h, box, kind, zoom, ready) {   // (Dec 19: paler, smaller text from a smaller screen: "warm" ink, drawn bigger)
+  const ink = ready || GEShot.inkBox(px, w, h, box, kind || "orange"), k = Math.round(4 * (zoom || 1)), c = document.createElement("canvas"), pad = 12;   // thin strokes, 4x: read best (Dec 17 tests)
   const small = document.createElement("canvas"); small.width = ink.W; small.height = ink.H;
   const sg = small.getContext("2d"), im = sg.createImageData(ink.W, ink.H);
   for (let i = 0; i < ink.v.length; i++) { const on = ink.v[i] > 0.25 ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = on; im.data[i * 4 + 3] = 255; }
@@ -2086,7 +2086,7 @@ function shotMatch(text, price, known) {
     // the account had an offer in it at this very price: sure
     || !!(price && known && known.get && (known.get(String(best.id)) || []).some((p) => Math.abs(p - price) <= Math.max(1, 0.01 * price))) } : null;
 }
-async function shotRead(acct, file) {
+async function shotRead(acct, file, sure) {
   RT.shot = { acct, msg: "Reading the screenshot…" }; renderOffers();
   try {
     const img = await loadImage(file), c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
@@ -2097,6 +2097,14 @@ async function shotRead(acct, file) {
     const k = GEShot.kindOf(px, c.width, c.height, hint);
     if (k && k.win && !k.win.fromHint) try { localStorage.setItem("hcvalue.geWin", JSON.stringify({ w: c.width, h: c.height, win: k.win })); } catch (e) {}
     RT.shotHint = hint;
+    // Dec 25 (Sam: a screenshot added to the wrong account): the character's name in the chat line says whose it is; when
+    // it's another account's, ask before reading or saving anything
+    if (!sure && k && k.win && (RT.accounts || []).length > 1) try {
+      const T = await tesseract(), worker = await T.createWorker("eng"); await worker.setParameters({ tessedit_pageseg_mode: "7" });
+      const text = (await worker.recognize(shotNameCanvas(px, c.width, c.height, null, null, 1, GEShot.nameInk(px, c.width, c.height, k.win)))).data.text; await worker.terminate();
+      const who = Trades.playerOf(text, RT.accounts);
+      if (who && who !== acct) { RT.shot = { acct, wrong: who, file }; renderOffers(); return; }
+    } catch (e) { /* no name read: carry on as before */ }
     if (k && k.kind === "history") { await shotReadHistory(acct, file, px, c.width, c.height); return; }
     const r = GEShot.read(px, c.width, c.height);
     if (!r.slots.length) { await shotReadHistory(acct, file, px, c.width, c.height); return; }
@@ -2173,9 +2181,12 @@ function shotReviewHistory(acct, box) {
   const bs = document.createElement("div"); bs.className = "shotbtns";
   const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = "Save trades to " + acct;
   save.addEventListener("click", () => {
-    let n = 0;
+    let n = 0; const mids = [];
     for (const x of sh.rows) if (x.keep && x.id && x.qty > 0) { n++;
-      rtEdit("add", { mid: "shot" + sh.at.toString(36) + "-" + n + "-" + Math.random().toString(36).slice(2, 6), trade: { id: String(x.id), buy: x.side === "buy", qty: x.qty, price: x.each, t: x.t, acct, shot: true } }); }
+      const mid = "shot" + sh.at.toString(36) + "-" + n + "-" + Math.random().toString(36).slice(2, 6); mids.push(mid);
+      rtEdit("add", { mid, trade: { id: String(x.id), buy: x.side === "buy", qty: x.qty, price: x.each, t: x.t, acct, shot: true } }); }
+    // Dec 25: one tap takes a screenshot's trades back out (saved to the wrong account)
+    if (n) try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct, t: Math.floor(Date.now() / 1000), msg: n + " trade" + (n === 1 ? "" : "s") + " from a screenshot", mids, prev: (undoOf(acct) || {}).mids ? undoOf(acct) : null })); } catch (e) {}
     RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); toast("Saved " + n + " trade" + (n === 1 ? "" : "s") + " to " + acct);
   });
   const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "lockbtn"; cancel.textContent = "Cancel"; cancel.addEventListener("click", () => { RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); });
@@ -2187,6 +2198,13 @@ function shotReview(acct) {
   const p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
   const close = () => { RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); };
   if (sh.msg && !sh.slots && !sh.rows) { box.appendChild(p(sh.msg)); return box; }
+  if (sh.wrong) {
+    box.appendChild(p("This looks like " + sh.wrong + "'s screenshot (the name in the chat), but you're adding it to " + acct + ". Nothing is saved yet.", "err"));
+    const bs = document.createElement("div"); bs.className = "shotbtns";
+    const b = (t, f) => { const e = document.createElement("button"); e.type = "button"; e.className = "lockbtn"; e.textContent = t; e.addEventListener("click", f); bs.appendChild(e); };
+    b("Add to " + sh.wrong, () => shotRead(sh.wrong, sh.file, true)); b("Keep on " + acct, () => shotRead(acct, sh.file, true)); b("Cancel", close);
+    box.appendChild(bs); return box;
+  }
   if (sh.err) { box.appendChild(p("Couldn't read that screenshot: " + sh.err, "err")); const b = document.createElement("button"); b.type = "button"; b.className = "lockbtn"; b.textContent = "Close"; b.addEventListener("click", close); box.appendChild(b); return box; }
   if (!$("trItems") && D.map) { const dl = document.createElement("datalist"); dl.id = "trItems"; dl.innerHTML = Object.values(D.map).map((x) => '<option value="' + x.n.replace(/"/g, "&quot;") + '">').join(""); document.body.appendChild(dl); }
   if (sh.kind === "history") return shotReviewHistory(acct, box);
@@ -2211,6 +2229,7 @@ function shotReview(acct) {
   const bs = document.createElement("div"); bs.className = "shotbtns";
   const save = document.createElement("button"); save.type = "button"; save.className = "lockbtn"; save.textContent = sh.kind === "edit" ? "Save" : "Save to " + acct;
   save.addEventListener("click", () => {
+    if (sh.kind !== "edit") try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct, t: Math.floor(Date.now() / 1000), msg: "slots from a screenshot", store: sharedGet("mobileSlots", {})[acct] || null, cash: acctCashRaw()[acct] == null ? "" : acctCashRaw()[acct] })); } catch (e) {}
     const n = saveSlots(acct, sh.kind === "edit" ? Math.floor(Date.now() / 1000) : sh.at, sh.slots.filter((x) => x.keep && x.id && x.asked > 0).map((x) => ({ slot: x.slot, id: String(x.id), name: x.name, buy: x.side === "buy", qty: Math.min(+x.qty || 0, +x.asked), asked: +x.asked, price: +x.price || 0, approx: !!x.approx })),
       sh.kind === "edit" ? null : sh.coins, sh.kind !== "edit");
     toast("Saved " + n + " offers to " + acct + (sh.kind !== "edit" && sh.coins != null ? ", cash " + full(sh.coins) : ""));
@@ -2284,6 +2303,12 @@ function undoOf(a) { try { const u = JSON.parse(localStorage.getItem("hcvalue.un
 function undoDone(a) {
   const u = undoOf(a); if (!u) return;
   try { localStorage.removeItem("hcvalue.undo"); } catch (e) {}
+  if (u.mids) { for (const mid of u.mids) rtEdit("remove", { mid }); if (u.prev) try { localStorage.setItem("hcvalue.undo", JSON.stringify(u.prev)); } catch (e) {} toast("Undone: " + u.msg); renderOffers(); return; }
+  if (u.store !== undefined) {   // a slots screenshot: the account's slots and cash as they were before it
+    const st = Object.assign({}, sharedGet("mobileSlots", {})), c = Object.assign({}, acctCashRaw());
+    if (u.store) st[a] = u.store; else delete st[a]; if (u.cash) c[a] = u.cash; else delete c[a];
+    sharedSet("mobileSlots", st); sharedSet("acctCash", c); syncCashFree(); toast("Undone: " + u.msg); renderAll(); rtLoad(true); return;
+  }
   if (u.cash != null) sharedSet("acctCash", Object.assign({}, acctCashRaw(), { [a]: u.cash }));
   else if (u.main != null) { $("cash").value = u.main; save(); }
   saveSlots(a, Math.floor(Date.now() / 1000), u.slots, null); syncCashFree();
