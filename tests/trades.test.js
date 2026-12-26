@@ -423,9 +423,9 @@ test("estFill: a trade past our price after the sync means filled; at our price,
 });
 
 test("accountsOf: only the tracked accounts, spelt as their files", () => {
-  assert.deepEqual(T.accountsOf(["Hal Raiser"]), ["Hal Raiser", "Flipping Hal"]);
-  assert.deepEqual(T.accountsOf(["flipping hal", "Hal Raiser", "W Oz"]), ["Hal Raiser", "flipping hal"]);
-  assert.deepEqual(T.accountsOf([]), ["Hal Raiser", "Flipping Hal"]);
+  assert.deepEqual(T.accountsOf(["Hal Raiser"]), ["Hal Raiser", "Flipping Hal", "Hals Angel"]);
+  assert.deepEqual(T.accountsOf(["flipping hal", "Hal Raiser", "W Oz"]), ["Hal Raiser", "flipping hal", "Hals Angel"]);
+  assert.deepEqual(T.accountsOf([]), ["Hal Raiser", "Flipping Hal", "Hals Angel"]);
 });
 test("geSlotsOf: a named account only reads its own profile; no fallback when asked", () => {
   const f = { lines: ['rsprofile.rsprofile.A.displayName=Hal Raiser', 'rsprofile.rsprofile.B.displayName=Flipping Hal',
@@ -693,4 +693,9 @@ test("Dec 25: a part-filled amount comes from the chat's line when it agrees wit
   assert.equal(f("sell", 4000, 0.6, "Magic logs"), 2400);     // the bar has moved on since the line
   assert.equal(f("buy", 4000, 0.369, "Magic logs"), 1476);    // the other side
   assert.equal(f("sell", 4000, 0.369, "Yew logs"), 1476);     // another item... unless the name is close
+});
+
+test("Dec 26: playerOf tells the three Hals apart", () => {
+  const A = ["Hal Raiser", "Flipping Hal", "Hals Angel"];
+  for (const [t, a] of [["Hals Angei:", A[2]], ["\u00a9 Hal5 Angel: *", A[2]], ["= Hel Raiser:", A[0]], ["Flippina Hal:", A[1]], ["Hal", null]]) assert.equal(T.playerOf(t, A), a);
 });

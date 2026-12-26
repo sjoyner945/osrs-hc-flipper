@@ -1309,3 +1309,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   account's newest counts (and only if newer than the board's), one review, Save all, one Undo. Part-filled amounts come
   from the chat's "Sold N / M x Item" lines when they agree with the bar (GEShot.chatInk, Trades.chatFills, fillOf). The
   coins are found by their picture anywhere in the bag (GEShot.coinCell).
+- Dec 26 (Sam: "New account added now called Hals Angel"): a third Hardcore account, Hals Angel (badge HA), in Trades.TRACKED,
+  so it has its own 8 slots, cash box, picks (never an item another account has), screenshots, name check, hiscores and place
+  on the Skills page. The replay behind adding it (10-22 Dec, bond 2.7m per 14 days): pays from about 50m in total.

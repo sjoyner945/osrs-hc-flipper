@@ -418,7 +418,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
     <div class="dexhead"><span><b id="dexN">–</b> <span id="dexOf"></span></span><span class="note" id="dexBy"></span></div>
     <div class="dexbar"><i id="dexFill" style="width:0"></i></div>
     <div class="dexctl" id="dexCtl"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="own" aria-pressed="false">Owned</button><button type="button" data-v="not" aria-pressed="false">Not owned</button><button type="button" data-v="new" aria-pressed="false">New</button><input id="dexQ" class="filter" type="search" placeholder="Find an item…" aria-label="Find an item"></div>
-    <p class="note" id="dexNote">Green: owned by either account. Grey: not yet. Gold dot: first owned in the last 3 days. Most traded first (gp over the last 24 hours). Tap one for more.</p>
+    <p class="note" id="dexNote">Green: owned by any account. Grey: not yet. Gold dot: first owned in the last 3 days. Most traded first (gp over the last 24 hours). Tap one for more.</p>
     <div id="dexBody"></div>
   </div>
   <div class="dexinfo" id="dexInfo" role="status" hidden></div>
@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261225e"></script>
+<script src="tools/trades.js?v=20261226a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1610,7 +1610,7 @@ function dexInfo() {
   const box = $("dexInfo"), id = DEX.sel; if (!id || !D.map[id]) { box.hidden = true; return; }
   const x = DEX.own && DEX.own.get(id), n = (v) => v.toLocaleString("en-GB"), t = document.createElement("div"), h = document.createElement("b"), p = document.createElement("div"), bs = document.createElement("div"), im = new Image();
   im.alt = ""; im.src = itemPicUrl(id) || ""; t.className = "t"; h.textContent = D.map[id].n; p.className = "note";
-  if (x) { p.append("First owned " + new Date(x.first * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " by " + x.by, document.createElement("br"), "Bought " + n(x.bought) + " · sold " + n(x.sold) + (x.accts.length > 1 ? " · both accounts" : "")); } else p.textContent = "Not owned yet";
+  if (x) { p.append("First owned " + new Date(x.first * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " by " + x.by, document.createElement("br"), "Bought " + n(x.bought) + " · sold " + n(x.sold) + (x.accts.length > 1 ? " · on " + x.accts.join(", ") : "")); } else p.textContent = "Not owned yet";
   if (DEX.rank) p.append(document.createElement("br"), DEX.val[id] ? "No. " + n(DEX.rank.get(id)) + " by value · " + gp(DEX.val[id]) + " traded in 24h" : "Not traded in the last 24 hours");
   bs.className = "b"; const b = (l, f) => { const e = document.createElement("button"); e.type = "button"; e.textContent = l; e.addEventListener("click", f); bs.appendChild(e); };
   if (E) b("Prices", () => openDetail(id)); b("Close", () => { DEX.sel = null; for (const s of $("dexBody").querySelectorAll(".sel")) s.classList.remove("sel"); dexInfo(); });
@@ -2074,7 +2074,7 @@ function renderOffers() {
           const n = b._next, t = mk("div", "gdtop"); t.appendChild(nameBtn({ id: n.id, name: n.name }, "tname"));
           t.append(" · next pick for this slot"); detail.appendChild(t);
           detail.appendChild(mk("div", "gdact", "Buy " + QP(n.q, n.buy) + " (" + gp(n.q * n.buy) + " in all), then list at " + EACH(n.sell)));
-          detail.appendChild(mk("p", "gdwhy", "≈" + gp(n.p4h) + " per " + fillHours() + "h. From Buy now, sized to " + a + "'s cash; neither account has an offer in this item."));
+          detail.appendChild(mk("p", "gdwhy", "≈" + gp(n.p4h) + " per " + fillHours() + "h. From Buy now, sized to " + a + "'s cash; no account has an offer in this item."));
           const btns = mk("div", "gdbtns"), pb = mk("button", "lockbtn donebtn", "Done: bid placed"); pb.type = "button";
           pb.addEventListener("click", () => setSlot(a, i, { id: String(n.id), name: n.name, buy: true, qty: 0, asked: n.q, price: n.buy, approx: false }, "Bid " + n.name + " · " + QP(n.q, n.buy), -n.q * n.buy));
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.append(pb, eb2); detail.appendChild(btns);

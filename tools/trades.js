@@ -669,7 +669,7 @@ function summarise(offers, flips, records, views) {
 // Dec 17 (Sam): the accounts to track, in order (the first is the main one, which takes Dink lines with no player and
 // slot files with no names): only the ones listed in TRACKED, spelt as their Flipping Utilities file is when there is
 // one. Other accounts on Edd's PC (W Oz and older ones) are left out, so their offers neither show nor block picks.
-const TRACKED = ["Hal Raiser", "Flipping Hal"];
+const TRACKED = ["Hal Raiser", "Flipping Hal", "Hals Angel"];   // Dec 26 (Sam): Hals Angel, the third
 function accountsOf(fileNames, tracked) {
   const files = fileNames || [];
   return (tracked || TRACKED).map((n) => files.find((f) => f.toLowerCase() === n.toLowerCase()) || n);
