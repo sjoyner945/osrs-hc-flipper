@@ -775,3 +775,13 @@ test("Dec 26: a part-filled buy is the bag's stack of about that size", () => {
   const s = { side: "buy", asked: 974, fill: 0.5764, name: "Grimy avantoe", bag: [225, 563] };
   assert.equal(T.fillOf(s, []), 563); assert.equal(T.fillOf(Object.assign({}, s, { side: "sell" }), []), 561); assert.equal(T.fillOf(Object.assign({}, s, { bag: [225] }), []), 561);
 });
+
+test("Dec 26: Done twice on one offer counts once (Coal, 5,996 at 276)", () => {
+  const A = "Flipping Hal", d = (mid, qty, start, t) => ({ v: 1, type: "manual", op: "add", mid, t: t * 1000, trade: { id: "453", buy: true, qty, price: 276, t, acct: A, done: true, asked: 5996, start, est: qty < 5996 } });
+  const rl = { uuid: "r", id: "453", acct: A, buy: true, qty: 1206, asked: 5996, price: 276, start: 1000, at: 1500, closed: false, state: "BUYING" };
+  const sum = (lines) => T.dropShotDupes(T.allTrades([rl], [], null, lines).offers, new Set()).reduce((n, o) => n + o.qty, 0);
+  assert.equal(sum([d("a", 5996, 1000, 7000), d("b", 1206, 1000, 12000)]), 5996);
+  assert.equal(sum([d("a", 5996, 1000, 7000), d("b", 5996, 9000, 12000)]), 5996 * 2);   // bid again later: another one
+  const row = { v: 1, type: "manual", op: "add", mid: "shotq-1-a", t: 12500e3, trade: { id: "453", buy: true, qty: 5996, price: 276, t: 12500, acct: A, shot: true } };
+  assert.equal(sum([d("a", 5996, 1000, 7000), d("b", 1206, 1000, 12000), row]), 5996);
+});

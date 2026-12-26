@@ -800,7 +800,11 @@ function itemMatch(text, price, items, latest, known) {
 // ended or shows as much, else the part it saw), a History screenshot's row, or one added by hand (the same amount; for
 // an estimated fill any amount at the price). Done itself is only the word that it filled
 function settleDone(offers) {
-  const list = offers || [], logs = list.filter((o) => o.done), used = new Set(), cut = new Map(); if (!logs.length) return list;
+  let list = offers || [], logs = list.filter((o) => o.done); const used = new Set(), cut = new Map(); if (!logs.length) return list;
+  // Dec 26 (Coal, 5,996 at 276: Done at 18:21, then on the same offer RuneLite's older reading had put back, at 19:50): two for
+  // one offer (same item, side, price, size and account, the later one placed before the earlier Done) are one, the bigger
+  const twice = new Set(); logs.sort((x, y) => (x.at || 0) - (y.at || 0)).forEach((x, i) => { if (twice.has(x)) return; for (const y of logs.slice(i + 1)) if (!twice.has(y) && String(x.id) === String(y.id) && x.buy === y.buy && x.asked === y.asked && Math.abs(x.price - y.price) <= 1 && (x.acct || "") === (y.acct || "") && y.start < x.at) { if (y.qty > x.qty) { twice.add(x); break; } twice.add(y); } });
+  if (twice.size) { list = list.filter((o) => !twice.has(o)); logs = logs.filter((o) => !twice.has(o)); }
   // (Dec 26, Sam: "on partial buys the amounts may be slightly wrong": any part fill is rough, read off the bar or estimated)
   const DAY = 86400, tOf = (o) => o.at || o.start || 0, rough = (d) => d.est || d.qty < d.asked;
   for (const d of logs.sort((a, b) => tOf(a) - tOf(b))) {

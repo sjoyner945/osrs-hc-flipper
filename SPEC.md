@@ -1326,3 +1326,4 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   look-alike letters changed, times the price; a dose in brackets by its digit when clear, else by the price). Stack numbers
   and coins are read in several cuts of their colour, by vote (238 read as 236, 1488K as 1438K, 5628K as 5623K). A
   part-filled buy takes the exact amount from the bag's stack of about that size (GEShot.bagStacks); the bar's ends count.
+- Dec 26: Done pressed twice on one offer (RuneLite put it back) counts once (settleDone).
