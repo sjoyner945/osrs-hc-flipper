@@ -736,6 +736,7 @@ test("Dec 26: Done logs a trade, which gives way to RuneLite's or a screenshot's
   assert.deepEqual(run([rl({ qty: 35, closed: true })], [line({ qty: 40, est: true })]), [["r", 35]]);   // the real amount wins
   assert.equal(run([rl({ acct: "Flipping Hal" })], [line()]).length, 2);
   assert.equal(run([rl({ start: 100, at: 200 })], [line()]).length, 2);                         // an earlier offer
+  assert.deepEqual(run([rl({ qty: 30, closed: false, start: 1000, at: 2000 })], [line({ start: 9000, t: 9500 })]), [["r", 30], ["man-done1", 70]]);   // logged in again since
   assert.equal(run([rl()], [line(), line({ start: 1200, t: 6000 }, 2)]).length, 2);             // one record settles one
   const shot = { v: 1, type: "manual", op: "add", mid: "shotx-1-a", t: 7000e3, trade: { id: "5", buy: false, qty: 100, price: 50, t: 7000, acct: A, shot: true } };
   assert.deepEqual(run([], [line(), shot]), [["man-shotx-1-a", 100]]);

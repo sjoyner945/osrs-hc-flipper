@@ -760,7 +760,8 @@ function settleDone(offers) {
   const DAY = 86400, tOf = (o) => o.at || o.start || 0;
   for (const d of logs.sort((a, b) => tOf(a) - tOf(b))) {
     const fit = list.filter((r) => !r.done && !used.has(r) && r.qty > 0 && String(r.id) === String(d.id) && r.buy === d.buy && (!r.acct || !d.acct || r.acct === d.acct)
-      && tOf(r) >= d.start - 600 && (r.start || tOf(r)) <= tOf(d) + DAY && (!r.price || (d.buy ? r.price <= d.price * 1.005 + 1 && r.price >= d.price * 0.8 : r.price >= d.price * 0.995 - 1 && r.price <= d.price * 1.25)));
+      // (one still open at the same price can be from before the start the board had: a login starts the offer again)
+      && tOf(r) >= d.start - (!r.manual && !r.closed && r.asked === d.asked && Math.abs(r.price - d.price) <= 1 ? DAY : 600) && (r.start || tOf(r)) <= tOf(d) + DAY && (!r.price || (d.buy ? r.price <= d.price * 1.005 + 1 && r.price >= d.price * 0.8 : r.price >= d.price * 0.995 - 1 && r.price <= d.price * 1.25)));
     const near = (a, b) => Math.abs(tOf(a) - tOf(d)) - Math.abs(tOf(b) - tOf(d));
     const own = fit.filter((r) => !r.manual && r.asked === d.asked).sort((a, b) => (b.closed && b.qty === d.qty) - (a.closed && a.qty === d.qty) || near(a, b))[0];
     const row = fit.filter((r) => r.manual && (r.qty + (r.shotPart || 0) === d.qty || (d.est && r.fromShot && Math.abs(r.price - d.price) <= 1))).sort((a, b) => (b.qty === d.qty) - (a.qty === d.qty) || near(a, b))[0];

@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261226c"></script>
+<script src="tools/trades.js?v=20261226d"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1789,7 +1789,7 @@ async function rtLoad(force) {
     // reads (shared store mobileSlots: { account: { at, slots: [{ slot, id, name, buy, qty, asked, price }] } }). When a
     // screenshot is newer than everything else known for the account, its open offers replace that account's.
     const fileSync = {}; for (const f of list.files) if (f.name !== "ge-slots.json") fileSync[f.name.replace(/\.json$/, "")] = Date.parse(f.updated);
-    RT.shotAt = {};
+    RT.shotAt = {}; RT.fileSync = fileSync;
     RT.slotsAtBy = slotsAtBy;
     try { const ms = Trades.applyMobileSlots(open, sharedGet("mobileSlots", {}), fileSync, slotsAtBy); open = ms.open; RT.shotAt = ms.used; } catch (e) { /* optional */ }
     open = Trades.withHeldSince(open, offers);
@@ -2586,7 +2586,9 @@ function rtEdit(op, fields) {
   const e = Object.assign({ v: 1, at: 0, type: "manual", who: shareAs() || "page", t: Date.now(), eid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), op }, fields);
   RT.pending.push(e);
   if (!demo) outAdd(e);
-  RT.offers = rtCombine(); if (RT.openRaw) RT.open = Trades.withHeldSince(RT.openRaw, RT.offers);
+  RT.offers = rtCombine(); 
+  // (Dec 26: with the slots as Done or a screenshot just left them, which the last load doesn't have yet)
+  if (RT.openRaw) { let op = RT.openRaw; try { op = Trades.applyMobileSlots(op, sharedGet("mobileSlots", {}), RT.fileSync || {}, RT.slotsAtBy || {}).open; } catch (err) {} RT.open = Trades.withHeldSince(op, RT.offers); }
   rtRender(); try { renderOffers(); } catch (err) {}
 }
 // Dec 18 (Sam): which account a trade or item is on: a coloured badge with the account's initials (HR, FH), the same
