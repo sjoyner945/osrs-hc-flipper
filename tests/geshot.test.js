@@ -88,6 +88,7 @@ test("Dec 26: an 8 over a flask or the coins, and the bag's stacks", () => {
   for (const c of JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "ge-shot-dec26.json.gz"))))) {
     const px = new Uint8ClampedArray(zlib.inflateSync(Buffer.from(c.data, "base64")));
     if (c.kind === "qty") { assert.equal(G.readWord(G.readQty(px, c.W, c.H, [0, 0, c.W - 1, c.H - 1], c.L, G.TEMPLATES).words[0], G.TEMPLATES.stack), c.want); continue; }
+    if (c.kind === "hist") { assert.equal(G.readHistory(px, c.W, c.H).rows.length, c.rows); continue; }   // the half-hidden sixth row (Coal) is left out
     const win = { x0: 460 - c.x0, y0: 346 - c.y0, W: 1020, H: 638 };
     assert.equal(G.readCoins(px, c.W, c.H, G.coinCell(px, c.W, c.H, win), c.L, G.TEMPLATES).text, c.want);
     assert.deepEqual(G.bagStacks(px, c.W, c.H, win, c.L, G.TEMPLATES), c.bag);

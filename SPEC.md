@@ -1333,3 +1333,4 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   by whether an account has the skill (cache/hiscores.json). dismissed().making { "account|key": when or 0 } marks an account as
   making one: its parts get no cancel/switch/list advice and stay out of flip picks. A made item sold or listed with no buy
   takes its parts' cost (Combine.withMade), so the log has the profit of the whole thing, within one account as always.
+- Dec 26 (21:32 screenshots): a History row cut by the bottom edge is left out a little sooner (Coal read as 1 for 1,738,840); white coins on a light background (6286K read as 6206K).

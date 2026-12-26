@@ -231,7 +231,11 @@
       // Dec 20 (Sam: 51,913 coins read as 51,811, the coins showing through the 9 and the 3): a yellow number that
       // matches the font badly is read again in pure yellow, and the closer match is kept
       // Dec 26: white: the number most cuts agree on, when it's as long
-      if (found && kind === "white") { const o = ["white1", "white2", "white3"].map((k) => coinOf(k, "white")).filter((x) => x && x.text.length === found.text.length);
+      if (found && kind === "white") { 
+        // (Dec 26: on a light background, 6286K read as 6206K, the paler cuts have marks before the number: its last digits count)
+        const o = ["white1", "white2", "white3"].map((k) => { const x = coinOf(k, "white"); if (x && x.text.length === found.text.length) return x;
+          const g = glyphs(inkBox(px, w, h, cBox, k), 0.11 * L), t = g.words.map((wd) => readWord(wd, T.stack)).join("").replace(/[^\dK].*$/, (m) => m.replace(/[^\dK]/g, "")), s = t.slice(-found.text.length), N = /^[1-9]\d+K$/.test(s) && t.length > s.length && t.length <= s.length + 3 && numberOf(s);
+          return N ? { text: s, n: N.n, approx: N.approx, raw: found.raw, x: found.x } : null; }).filter(Boolean);
         const n = (x) => o.concat(found).filter((y) => y.text === x.text).length, top = o.sort((a, b) => n(b) - n(a) || worst(a.raw, T.stack) - worst(b.raw, T.stack))[0]; if (top && top.text !== found.text && n(top) >= 2) found = top; }
       if (found && kind === "yellow" && worst(found.raw, T.stack) > 2.5) { const p = coinOf("pure"); if (p && worst(p.raw, T.stack) < worst(found.raw, T.stack)) found = p; }
       // Dec 24 (Sam: 19M coins read as 884 from gold on a character beside the window): against a white or green number, a
@@ -412,7 +416,7 @@
       // (Dec 25: 67 Death runes for 15,477 read as 1: at the bottom edge the "x 67" and "= each" lines can be hidden. The first
       // lines of a two-line row stand higher than a single item's, level with its "Sold:"/"Bought:" word: such a row is left out)
       const mid = ml[0] ? mBox.y0 + (ml[0][0] + ml[0][1]) / 2 - yc : 0;
-      if (total && !each && !qW.length && ml.length === 1 && mid < -0.016 * win.H && b >= sideBox.H - 0.06 * win.H) continue;
+      if (total && !each && !qW.length && ml.length === 1 && mid < -0.0125 * win.H && b >= sideBox.H - 0.06 * win.H) continue;
       if (total && !each && !qW.length && ml.length === 1) { qty = 1; each = total; }   // (Dec 19: the name can split into two ink lines, "Atlatl dart")   // the total and price each agree: trust them over a misread quantity
       const check = !(qty && each && Math.abs(total - qty * each) <= Math.max(0, qty - 1))
         // Dec 24: a quantity only worked out from the total, when more than one fits the (rounded down) price: to check
