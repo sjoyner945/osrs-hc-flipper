@@ -724,3 +724,24 @@ test("Dec 26: a sale typed in for the moment a listing went settles it at any pr
   const v = [{ id: "4151", acct: "Hal Raiser", price: 2694151, left: 1, last: 1000, gone: 40000 }], a = (at, x) => [Object.assign({ id: "4151", acct: "Hal Raiser", buy: false, qty: 1, price: 2784001, start: at, at }, x)];
   assert.equal(T.settledByAdds(v, a(40000)).length, 0); assert.equal(T.settledByAdds(v, a(43000)).length, 1);
 });
+
+test("Dec 26: Done logs a trade, which gives way to RuneLite's or a screenshot's", () => {
+  const A = "Hal Raiser", line = (x, k) => ({ v: 1, type: "manual", op: "add", mid: "done" + (k || 1), t: 5000e3, trade: Object.assign({ id: "5", buy: false, qty: 100, price: 50, t: 5000, acct: A, done: true, asked: 100, start: 1000, est: false }, x) });
+  const run = (real, lines) => T.dropShotDupes(T.allTrades(real, [], null, lines).offers, new Set()).map((o) => [o.uuid, o.qty]);
+  const rl = (x) => Object.assign({ uuid: "r", id: "5", acct: A, buy: false, qty: 100, asked: 100, price: 50, start: 1000, at: 4000, closed: true, state: "SOLD" }, x);
+  assert.deepEqual(run([], [line()]), [["man-done1", 100]]);
+  assert.deepEqual(run([rl()], [line()]), [["r", 100]]);
+  assert.deepEqual(run([rl({ price: 53 })], [line()]), [["r", 100]]);                          // sold for more than asked
+  assert.deepEqual(run([rl({ qty: 30, closed: false })], [line()]), [["r", 30], ["man-done1", 70]]);   // it saw only part
+  assert.deepEqual(run([rl({ qty: 35, closed: true })], [line({ qty: 40, est: true })]), [["r", 35]]);   // the real amount wins
+  assert.equal(run([rl({ acct: "Flipping Hal" })], [line()]).length, 2);
+  assert.equal(run([rl({ start: 100, at: 200 })], [line()]).length, 2);                         // an earlier offer
+  assert.equal(run([rl()], [line(), line({ start: 1200, t: 6000 }, 2)]).length, 2);             // one record settles one
+  const shot = { v: 1, type: "manual", op: "add", mid: "shotx-1-a", t: 7000e3, trade: { id: "5", buy: false, qty: 100, price: 50, t: 7000, acct: A, shot: true } };
+  assert.deepEqual(run([], [line(), shot]), [["man-shotx-1-a", 100]]);
+  const added = T.allTrades([], [], null, [line()]).offers;
+  assert.ok(T.matchRow({ id: "5", side: "sell", qty: 100, each: 50 }, added, 8000).dup);        // already in the log
+  const f = T.flipsOf(T.allTrades([], [], null, [line({ buy: true, price: 40, t: 900, start: 500 }, 2), line()]).offers, (p) => p);
+  assert.deepEqual(f.map((x) => [x.qty, x.profit]), [[100, 1000]]);
+  assert.equal(T.allTrades([], [], null, [line(), { v: 1, type: "manual", op: "remove", mid: "done1", t: 5001e3 }]).offers.length, 0);
+});

@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261226b"></script>
+<script src="tools/trades.js?v=20261226c"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -2064,7 +2064,7 @@ function renderOffers() {
           const w = mk("p", "gdwhy", x.why); detail.appendChild(w);
           const btns = mk("div", "gdbtns");
           const dn = doneOf(x, i, a); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
-            nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra)); btns.appendChild(nb); }
+            nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra, doneLog(x))); btns.appendChild(nb); }
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
           if (x.train || x.canTrain) { const cb = mk("button", "lockbtn", x.train ? "Not for crafting" : "For crafting"); cb.type = "button";
             cb.addEventListener("click", () => { const d = dismissed(), c = Object.assign({}, d.craftOff); if (x.train) c[a] = Math.round(Date.now() / 1000); else delete c[a]; d.craftOff = c; setDismissed(d); renderPicks(); renderOffers(); }); btns.appendChild(cb); }
@@ -2451,10 +2451,10 @@ function editSlots(a) {
 // would take or give back: a bid takes its coins, a cancelled or lowered bid gives the unfilled part back, a sale
 // collected gives its takings after tax (only the part sold since it was last seen: part-fills already shown are taken
 // as collected, Dec 19). Cash only moves if the account's cash box has a number in it.
-function setSlot(a, i, fields, msg, cash, extra) {
+function setSlot(a, i, fields, msg, cash, extra, log) {
   const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
   // Dec 18 (Sam: "accidentally said done ... how to undo?"): the slots and cash before this Done, for Undo (30 minutes)
-  try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct: a, t, msg, slots: sl.filter((x) => x && x.id && x.asked > 0), cash: acctCashRaw()[a], main: $("cash").value })); } catch (e) {}
+  try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct: a, t, msg, slots: sl.filter((x) => x && x.id && x.asked > 0), cash: acctCashRaw()[a], main: $("cash").value, log: log && log.mid })); } catch (e) {}
   sl[i] = fields ? Object.assign({ slot: i }, fields.id && sl[i] && String(fields.id) !== sl[i].id ? {} : sl[i] || {}, fields, { since: null, last: null, seen: null }) : null;
   if (extra) { const j = sl.findIndex((y, k) => !y && k !== i); if (j >= 0) sl[j] = Object.assign({ slot: j }, extra, { since: null, last: null, seen: null }); }
   const raw = acctCashRaw(); let cashMsg = "";
@@ -2467,6 +2467,7 @@ function setSlot(a, i, fields, msg, cash, extra) {
     else cashMsg = " · cash not changed: put " + a + "'s cash in its box";
   }
   saveSlots(a, t, sl.filter((x) => x && x.id && x.asked > 0), null);
+  if (log) { rtEdit("add", { mid: log.mid, trade: Object.assign({ t, acct: a }, log.trade) }); cashMsg += " · " + (log.trade.buy ? "buy" : "sale") + " logged"; }
   toast("Done at " + new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ": " + msg + cashMsg);
 }
 function undoOf(a) { try { const u = JSON.parse(localStorage.getItem("hcvalue.undo") || "null"); return u && (u.acct === a || (u.accts || []).includes(a)) && Date.now() / 1000 - u.t < 1800 ? u : null; } catch (e) { return null; } }
@@ -2486,8 +2487,14 @@ function undoDone(a) {
   }
   if (u.cash != null) sharedSet("acctCash", Object.assign({}, acctCashRaw(), { [a]: u.cash }));
   else if (u.main != null) { $("cash").value = u.main; save(); }
-  saveSlots(a, Math.floor(Date.now() / 1000), u.slots, null); syncCashFree();
+  saveSlots(a, Math.floor(Date.now() / 1000), u.slots, null); syncCashFree(); if (u.log) rtEdit("remove", { mid: u.log });
   toast("Undone: " + u.msg);
+}
+// Dec 26 (Sam): what Done adds to the log: what the offer had filled when it ended (all of it when it's probably done, else
+// the green and blue parts), at its price. Trades.settleDone takes it out again when RuneLite or a screenshot has the trade
+function doneLog(x) {
+  const o = x.o, q = x.done ? o.asked : (x.eo || o).qty; if (!(q > 0) || !(o.price > 0)) return null;
+  return { mid: "done" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), trade: { id: String(o.id), buy: !!o.buy, qty: q, price: o.price, done: true, asked: o.asked, start: o.start || undefined, est: !x.done && x.blue > 0 } };
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x, si, acct) {
@@ -2518,7 +2525,7 @@ function doneOf(x, si, acct) {
       msg: "bid " + x.alt.name + " · " + QP(x.alt.q, p) + (o.buy && o.qty ? " (list the " + n(o.qty) + " " + x.name + " bought)" : ""), cash: (o.buy ? left * o.price : 0) - x.alt.q * p }; }
   if (x.act === "cancel") return { label: "Done: cancelled", slot: null, msg: "cancelled " + x.name + (o.buy && o.qty ? " (list the " + n(o.qty) + " bought)" : ""), cash: o.buy ? left * o.price : 0 };
   if ((x.act === "raise" || x.act === "lower") && x.price && x.price !== o.price)
-    return { label: "Done: changed to " + EACH(x.price), slot: Object.assign({ price: x.price, approx: false }, blue ? { qty: o.qty } : {}), msg: x.name + " now at " + EACH(x.price), cash: o.buy ? -left * (x.price - o.price) : blue * net(o.price, o.id) };
+    return { label: "Done: changed to " + EACH(x.price), slot: Object.assign({ price: x.price, approx: false }, o.qty ? { qty: 0, asked: left } : {}), msg: x.name + " now at " + EACH(x.price), cash: o.buy ? -left * (x.price - o.price) : blue * net(o.price, o.id) };
   return null;
 }
 // Dec 17 (Sam: Buy now sized picks to 10m he didn't have): with two accounts, Cash free is the total of the cash entered
@@ -2637,7 +2644,7 @@ function rtTape() {
     const m = mk("div", "tmore"), when = (v) => dayOf(v) + " " + hm(v);
     m.appendChild(mk("span", "", "Bought " + x.buys.map((b) => QP(b.qty, b.price) + " (" + when(b.at) + ")").join(", ") + ". Sold for " + gp(x.qty * o.price) + " in all."
       + (x.rest ? " " + x.rest.toLocaleString("en-GB") + " more in this sale had no buy tracked, so they aren't counted here." : "")
-      + (o.manual ? " Sale added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? " The sale wasn't recorded; you said it sold." : " The sale wasn't recorded, but buyers paid this price while the listing went, so it's counted as sold.") : "")));
+      + (o.done ? " Logged when Done was pressed" + (o.who && o.who !== "page" ? " by " + o.who : "") + "." : o.manual ? " Sale added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? " The sale wasn't recorded; you said it sold." : " The sale wasn't recorded, but buyers paid this price while the listing went, so it's counted as sold.") : "")));
     m.appendChild(btn(o.assumed ? "It didn't sell" : o.manual ? "Remove sale" : "Hide sale", () => rtEdit(...undoOf(o))));
     for (const id of new Set(x.buys.map((b) => b.uuid))) { const b = byId.get(id); if (b) m.appendChild(btn((b.manual ? "Remove buy" : "Hide buy") + (x.buys.length > 1 ? " (" + QP(b.qty, b.price) + ")" : ""), () => rtEdit(...undoOf(b)))); }
     el.appendChild(m);

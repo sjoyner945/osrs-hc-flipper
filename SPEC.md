@@ -1317,3 +1317,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Now the finest series that covers the time (24h/7d/30d), lumps prorated, and answers kept per device (hcvalue.gapSeen).
   A part-filled offer that RuneLite records again after a login counts once (mergeRepeats). A sale typed in for the moment
   a listing went replaces the assumed one at any price (settledByAdds). Sam: buys and sells stay matched per account.
+- Dec 26 (Sam: "If I click done on a bought item ... it should add that completed sale to the log. Same for buys"): Done on a
+  slot with something filled adds that buy or sale to the shared log (doneLog; op add, done: true), whether the offer was
+  finished, cancelled, switched or repriced (repriced: the slot then holds only the rest). Undo Done takes it out. It gives
+  way to RuneLite's record, a History row or a hand-added trade of the same offer (Trades.settleDone).

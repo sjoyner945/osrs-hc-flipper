@@ -348,7 +348,9 @@ function applyEdits(lines) {
   for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
     if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
       if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
-        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null, acct: x.acct || undefined, fromShot: !!x.shot, added: e.t || 0 }); }
+        state: x.buy ? "BOUGHT" : "SOLD", closed: true, manual: true, who: e.who || null, acct: x.acct || undefined, fromShot: !!x.shot, added: e.t || 0 });
+      // Dec 26: one logged by Done on a slot: the whole offer's size, when it was placed, and est if the fill was estimated
+      if (x.done && adds.has(e.mid)) Object.assign(adds.get(e.mid), { done: true, est: !!x.est, asked: Math.max(q, Math.floor(+x.asked) || q), start: Math.min(t, Math.floor(+x.start) || t) }); }
     else if (e.op === "remove" && e.mid) adds.delete(e.mid);
     else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
     else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));
@@ -737,7 +739,7 @@ function matchRow(x, offers, at, ended, nth) {
 }
 // how much of a History row was already added by hand (list: near it in item, side, price and time), at most `room`
 function handPart(list, room) {
-  let n = 0; for (const o of list) if (o.manual && !o.fromShot && o.qty > 0 && n + o.qty <= room) n += o.qty; return n;
+  let n = 0; for (const o of list) if (o.manual && !o.fromShot && !o.done && o.qty > 0 && n + o.qty <= room) n += o.qty; return n;
 }
 // Dec 24 (Sam: three sales ticked and saved from a screenshot never arrived): edits wait in an outbox until the shared file
 // has them. box: [{ e, sent }] (sent: ms it last went, 0 never); eids: what the file holds; listedAt: ms the file was asked
@@ -747,6 +749,25 @@ function outboxAfter(box, eids, listedAt) {
   const newest = {}; for (const x of box) if (x.e.op === "state") newest[x.e.store] = Math.max(newest[x.e.store] || 0, x.e.t);
   return box.filter((x) => !eids.has(x.e.eid) && listedAt - x.e.t < 7 * 86400e3 && !(x.e.op === "state" && x.e.t < newest[x.e.store]))
     .map((x) => x.sent && listedAt - x.sent > 45e3 ? Object.assign({}, x, { sent: 0 }) : x);
+}
+// Dec 26 (Sam: "If I click done ... it should add that completed sale to the log. Same for buys"): a trade logged by Done
+// gives way to the same trade from a better source, each of which settles one: RuneLite's record of the offer (same
+// account, item, side and size, at that price or better, from when it was placed to a day after Done: all of it once it
+// ended or shows as much, else the part it saw), a History screenshot's row, or one added by hand (the same amount; for
+// an estimated fill any amount at the price). Done itself is only the word that it filled
+function settleDone(offers) {
+  const list = offers || [], logs = list.filter((o) => o.done), used = new Set(), cut = new Map(); if (!logs.length) return list;
+  const DAY = 86400, tOf = (o) => o.at || o.start || 0;
+  for (const d of logs.sort((a, b) => tOf(a) - tOf(b))) {
+    const fit = list.filter((r) => !r.done && !used.has(r) && r.qty > 0 && String(r.id) === String(d.id) && r.buy === d.buy && (!r.acct || !d.acct || r.acct === d.acct)
+      && tOf(r) >= d.start - 600 && (r.start || tOf(r)) <= tOf(d) + DAY && (!r.price || (d.buy ? r.price <= d.price * 1.005 + 1 && r.price >= d.price * 0.8 : r.price >= d.price * 0.995 - 1 && r.price <= d.price * 1.25)));
+    const near = (a, b) => Math.abs(tOf(a) - tOf(d)) - Math.abs(tOf(b) - tOf(d));
+    const own = fit.filter((r) => !r.manual && r.asked === d.asked).sort((a, b) => (b.closed && b.qty === d.qty) - (a.closed && a.qty === d.qty) || near(a, b))[0];
+    const row = fit.filter((r) => r.manual && (r.qty + (r.shotPart || 0) === d.qty || (d.est && r.fromShot && Math.abs(r.price - d.price) <= 1))).sort((a, b) => (b.qty === d.qty) - (a.qty === d.qty) || near(a, b))[0];
+    if (own) used.add(own); if (row) used.add(row);
+    if (row || (own && (own.closed || own.qty >= d.qty))) cut.set(d, 0); else if (own) cut.set(d, d.qty - own.qty);
+  }
+  return list.filter((o) => cut.get(o) !== 0).map((o) => cut.has(o) ? Object.assign({}, o, { qty: cut.get(o), shotPart: o.qty - cut.get(o) }) : o);
 }
 // Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same
 // account (same item, side and quantity, price within 1 gp, within 6 hours), so it isn't counted twice
@@ -775,7 +796,7 @@ function dropShotDupes(offers, ended) {
     if (got >= o.qty) continue;
     out.push(got ? Object.assign({}, o, { qty: o.qty - got, asked: o.qty - got, shotPart: got }) : o);
   }
-  return out;
+  return settleDone(out);
 }
 // Dec 17 (Sam): GE slots read from a screenshot of an account played on mobile (no RuneLite there). store: { account:
 // { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.
@@ -887,6 +908,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
