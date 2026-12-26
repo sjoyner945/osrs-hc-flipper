@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261226d"></script>
+<script src="tools/trades.js?v=20261226e"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -2494,7 +2494,7 @@ function undoDone(a) {
 // the green and blue parts), at its price. Trades.settleDone takes it out again when RuneLite or a screenshot has the trade
 function doneLog(x) {
   const o = x.o, q = x.done ? o.asked : (x.eo || o).qty; if (!(q > 0) || !(o.price > 0)) return null;
-  return { mid: "done" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), trade: { id: String(o.id), buy: !!o.buy, qty: q, price: o.price, done: true, asked: o.asked, start: o.start || undefined, est: !x.done && x.blue > 0 } };
+  return { mid: "done" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), trade: { id: String(o.id), buy: !!o.buy, qty: q, price: o.price, done: true, asked: o.asked, start: o.start || undefined, est: !x.done || !!(x.ef && x.ef.est === "maybe") } };
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x, si, acct) {

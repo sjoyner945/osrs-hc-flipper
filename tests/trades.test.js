@@ -746,3 +746,16 @@ test("Dec 26: Done logs a trade, which gives way to RuneLite's or a screenshot's
   assert.deepEqual(f.map((x) => [x.qty, x.profit]), [[100, 1000]]);
   assert.equal(T.allTrades([], [], null, [line(), { v: 1, type: "manual", op: "remove", mid: "done1", t: 5001e3 }]).offers.length, 0);
 });
+
+test("Dec 26: a History row corrects a part fill logged by Done", () => {
+  const A = "Flipping Hal", add = (mid, tr, t) => ({ v: 1, type: "manual", op: "add", mid, t: t * 1000, trade: Object.assign({ id: "211", buy: true, acct: A, t }, tr) });
+  const done = add("done1", { qty: 558, price: 2702, done: true, asked: 974, start: 1000, est: false }, 5000);
+  const run = (...rows) => T.dropShotDupes(T.allTrades([], [], null, [done, ...rows]).offers, new Set()).map((o) => [o.uuid, o.qty, o.price]);
+  const row = (qty, price, k) => add("shotx-" + (k || 1) + "-a", { qty, price, shot: true }, 7000);
+  assert.deepEqual(run(row(563, 2702)), [["man-shotx-1-a", 563, 2702]]);
+  assert.deepEqual(run(row(563, 2698)), [["man-shotx-1-a", 563, 2698]]);       // bought a little under the bid
+  assert.equal(run(row(416, 2650)).length, 2);                                  // the rest, bid again at another price
+  assert.equal(run(row(563, 2702), row(411, 2702, 2)).length, 2);               // two rows: the nearer one replaces it
+  const saved = T.allTrades([], [], null, [done]).offers;
+  assert.ok(!T.matchRow({ id: "211", side: "buy", qty: 563, each: 2702 }, saved, 8000).dup);   // so the reader offers the row
+});

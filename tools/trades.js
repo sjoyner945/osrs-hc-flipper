@@ -757,14 +757,15 @@ function outboxAfter(box, eids, listedAt) {
 // an estimated fill any amount at the price). Done itself is only the word that it filled
 function settleDone(offers) {
   const list = offers || [], logs = list.filter((o) => o.done), used = new Set(), cut = new Map(); if (!logs.length) return list;
-  const DAY = 86400, tOf = (o) => o.at || o.start || 0;
+  // (Dec 26, Sam: "on partial buys the amounts may be slightly wrong": any part fill is rough, read off the bar or estimated)
+  const DAY = 86400, tOf = (o) => o.at || o.start || 0, rough = (d) => d.est || d.qty < d.asked;
   for (const d of logs.sort((a, b) => tOf(a) - tOf(b))) {
     const fit = list.filter((r) => !r.done && !used.has(r) && r.qty > 0 && String(r.id) === String(d.id) && r.buy === d.buy && (!r.acct || !d.acct || r.acct === d.acct)
       // (one still open at the same price can be from before the start the board had: a login starts the offer again)
       && tOf(r) >= d.start - (!r.manual && !r.closed && r.asked === d.asked && Math.abs(r.price - d.price) <= 1 ? DAY : 600) && (r.start || tOf(r)) <= tOf(d) + DAY && (!r.price || (d.buy ? r.price <= d.price * 1.005 + 1 && r.price >= d.price * 0.8 : r.price >= d.price * 0.995 - 1 && r.price <= d.price * 1.25)));
     const near = (a, b) => Math.abs(tOf(a) - tOf(d)) - Math.abs(tOf(b) - tOf(d));
     const own = fit.filter((r) => !r.manual && r.asked === d.asked).sort((a, b) => (b.closed && b.qty === d.qty) - (a.closed && a.qty === d.qty) || near(a, b))[0];
-    const row = fit.filter((r) => r.manual && (r.qty + (r.shotPart || 0) === d.qty || (d.est && r.fromShot && Math.abs(r.price - d.price) <= 1))).sort((a, b) => (b.qty === d.qty) - (a.qty === d.qty) || near(a, b))[0];
+    const row = fit.filter((r) => r.manual && (r.qty + (r.shotPart || 0) === d.qty || (rough(d) && r.fromShot && r.qty + (r.shotPart || 0) <= d.asked && (Math.abs(r.price - d.price) <= 1 || Math.abs(r.qty + (r.shotPart || 0) - d.qty) <= 0.05 * d.asked)))).sort((a, b) => Math.abs(a.qty + (a.shotPart || 0) - d.qty) - Math.abs(b.qty + (b.shotPart || 0) - d.qty) || near(a, b))[0];
     if (own) used.add(own); if (row) used.add(row);
     if (row || (own && (own.closed || own.qty >= d.qty))) cut.set(d, 0); else if (own) cut.set(d, d.qty - own.qty);
   }

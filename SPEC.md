@@ -1321,3 +1321,4 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   slot with something filled adds that buy or sale to the shared log (doneLog; op add, done: true), whether the offer was
   finished, cancelled, switched or repriced (repriced: the slot then holds only the rest). Undo Done takes it out. It gives
   way to RuneLite's record, a History row or a hand-added trade of the same offer (Trades.settleDone).
+- Dec 26 (Sam: part-filled amounts logged by Done may be slightly wrong): any part fill counts as rough, so a History row of the same offer replaces it, amount and price.
