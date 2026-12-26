@@ -699,3 +699,28 @@ test("Dec 26: playerOf tells the three Hals apart", () => {
   const A = ["Hal Raiser", "Flipping Hal", "Hals Angel"];
   for (const [t, a] of [["Hals Angei:", A[2]], ["\u00a9 Hal5 Angel: *", A[2]], ["= Hel Raiser:", A[0]], ["Flippina Hal:", A[1]], ["Hal", null]]) assert.equal(T.playerOf(t, A), a);
 });
+
+test("Dec 26: buyersFromHours: finest series that covers the time, lumps counted by the part inside, answers kept", () => {
+  const six = [0, 21600, 43200].map((t) => ({ timestamp: t, avgHighPrice: t === 43200 ? 90 : 100, highPriceVolume: 600 }));
+  const hr = [...Array(8).keys()].map((i) => ({ timestamp: 18000 + i * 3600, avgHighPrice: 100, highPriceVolume: 10 }));
+  assert.equal(T.buyersFromHours({ 5: six })("5", 100, 10800, 25200), 400);   // half of the first lump, a sixth of the second
+  const memo = {}, now = 90000;
+  assert.equal(T.buyersFromHours({ 5: [hr, six] }, memo, now)("5", 100, 18000, 25200), 20);
+  assert.equal(T.buyersFromHours({ 5: [six] }, memo, now)("5", 100, 18000, 25200), 20);   // coarser prices don't change it
+  assert.equal(T.buyersFromHours({}, memo, now)("5", 100, 18000, 25200), 20);             // nor none at all
+  assert.equal(T.buyersFromHours({})("5", 100, 18000, 25200), null);
+});
+test("Dec 26: mergeRepeats: a part-filled offer recorded again after a login counts once", () => {
+  const o = (uuid, qty, start, at, closed, x) => Object.assign({ uuid, id: "536", acct: "Flipping Hal", buy: false, qty, asked: 985, price: 4993, start, at, closed }, x);
+  let r = T.mergeRepeats([o("a", 578, 100, 1200, false), o("b", 578, 1500, 1500, false)]);
+  assert.deepEqual(r.map((x) => [x.uuid, x.qty, x.start, x.at]), [["b", 578, 100, 1200]]);
+  r = T.mergeRepeats([o("a", 578, 100, 1200, false), o("b", 578, 1500, 1500, false), o("c", 985, 2000, 2000, true)]);
+  assert.deepEqual(r.map((x) => [x.uuid, x.qty, x.start, x.at]), [["c", 985, 100, 2000]]);
+  assert.equal(T.mergeRepeats([o("a", 985, 100, 1200, true), o("b", 985, 1500, 1500, true)]).length, 2);          // finished: a new one
+  assert.equal(T.mergeRepeats([o("a", 578, 100, 1200, false), o("b", 407, 1500, 1500, false)]).length, 2);
+  assert.equal(T.mergeRepeats([o("a", 578, 100, 1200, false), o("b", 578, 1500, 1500, false, { acct: "Hal Raiser" })]).length, 2);
+});
+test("Dec 26: a sale typed in for the moment a listing went settles it at any price (Abyssal whip)", () => {
+  const v = [{ id: "4151", acct: "Hal Raiser", price: 2694151, left: 1, last: 1000, gone: 40000 }], a = (at, x) => [Object.assign({ id: "4151", acct: "Hal Raiser", buy: false, qty: 1, price: 2784001, start: at, at }, x)];
+  assert.equal(T.settledByAdds(v, a(40000)).length, 0); assert.equal(T.settledByAdds(v, a(43000)).length, 1);
+});

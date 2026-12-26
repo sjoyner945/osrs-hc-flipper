@@ -1312,3 +1312,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 26 (Sam: "New account added now called Hals Angel"): a third Hardcore account, Hals Angel (badge HA), in Trades.TRACKED,
   so it has its own 8 slots, cash box, picks (never an item another account has), screenshots, name check, hiscores and place
   on the Skills page. The replay behind adding it (10-22 Dec, bond 2.7m per 14 days): pays from about 50m in total.
+- Dec 26 (Sam: today's profit was over 1m, then less): listings that vanished while nothing was recording were checked against
+  the 30-day series, which comes in 6-hour lumps read as hours, so overnight sales (Amethyst dart 427k, whip) came and went.
+  Now the finest series that covers the time (24h/7d/30d), lumps prorated, and answers kept per device (hcvalue.gapSeen).
+  A part-filled offer that RuneLite records again after a login counts once (mergeRepeats). A sale typed in for the moment
+  a listing went replaces the assumed one at any price (settledByAdds). Sam: buys and sells stay matched per account.

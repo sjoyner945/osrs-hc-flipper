@@ -459,7 +459,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261226a"></script>
+<script src="tools/trades.js?v=20261226b"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -1776,6 +1776,7 @@ async function rtLoad(force) {
       if (dO.length) { const dj = Trades.applyDink([], aopen, dO, slotsFile && slotsFile.at); aopen = dj.open; RT.dinkApplied = dj; }
       for (const o of ao) o.acct = a;
       for (const o of aopen) o.acct = a;
+      ao = Trades.mergeRepeats(ao);
       offers = offers.concat(ao); open = open.concat(aopen);
     }
     // Dec 11: listings that went while nothing was recording (Edd's ruby bolts), and the trade tape's edits
@@ -2550,12 +2551,24 @@ const rtEditLines = () => { const file = (RT.editFile && RT.editFile.lines) || [
   RT.pending = RT.pending.filter((e) => !have.has(e.eid) && Date.now() - e.t < 600e3); const pend = new Set(RT.pending.map((e) => e.eid));
   return file.concat(RT.pending, outbox().map((x) => x.e).filter((e) => !have.has(e.eid) && !pend.has(e.eid))); };
 // hourly prices for the items whose listings vanished, so a sale can be assumed when buyers paid that much meanwhile
+// Dec 26: the finest prices that reach back far enough (24h in 10-minute steps, 7d in hours, 30d in 6-hour lumps); answers
+// are kept on this device (hcvalue.gapSeen), so a counted sale stays counted; a failed read is tried again in a minute
+let GAPM = null, GAPS = "";
+function gapMemo() { if (!GAPM) { try { GAPS = localStorage.getItem("hcvalue.gapSeen") || "{}"; GAPM = JSON.parse(GAPS) || {}; } catch (e) { GAPM = {}; } } return GAPM; }
+function gapMemoSave() { try { const s = JSON.stringify(GAPM); if (s !== GAPS) { localStorage.setItem("hcvalue.gapSeen", s); GAPS = s; } } catch (e) { /* full: worked out again next time */ } }
 async function rtGapSeries(list) {
-  const ids = [...new Set((list || []).filter((v) => Date.now() / 1000 - v.gone < 29 * 86400).map((v) => v.id))].filter((id) => !RT.gapAt[id] || Date.now() - RT.gapAt[id] > 900e3);
-  await pool(ids.map((id) => async () => { const h = await get(HCB + "timeseries?lookback=30d&id=" + id); RT.gapSeries[id] = (h && h.data) || []; RT.gapAt[id] = Date.now(); }), 4);
+  const now = Date.now() / 1000, memo = gapMemo(), want = new Map();
+  for (const v of list || []) { if (now - v.gone >= 29 * 86400) continue;
+    const age = now - v.last, look = age < 23 * 3600 ? "24h" : age < 6.9 * 86400 ? "7d" : "30d", step = { "24h": 600, "7d": 3600, "30d": 21600 }[look];
+    const m = memo[Trades.seenKey(v.id, v.price, v.last, v.gone)]; if (m && m[1] <= step) continue;
+    want.set(v.id + "|" + look, [v.id, look]); }
+  await pool([...want].filter(([k]) => !(RT.gapAt[k] > Date.now())).map(([k, [id, look]]) => async () => {
+    let h = null; try { h = await get(HCB + "timeseries?lookback=" + look + "&id=" + id); } catch (e) { /* again in a minute */ }
+    const ok = h && h.data && h.data.length; RT.gapAt[k] = Date.now() + (ok ? 900e3 : 60e3);
+    if (ok) { (RT.gapGot = RT.gapGot || {})[k] = h.data; RT.gapSeries[id] = ["24h", "7d", "30d"].map((l) => RT.gapGot[id + "|" + l]).filter(Boolean); } }), 4);
 }
 function rtCombine() {
-  const a = Trades.allTrades(RT.base || [], RT.vanished || [], Trades.buyersFromHours(RT.gapSeries), rtEditLines());
+  const a = Trades.allTrades(RT.base || [], RT.vanished || [], Trades.buyersFromHours(RT.gapSeries, gapMemo(), Date.now() / 1000), rtEditLines()); gapMemoSave();
   RT.ended = a.ended; RT.hiddenOffers = a.hiddenOffers; RT.assumed = a.assumed; RT.added = a.added;
   RT.endedParts = Trades.applyEdits(rtEditLines()).ended;   // part-filled offers a History row showed to have stopped there
   return Trades.dropShotDupes(a.offers, RT.endedParts);

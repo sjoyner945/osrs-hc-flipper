@@ -280,9 +280,37 @@ function vanishedListings(snapshots, parse, offers) {
 // units bought at or above a price between two times, from the wiki's hourly timeseries per item ({ id: [{ timestamp,
 // avgHighPrice, highPriceVolume }] }, fetched by the page for the few vanished items) or five-minute blocks
 // ([{ t, d: { id: [lo, loVol, hi, hiVol] } }], the backtest's archive). null when they don't cover the time.
-function buyersFromHours(series) {
-  return (id, price, t0, t1) => { const s = series && series[id]; if (!s || !s.length || s[0].timestamp > t0) return null;
-    let v = 0; for (const x of s) if (x.timestamp + 3600 > t0 && x.timestamp < t1 && x.avgHighPrice != null && x.avgHighPrice >= price) v += x.highPriceVolume || 0; return v; };
+// Dec 26 (Sam: today's profit went from over 1m to less): the 30-day series comes in 6-hour lumps, read here as single
+// hours, so an overnight sale counted or not as the newest lump's average moved. An item can now have several series
+// ({ id: [series, ...] }): the finest one that covers the time is used, each lump counted for the part of it inside the
+// time. memo (a plain object, kept by the page) holds each answer once its time is well past, so a sale that has counted
+// stays counted when only coarser prices (or none) can be had later: { key: [units, step] }
+const stepOf = (s) => { let m = Infinity; for (let i = 1; i < s.length; i++) m = Math.min(m, s[i].timestamp - s[i - 1].timestamp); return isFinite(m) && m > 0 ? m : 3600; };
+const seenKey = (id, price, t0, t1) => id + "|" + price + "|" + t0 + "|" + t1;
+function buyersFromHours(series, memo, now) {
+  return (id, price, t0, t1) => {
+    const all = (series && series[id]) || [], k = seenKey(id, price, t0, t1), old = memo && memo[k]; let best = null;
+    for (const s of Array.isArray(all[0]) ? all : [all]) { if (!s.length || s[0].timestamp > t0) continue; const st = stepOf(s); if (!best || st < best.st) best = { s, st }; }
+    if (old && (!best || best.st >= old[1])) return old[0];
+    if (!best) return null;
+    let v = 0; for (const x of best.s) { const in_ = Math.min(x.timestamp + best.st, t1) - Math.max(x.timestamp, t0);
+      if (in_ > 0 && x.avgHighPrice != null && x.avgHighPrice >= price) v += (x.highPriceVolume || 0) * in_ / best.st; }
+    v = Math.round(v); if (memo && now && now - t1 > 3600) memo[k] = [v, best.st];
+    return v; };
+}
+// Dec 26: after a login RuneLite can record an offer that was already part filled as a new one, with the same amount
+// filled again (Dragon bones 578 of 985 at 4,993, at 11:50 and 11:55), so it counted twice. One never seen to finish,
+// followed within 12 hours by the same item, side, price and size with at least as much filled, is the same offer:
+// the newer record is kept, from the older one's start
+function mergeRepeats(offers) {
+  const out = (offers || []).slice().sort((a, b) => a.start - b.start || a.at - b.at);
+  for (let i = 0; i < out.length; i++) { const a = out[i]; if (a.closed || a.manual || a.assumed || !(a.qty > 0)) continue;
+    const j = out.findIndex((b, n) => n > i && !b.manual && !b.assumed && String(b.id) === String(a.id) && b.buy === a.buy && (b.acct || "") === (a.acct || "") && b.asked === a.asked
+      && Math.abs(b.price - a.price) <= 1 && b.start >= a.at && b.start - a.at <= 12 * 3600 && b.qty >= a.qty);
+    if (j < 0) continue;
+    out[j] = Object.assign({}, out[j], { start: a.start, at: out[j].qty > a.qty ? out[j].at : a.at, name: out[j].name || a.name }); out[i] = null;
+    out.splice(i, 1, out[j]); out.splice(j, 1); i--; }
+  return out;
 }
 function buyersFromFive(blocks) {
   return (id, price, t0, t1) => { if (!blocks || !blocks.length || blocks[0].t > t0) return null;
@@ -345,6 +373,9 @@ function settledByAdds(vanished, added) {
   return (vanished || []).filter((v) => {
     const near = sells.filter((o) => String(o.id) === String(v.id) && (!v.acct || !o.acct || o.acct === v.acct) && (o.at || o.start) >= v.last - 6 * 3600 && (o.at || o.start) <= v.gone + 86400);
     const sum = (tol) => near.filter((o) => Math.abs(o.price - v.price) <= tol).reduce((t, o) => t + o.qty, 0), loose = near.filter((o) => Math.abs(o.price - v.price) <= 0.03 * v.price);
+    // Dec 26 (Edd's Abyssal whip: listed at 2,694,151, "It sold" at 2,784,001): one typed in for the moment it went is that
+    // sale, whatever its price
+    if (near.some((o) => !o.fromShot && o.qty === v.left && Math.abs((o.at || o.start) - v.gone) <= 60)) return false;
     return !(sum(1) >= v.left || loose.some((o) => o.qty === v.left) || loose.reduce((t, o) => t + o.qty, 0) === v.left); });
 }
 // Dec 18 (Sam): a vanished listing that the account's newest GE screenshot (the shared mobileSlots store: { account:
@@ -856,6 +887,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();
