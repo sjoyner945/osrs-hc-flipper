@@ -458,8 +458,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261223a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261225c"></script>
-<script src="tools/trades.js?v=20261226e"></script>
+<script src="ge-shot.js?v=20261226a"></script>
+<script src="tools/trades.js?v=20261226f"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -2160,27 +2160,12 @@ function shotNameCanvas(px, w, h, box, kind, zoom, ready) {   // (Dec 19: paler,
   c.width = ink.W * k + 2 * pad; c.height = ink.H * k + 2 * pad; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
   g.imageSmoothingEnabled = true; g.drawImage(small, pad, pad, ink.W * k, ink.H * k); return c;
 }
-// the item for a slot's name: the whole name's letter triples (a slot holds only its name), times how plausible the
-// offer's price is for the item (about its latest price: full weight within ×1.65, less beyond). Sure from 0.6.
-// Dec 18 (Sam: "Cake" read as "Lake >", left unsure and unticked): an item the account has had an offer in lately
-// (known) counts a third more, and a clear winner (1.6 times the next item) at its price is sure too
+// the item for a name read off a screenshot: Trades.itemMatch (Dec 26; the price and what the account traded lately help)
+let shotIdx = null;
 function shotMatch(text, price, known) {
   if (!D.map) return null;
-  if (!nameIdx) { const ids = Object.keys(D.map); nameIdx = { ids, names: ids.map((id) => D.map[id].n) }; nameIdx.tris = nameIdx.names.map(History.trigrams); }
-  // Dec 25 (Sam's two Black mask (10), read "Black mask (1@)" and saved as Black mask): the digits in a name's last brackets
-  text = String(text).replace(/[(\[{]([0-9@OoQDlI|S]{1,2})[)\]}]?\s*$/, (m, d) => "(" + d.replace(/[@OoQD]/g, "0").replace(/[lI|]/g, "1").replace(/S/g, "5") + ")");
-  const q = History.trigrams(text); if (q.size < 3) return null;
-  let best = null, second = 0;
-  nameIdx.ids.forEach((id, i) => { const t = nameIdx.tris[i]; let c = 0; for (const x of q) if (t.has(x)) c++;
-    const dice = 2 * c / (q.size + t.size), L = D.latest[id], ref = L && (L.low || L.high);
-    const pl = price && ref ? (() => { const r = Math.abs(Math.log(price / ref)); return r < 0.5 ? 1 : Math.exp(-(r - 0.5) * 2); })() : price ? 0.5 : 1, sc = dice * pl * (known && known.has(String(id)) ? 1.33 : 1);
-    if (!best || sc > best.sc) { if (best && !nameIdx.names[i].startsWith(best.n)) second = Math.max(second, best.sc); best = { id, n: nameIdx.names[i], sc }; }
-    else if (sc > second && !nameIdx.names[i].startsWith(best.n)) second = sc; });
-  const tail = /\((\d{1,2})\)$/.exec(text);   // the plain item never beats its own "(10)" when the brackets were read
-  if (best && tail) { const i = nameIdx.names.findIndex((n) => n === best.n + " " + tail[0] || n === best.n + tail[0]); if (i >= 0) best = { id: nameIdx.ids[i], n: nameIdx.names[i], sc: best.sc }; }
-  return best && best.sc >= 0.35 ? { id: best.id, n: best.n, sc: best.sc, sure: best.sc >= 0.6 || (best.sc >= 0.4 && best.sc >= 1.6 * second)
-    // the account had an offer in it at this very price: sure
-    || !!(price && known && known.get && (known.get(String(best.id)) || []).some((p) => Math.abs(p - price) <= Math.max(1, 0.01 * price))) } : null;
+  if (!shotIdx || shotIdx.map !== D.map) shotIdx = { map: D.map, items: Trades.matchIndex(D.map) };
+  return Trades.itemMatch(text, price, shotIdx.items, D.latest, known);
 }
 // Dec 25 (Sam: "pick all 20 at once"): the steps of reading one screenshot, shared by one (shotRead) and many (shotBatch)
 async function shotLoad(file) {
@@ -2220,8 +2205,9 @@ async function shotSlots(im, acct, worker, at) {
   // Dec 25: part-filled amounts from the chat's own lines where they agree with the bar
   let lines = [];
   if (im.k && im.k.win && r.slots.some((sl) => sl.colour !== "green")) try { const ink = GEShot.chatInk(px, w, h, im.k.win); if (ink.n > 200) lines = Trades.chatFills(await shotText(worker, shotNameCanvas(px, w, h, null, null, 1, ink), "6")); } catch (e) { /* the bars do */ }
+  for (const sl of r.slots) { sl.bag = r.bag; sl.got = sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines); }   // (Dec 26: and the bag's stacks)
   return { at, coins: r.coins ? r.coins.n : null, slots: r.slots.map((sl) => ({ slot: sl.slot, side: sl.side, id: sl.id, name: sl.name, nameText: sl.nameText,
-    qty: sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines), exact: sl.colour !== "green" && lines.some((l) => l.qty === Trades.fillOf(sl, lines) && l.side === sl.side), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
+    qty: sl.got, exact: sl.colour !== "green" && (lines.some((l) => l.qty === sl.got && l.side === sl.side) || (sl.side === "buy" && sl.got >= 20 && r.bag.includes(sl.got))), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
 }
 // Dec 17 (Sam): the History tab's rows become trades of the account (manual trades, shared like the trade tape's own),
 // timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked. extra: rows of

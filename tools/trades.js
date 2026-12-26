@@ -750,6 +750,50 @@ function outboxAfter(box, eids, listedAt) {
   return box.filter((x) => !eids.has(x.e.eid) && listedAt - x.e.t < 7 * 86400e3 && !(x.e.op === "state" && x.e.t < newest[x.e.store]))
     .map((x) => x.sent && listedAt - x.sent > 45e3 ? Object.assign({}, x, { sent: 0 }) : x);
 }
+// Dec 26 (Sam: "Coal reading as casket"): which item a name read off a screenshot is. text: as the text reader gave it;
+// price: the offer's price each; items: [{ id, n, tri, k }] from matchIndex; latest: the newest prices; known: Map of item id to
+// the prices this account traded it at lately, or null. Two likenesses, the better one counts: shared letter triples (as
+// before) and letters changed, where letters the game's font makes look alike (a/o/s, q/g, k/r) count a third: "Cosl" shares
+// nothing much with Coal by triples and as much with Casket. Then times how well the price fits, as before.
+// A dose or charge in brackets ("(4)" often reads as "(l)", or is lost): the variants of that name are told apart by the
+// digit when it's clear and fits the price, else by the price. Returns { id, n, sc, sure } or null.
+const LOOKS = {}; for (const g of ["aeosuc0", "gqy9", "krnhtv", "ilt1j|]f", "zfcs2", "dou0", "bh6l", "ceo", "uvwn", "mnw", "yvt", "lkt", "pg"]) for (const a of g) for (const b of g) if (a !== b) LOOKS[a + b] = 1;
+const matchKey = (t) => String(t).toLowerCase().replace(/[^a-z0-9() ]/g, "").replace(/\s+/g, " ").trim();
+const triOf = (k) => { const t = " " + k + " ", o = new Set(); for (let i = 0; i < t.length - 2; i++) o.add(t.slice(i, i + 3)); return o; };
+const DOSE = /^(.*?) ?\((\d{1,2})\)$/;
+function matchIndex(map) { return Object.keys(map).map((id) => { const n = map[id].n, k = matchKey(n.replace(/ \(tablet\)$/, "")), d = DOSE.exec(k); return { id, n, k, tri: triOf(k), base: d ? d[1] : k, dose: d ? d[2] : null }; }); }
+function lettersOff(a, b, most) {   // the cost of turning a into b (most: give up past this)
+  let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + (a[i - 1] === " " ? 0.5 : 1), c[j - 1] + (b[j - 1] === " " ? 0.5 : 1), p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : LOOKS[a[i - 1] + b[j - 1]] ? 0.35 : 1)); p = c; if (Math.min(...c) > most) return 99; }
+  return p[b.length];
+}
+function itemMatch(text, price, items, latest, known) {
+  const raw = String(text), br = /[(\[{]([^()[\]{}]{0,3})[)\]}|]?\s*$/.exec(raw) || /\s(\d{1,2})[)\]}]\s*$/.exec(raw), inner = br ? br[1].trim().replace(/[@OoQD]/g, "0").replace(/^S$/, "5") : null;
+  const ten = br && /^[lI|1]0$/.test(inner) ? "10" : null, digit = ten || (br && /^\d{1,2}$/.test(inner) && inner !== "1" ? inner : null);
+  const k = matchKey(br && !/[a-z]{3}/i.test(br[1]) ? raw.slice(0, br.index) : raw), q = triOf(k); if (k.length < 3) return null;
+  const off = (id) => { const L = latest && latest[id], ps = L ? [L.low, L.high].filter((x) => x > 0) : []; if (!price || !ps.length) return null; const lo = Math.min(...ps), hi = Math.max(...ps); return price < lo ? Math.log(lo / price) : price > hi ? Math.log(price / hi) : 0; };
+  const had = (id) => known && known.has(String(id)), paid = (id) => !!(price && had(id) && known.get && (known.get(String(id)) || []).some((p) => Math.abs(p - price) <= Math.max(1, 0.01 * price)));
+  const fam = new Map();
+  for (const x of items) {
+    const name = br && x.dose ? x.base : x.k; let c = 0; for (const t of q) if (x.tri.has(t)) c++;
+    const nt = Math.max(1, name === x.k ? x.tri.size : name.length), dice = 2 * c / (q.size + nt), gap = Math.abs(name.length - k.length);
+    const o = off(x.id), pl = !price ? 1 : o == null ? 0.5 : o < 0.5 ? 1 : Math.exp(-(o - 0.5) * 2), long = Math.max(name.length, k.length);
+    if (pl < 0.2 && dice < 0.9) continue;
+    const sim = gap > 0.4 * long || dice === 1 ? dice : Math.max(dice, 1 - lettersOff(k, name, 0.5 * long) / long);
+    if (sim < 0.3) continue;
+    const sc = Math.min(1, sim) * pl * (had(x.id) ? 1.33 : 1), f = fam.get(x.base);
+    if (!f) fam.set(x.base, { sc, all: [{ x, sc, o }] }); else { f.all.push({ x, sc, o }); f.sc = Math.max(f.sc, sc); }
+  }
+  const order = [...fam.values()].sort((a, b) => b.sc - a.sc), top = order[0]; if (!top || top.sc < 0.35) return null;
+  let list = top.all, clear = true, best = null;
+  const doses = list.filter((y) => y.x.dose), plain = list.find((y) => !y.x.dose);
+  if (br && doses.length || !plain) {
+    best = digit && doses.find((y) => y.x.dose === digit && (y.o == null || y.o < 0.5));
+    if (!best) { const r = doses.map((y) => ({ y, d: paid(y.x.id) ? -1 : (y.o == null ? 2 : y.o) - (had(y.x.id) ? 0.05 : 0) })).sort((a, b) => a.d - b.d); best = r[0].y; clear = r.length < 2 || r[1].d - r[0].d > 0.1; }
+  } else best = plain || list[0];
+  const sc = top.sc, second = order[1] ? order[1].sc : 0;
+  return { id: best.x.id, n: best.x.n, sc, sure: paid(best.x.id) || (clear && (k === best.x.k || sc >= 0.8 && sc >= second + 0.05 || sc >= 0.55 && sc >= 1.2 * second)) };
+}
 // Dec 26 (Sam: "If I click done ... it should add that completed sale to the log. Same for buys"): a trade logged by Done
 // gives way to the same trade from a better source, each of which settles one: RuneLite's record of the offer (same
 // account, item, side and size, at that price or better, from when it was placed to a day after Done: all of it once it
@@ -890,6 +934,8 @@ function fillOf(slot, lines) {
   for (const l of lines || []) { if (l.side !== slot.side || l.qty > slot.asked) continue;
     const b = tri(l.name); let c = 0; for (const x of a) if (b.has(x)) c++; if (2 * c / (a.size + b.size) < 0.5) continue;
     const d = l.qty - est; if (Math.abs(d) <= 1 || (d >= -0.012 * slot.asked && d <= 0.03 * slot.asked)) got = l.qty; }
+  // Dec 26: for a buy, a stack in the bag of about that size (slot.bag: its stacks' numbers) is what was collected of it
+  if (got == null && slot.side === "buy" && slot.fill > 0 && slot.fill < 1 && est >= 20) { const near = [...new Set(slot.bag || [])].filter((n) => n <= slot.asked && Math.abs(n - est) <= Math.max(2, 0.008 * slot.asked)); if (near.length === 1) return near[0]; }
   return got == null ? est : got;
 }
 // Dec 25 (Sam: "parse the character name to flag if the wrong account"): which account a roughly read name is ("© Flipping
@@ -910,6 +956,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

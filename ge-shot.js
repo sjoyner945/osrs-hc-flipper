@@ -23,7 +23,13 @@
     // Dec 20 (Sam: coins 51,913 read as 51,811, Gold ore 3418 as 3413): a stack number is pure yellow (green at least 95%
     // of red, even where it blurs into the background), the coin and gold ore pictures behind or beside it are gold
     // (green 79–93% of red); used as a second try when the plain yellow read matches the font badly
-    pure: (r, g, b) => INK.yellow(r, g, b) * clamp((g / Math.max(r, 1) - 0.92) / 0.03)
+    pure: (r, g, b) => INK.yellow(r, g, b) * clamp((g / Math.max(r, 1) - 0.92) / 0.03),
+    // Dec 26 (Sam: 1488K coins read as 1438K, 5628K as 5623K, 238 Super restores as 236): other cuts of the same colours, for a
+    // vote: white mixed with the gold behind it by the phone's blur is less grey; a softer pure yellow keeps an 8's faint side
+    soft: (r, g, b) => clamp((Math.min(r, g) - b - 20) / 120) * clamp((g / Math.max(r, 1) - 0.92) / 0.03),
+    white1: (r, g, b) => clamp((Math.min(r, g, b) - 90) / 60) * clamp((90 - (Math.max(r, g, b) - Math.min(r, g, b))) / 40),
+    white2: (r, g, b) => clamp((Math.min(r, g, b) - 80) / 60) * clamp((110 - (Math.max(r, g, b) - Math.min(r, g, b))) / 40),
+    white3: (r, g, b) => clamp((Math.min(r, g, b) - 70) / 80) * clamp((130 - (Math.max(r, g, b) - Math.min(r, g, b))) / 50)
   };
   // ---- the progress bars ----
   function findBars(px, w, h) {
@@ -171,6 +177,9 @@
     // read again in pure yellow only, which leaves out a gold picture beside or behind it; the closer match is kept
     if (qtyG.words.length && worst(qtyG.words[0], T.stack) > 2.5) { const gp = glyphs(inkBox(px, w, h, qBox, "pure"), 0.11 * L);
       if (gp.words.length && QTY_OK.test(readWord(gp.words[0], T.stack)) && worst(gp.words[0], T.stack) < worst(qtyG.words[0], T.stack)) qtyG = gp; }
+    // Dec 26: when two other cuts of the yellow agree on another number of the same length, that's the number
+    if (qtyG.words.length) { const t0 = readWord(qtyG.words[0], T.stack), o = ["soft", "pure"].map((k) => glyphs(inkBox(px, w, h, qBox, k), 0.11 * L)), t = o.map((g) => g.words.length ? cleanQty(readWord(g.words[0], T.stack)) : "");
+      if (/^\d+$/.test(t[0]) && t[0] === t[1] && t[0] !== t0 && t[0].length === t0.length) qtyG = o[1]; }
     return qtyG;
   }
   // the coin stack's number in a box (the inventory's first stack), or null; shared by read() and the tests
@@ -185,6 +194,15 @@
       const s = all ? n / all : 0; if (s > 0.1 && (!best || s > best.s)) best = { s, x, y }; }
     return best && [best.x - 23 * sx, best.y - 10 * sy, Math.min(w - 1, best.x + 86 * sx), Math.min(h - 1, best.y + 32 * sy)].map(Math.round);
   }
+  // Dec 26 (Sam: "on partial buys the amounts may be slightly wrong"): the numbers on the bag's stacks (notes of what was
+  // collected): 563 of 974 Grimy avantoe bought is a stack of 563 there, exact where the bar is a guess
+  function bagStacks(px, w, h, win, L, T) {
+    const sx = win.W / 1020, sy = win.H / 638, out = [];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) { const x = win.x0 + (1285 + 89 * c) * sx, y = win.y0 + (174 + 76 * r) * sy;
+      const t = ["yellow", "pure", "soft"].map((k) => { const g = glyphs(inkBox(px, w, h, [x - 6 * sx, y - 4 * sy, x + 66 * sx, y + 30 * sy], k), 0.11 * L); return g.words.length ? cleanQty(readWord(g.words[0], T.stack)) : ""; });
+      const v = t[1] === t[2] || t[0] === t[1] ? t[1] : t[0] === t[2] ? t[0] : ""; if (/^\d{2,5}$/.test(v)) out.push(+v); }
+    return out;
+  }
   // Dec 25 (Sam: 1,475 Magic logs worked out from the bar, 1,520 in the chat): the chat's dark teal lines above the window
   // ("Grand Exchange: Sold 1,520 / 4,000 x Magic logs."), as ink for the text reader
   function chatInk(px, w, h, win) {
@@ -196,8 +214,8 @@
   }
   function readCoins(px, w, h, cBox, L, T) {
     let coins = null;
-    const coinOf = (kind) => {
-      const box = inkBox(px, w, h, cBox, kind);
+    const coinOf = (ink, kind) => {
+      kind = kind || ink; const box = inkBox(px, w, h, cBox, ink);
       let found = null;
       for (let k = 0; k < 4 && !found; k++) {
         const inv = glyphs(box, 0.11 * L, k); if (!inv.band) break; if (!inv.words.length || inv.words[0].length < 2 && kind !== "yellow" && kind !== "pure") continue;
@@ -212,6 +230,9 @@
       let found = coinOf(kind);
       // Dec 20 (Sam: 51,913 coins read as 51,811, the coins showing through the 9 and the 3): a yellow number that
       // matches the font badly is read again in pure yellow, and the closer match is kept
+      // Dec 26: white: the number most cuts agree on, when it's as long
+      if (found && kind === "white") { const o = ["white1", "white2", "white3"].map((k) => coinOf(k, "white")).filter((x) => x && x.text.length === found.text.length);
+        const n = (x) => o.concat(found).filter((y) => y.text === x.text).length, top = o.sort((a, b) => n(b) - n(a) || worst(a.raw, T.stack) - worst(b.raw, T.stack))[0]; if (top && top.text !== found.text && n(top) >= 2) found = top; }
       if (found && kind === "yellow" && worst(found.raw, T.stack) > 2.5) { const p = coinOf("pure"); if (p && worst(p.raw, T.stack) < worst(found.raw, T.stack)) found = p; }
       // Dec 24 (Sam: 19M coins read as 884 from gold on a character beside the window): against a white or green number, a
       // yellow one counts only when it matches the font well
@@ -256,7 +277,8 @@
         for (let y = b.y + 5; y <= b.y2 - 4; y++) { const i = (y * w + x) * 4, mx = Math.max(px[i], px[i + 1], px[i + 2]), mn = Math.min(px[i], px[i + 1], px[i + 2]); n++;
           if (mx > 120 && mx - mn > 60) { c++; r0 += px[i]; g0 += px[i + 1]; } }
         if (c > n / 2) { filled++; rs += r0; gs += g0; } }
-      const frac = cols ? filled / cols : 0, colour = !filled ? null : gs > rs * 1.1 ? "green" : rs > gs * 2.2 ? "red" : "orange";
+      // (Dec 26: the 4 columns left out at each side are part of the bar: 225 of 340 read as 224, 563 of 974 as 558)
+      const e_ = 0.013 * L, frac = !filled ? 0 : filled >= cols - 1 ? 1 : (filled + e_) / (cols + 1.25 * e_), colour = !filled ? null : gs > rs * 1.1 ? "green" : rs > gs * 2.2 ? "red" : "orange";
       const check = !PRICE_OK.test(priceText) || (qtyText !== "" && !QTY_OK.test(qtyText));   // something unreadable: the page asks to check it
       const raw = { qty: qtyG.words[0] || [], price: pw };
       return { slot: row * 4 + col, side: nHead >= 4 ? "sell" : "buy", headGlyphs: nHead, qtyText, asked: q ? q.n : 1, qtyApprox: q ? q.approx : false,
@@ -276,7 +298,7 @@
     let coins = atCell || readCoins(px, w, h, [geRight + 0.2 * L, geTop + 0.5 * L, Math.min(w - 1, geRight + 3 * L), geTop + 1.2 * L], L, T);
     if (coins && fits && !cell && worst(coins.raw, T.stack) > 3) coins = null;
     if (coins) delete coins.x;
-    return { slots: slots.sort((a, b) => a.slot - b.slot), coins, scale: L };
+    return { slots: slots.sort((a, b) => a.slot - b.slot), coins, scale: L, bag: fits ? bagStacks(px, w, h, win, L, T) : [] };
   }
   // ---- the History tab (Dec 17): rows of "Bought:/Sold:", item and "x N", "TOTAL coins / = EACH each" ----
   // The GE window is found by its top and bottom borders (long dark lines with the same ends); in it, each row's side
@@ -417,5 +439,5 @@
       if (best > 0.2 * b.W) for (let x = 0; x < b.W; x++) b.v[y * b.W + x] = 0; }
     return b;
   }
-  return { coinCell, chatInk, nameInk, read, readQty, readCoins, readHistory, kindOf, worst, findWindow, findBars, glyphs, inkBox, readWord, numberOf, fixPrice, cleanQty, classify, TEMPLATES };
+  return { bagStacks, coinCell, chatInk, nameInk, read, readQty, readCoins, readHistory, kindOf, worst, findWindow, findBars, glyphs, inkBox, readWord, numberOf, fixPrice, cleanQty, classify, TEMPLATES };
 });

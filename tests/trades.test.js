@@ -759,3 +759,19 @@ test("Dec 26: a History row corrects a part fill logged by Done", () => {
   const saved = T.allTrades([], [], null, [done]).offers;
   assert.ok(!T.matchRow({ id: "211", side: "buy", qty: 563, each: 2702 }, saved, 8000).dup);   // so the reader offers the row
 });
+
+test("Dec 26: itemMatch: Coal isn't a Casket, and a dose is told by its price", () => {
+  const map = {}, latest = {}; [["Coal", 289, 292], ["Casket", 250, 1000], ["Coif", 400, 500], ["Prayer potion(1)", 2400, 3397], ["Prayer potion(3)", 9000, 10400], ["Prayer potion(4)", 13370, 13850], ["Black mask", 1390000, 1480000],
+    ["Black mask (10)", 1440000, 1550000], ["Amulet of glory", 19356, 21976], ["Amulet of glory(4)", 20000, 22548], ["Varrock teleport (tablet)", 931, 950], ["Gold ore", 350, 380], ["Zombie axe", 1000000, 1100000]].forEach(([n, low, high], i) => { map[i + 1] = { n }; latest[i + 1] = { low, high }; });
+  const items = T.matchIndex(map), m = (t, p, k) => { const r = T.itemMatch(t, p, items, latest, k || null); return r && r.n + (r.sure ? "" : "?"); };
+  for (const t of ["Coal", "Cosl", "Casl", "Coel", "Caal"]) assert.equal(m(t, 276), "Coal", t);
+  assert.equal(m("Casket", 276), "Casket");
+  for (const t of ["Prayer potion(l)", "Prayer potion", "Preyer potian(y", "Prayer potion(4)"]) assert.equal(m(t, 13413), "Prayer potion(4)", t);
+  assert.equal(m("Prayer potion(3)", 9900), "Prayer potion(3)");
+  assert.equal(m("Black mask (1@)", 1450000), "Black mask (10)"); assert.equal(m("Black mask", 1450000), "Black mask");
+  assert.equal(m("Varrock teleport", 950), "Varrock teleport (tablet)"); assert.equal(m("Gald are", 344), "Gold ore"); assert.equal(m("xqzw", 5), null);
+});
+test("Dec 26: a part-filled buy is the bag's stack of about that size", () => {
+  const s = { side: "buy", asked: 974, fill: 0.5764, name: "Grimy avantoe", bag: [225, 563] };
+  assert.equal(T.fillOf(s, []), 563); assert.equal(T.fillOf(Object.assign({}, s, { side: "sell" }), []), 561); assert.equal(T.fillOf(Object.assign({}, s, { bag: [225] }), []), 561);
+});

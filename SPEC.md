@@ -1322,3 +1322,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   finished, cancelled, switched or repriced (repriced: the slot then holds only the rest). Undo Done takes it out. It gives
   way to RuneLite's record, a History row or a hand-added trade of the same offer (Trades.settleDone).
 - Dec 26 (Sam: part-filled amounts logged by Done may be slightly wrong): any part fill counts as rough, so a History row of the same offer replaces it, amount and price.
+- Dec 26 (Sam: "Coal reading as casket. Check these", 19 screenshots): names are matched by Trades.itemMatch (letter triples or
+  look-alike letters changed, times the price; a dose in brackets by its digit when clear, else by the price). Stack numbers
+  and coins are read in several cuts of their colour, by vote (238 read as 236, 1488K as 1438K, 5628K as 5623K). A
+  part-filled buy takes the exact amount from the bag's stack of about that size (GEShot.bagStacks); the bar's ends count.
