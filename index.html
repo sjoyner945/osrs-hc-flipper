@@ -77,7 +77,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 #viewScreener[hidden], #viewTrades[hidden], #viewMore[hidden] { display: none !important; }
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
-@media (max-width: 480px) { .tabs button { font-size: .92rem; padding: 0 4px; } }
+@media (max-width: 480px) { .tabs button { font-size: .82rem; padding: 0 2px; } }
+/* Combine (Dec 26) */
+.mkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; } .mkh { margin: 6px 0 0; font: 600 1.05rem var(--body); }
+.mk { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; } .mk.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .mk.no { opacity: .72; }
+.mk .top { display: flex; gap: 8px; justify-content: space-between; align-items: center; } .mk .pf { font: 700 1.15rem var(--body); white-space: nowrap; } .mk .pf.pos { color: var(--good); } .mk .pf.neg { color: var(--hc); }
+.mk .ln { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: .92rem; } .mk .ln .q { white-space: nowrap; } .mk .ln.sell { border-top: 1px solid var(--line); padding-top: 8px; }
+.mk .ft { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .mk .ft button { min-height: 40px; min-width: 40px; } .mk .ft button[aria-pressed="true"] { background: var(--gold); color: var(--bg); } .mk .note { margin: 0; }
 /* Itemdex (Dec 25) */
 .dexbar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .dexbar i { display: block; height: 100%; background: var(--good); }
 .dexhead { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; } .dexhead b { font: 700 1.7rem/1 var(--display); }
@@ -151,6 +157,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   <button type="button" role="tab" id="tabScreener" aria-selected="true" aria-controls="viewScreener">Screener</button>
   <button type="button" role="tab" id="tabTrades" aria-selected="false" aria-controls="viewTrades">Real trades</button>
   <button type="button" role="tab" id="tabDex" aria-selected="false" aria-controls="viewDex">Itemdex</button>
+  <button type="button" role="tab" id="tabMake" aria-selected="false" aria-controls="viewMake">Combine</button>
   <button type="button" role="tab" id="tabMore" aria-selected="false" aria-controls="viewMore">More</button>
 </div>
 <div id="viewScreener" role="tabpanel" aria-labelledby="tabScreener" style="display:grid;gap:18px">
@@ -423,6 +430,12 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
   </div>
   <div class="dexinfo" id="dexInfo" role="status" hidden></div>
 </section>
+<section id="viewMake" role="tabpanel" aria-labelledby="tabMake" style="display:grid;gap:14px" hidden>
+  <div class="panel" style="display:grid;gap:10px;padding:14px">
+    <p class="note" id="mkNote">Loading prices…</p>
+    <div id="mkBody" style="display:grid;gap:10px"></div>
+  </div>
+</section>
 <section id="viewMore" role="tabpanel" aria-labelledby="tabMore" style="display:grid;gap:14px" hidden>
 <details class="panel more">
   <summary>All ranked items</summary>
@@ -460,6 +473,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261226a"></script>
 <script src="tools/trades.js?v=20261226g"></script>
+<script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
 const HCB = "https://prices.runescape.wiki/api/v2/osrs-hc/", MAIN = "https://prices.runescape.wiki/api/v2/osrs/";
@@ -721,7 +735,7 @@ function sharedSet(store, value) {
 // or when a change from here never arrived (sent offline); true when the file brought a newer copy
 // a browser's own copy joined with the shared one, the first time it shares (so one device doesn't wipe the other's)
 function sharedMerge(store, a, b) {
-  if (store === "dismissed") { const o = { offers: Object.assign({}, a.offers, b.offers), items: Object.assign({}, a.items), craftOff: Object.assign({}, a.craftOff, b.craftOff) };
+  if (store === "dismissed") { const o = { offers: Object.assign({}, a.offers, b.offers), items: Object.assign({}, a.items), craftOff: Object.assign({}, a.craftOff, b.craftOff), making: Object.assign({}, a.making, b.making) };
     for (const [k, v] of Object.entries(b.items || {})) o.items[k] = Math.max(v, o.items[k] || 0); return o; }
   const out = (Array.isArray(a) ? a : []).map((x) => Object.assign({}, x));
   for (const x of Array.isArray(b) ? b : []) { const y = out.find((q) => q.w === x.w && String(q.id) === String(x.id));
@@ -845,7 +859,8 @@ function renderPicks() {
     if (WORLD === "hc" && RT.open && RT.accounts && RT.accounts.length) {
       const accts = RT.accounts, acctOf = (o) => o.acct || accts[0], cashBy = acctCash(), taken = new Set(RT.open.map((o) => String(o.id)));
       const trainP = trainingNow(RT.open, RT.heldParts || null, acctOf); for (const t of Object.values(trainP)) for (const id of t.recipe.ins.concat(t.recipe.out)) taken.add(id);
-      const isTrainP = (o) => o.buy && trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id));
+      const makeP = makingNow(); for (const l of Object.values(makeP)) for (const r of l) { taken.add(String(r.outId)); for (const x of r.ins) taken.add(String(x.id)); }
+      const isTrainP = (o) => o.buy && ((trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id))) || !!makingPart(makeP, acctOf(o), o.id));
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
       RT.planBy = {}; const all = [], banks = [];
@@ -1212,7 +1227,7 @@ function renderAll() {
   $("cashHint").textContent = cashVal() ? "= " + full(cashVal()) + " gp" : "type an amount, e.g. 250k or 1.5m";
   $("setSum").textContent = "Settings · " + $("buySlots").value + " buy slots · " + shareVal() + "% share";
   if (!D.map || !D.five.size) return; makeEngine(); rows = E.analyse(); all = E.all; combos = E.combos; D.nat = E.nat;
-  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); try { if (!DEX.order) renderDex(); } catch (e) { /* the grid is extra */ } }
+  alchData = E.alchRows(amount($("amax").value)); decRows = E.decant(); setRows = E.itemSets(); renderMarket(); renderPicks(); sendView(); renderOffers(); renderLookup(); renderTable(); renderAlch(); renderMake(); try { if (!DEX.order) renderDex(); } catch (e) { /* the grid is extra */ } }
 
 function buildWeights() {
   const g = $("wgrid"); g.innerHTML = "";
@@ -1545,19 +1560,62 @@ $("refreshBtn").addEventListener("click", () => load(false));
 load(true);
 // ---- views: Screener / Real trades (Dec 7) ----
 function showView(v) {
-  const t = v === "trades", mo = v === "more", dx = v === "dex";
-  $("tabScreener").setAttribute("aria-selected", String(!t && !mo && !dx)); $("tabDex").setAttribute("aria-selected", String(dx)); $("tabTrades").setAttribute("aria-selected", String(t)); $("tabMore").setAttribute("aria-selected", String(mo));
-  $("viewScreener").hidden = t || mo || dx; $("viewDex").hidden = !dx; $("viewTrades").hidden = !t; $("viewMore").hidden = !mo;
-  try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : dx ? "#dex" : location.pathname + location.search); } catch (e) {}
+  const t = v === "trades", mo = v === "more", dx = v === "dex", mk = v === "make";
+  $("tabScreener").setAttribute("aria-selected", String(!t && !mo && !dx && !mk)); $("tabMake").setAttribute("aria-selected", String(mk)); $("tabDex").setAttribute("aria-selected", String(dx)); $("tabTrades").setAttribute("aria-selected", String(t)); $("tabMore").setAttribute("aria-selected", String(mo));
+  $("viewScreener").hidden = t || mo || dx || mk; $("viewMake").hidden = !mk; $("viewDex").hidden = !dx; $("viewTrades").hidden = !t; $("viewMore").hidden = !mo;
+  try { history.replaceState(null, "", t ? "#trades" : mo ? "#more" : dx ? "#dex" : mk ? "#combine" : location.pathname + location.search); } catch (e) {}
   if (t && RT.offers && $("rtNote").textContent.startsWith("Demo")) RT.offers = null;
   if (t) rtLoad(false);
   if (dx) { DEX.order = null; renderDex(); }
+  if (mk) renderMake();
 }
 $("tabScreener").addEventListener("click", () => showView("screener"));
 $("tabTrades").addEventListener("click", () => showView("trades"));
 $("tabMore").addEventListener("click", () => showView("more"));
 $("tabDex").addEventListener("click", () => showView("dex"));
+$("tabMake").addEventListener("click", () => showView("make"));
 
+// ---- Combine (Dec 26, Sam: "is there good money to be made in combining items ... which I have skills for", then "yeh" to
+// adding them here): Combine.RECIPES at the last 24 hours' prices. An account marked as making one (dismissed().making,
+// { "account|key": when, or 0 when stopped }, shared) keeps its parts: no cancel, switch or list advice for them, and the
+// parts and the finished item stay out of every account's flip picks ----
+const MAKE = { n: {}, skills: null, at: 0, idx: null };
+function makeRecipes() { if (!D.map) return []; if (!MAKE.idx || MAKE.map !== D.map) { MAKE.map = D.map; MAKE.idx = Combine.indexed(D.map); } return MAKE.idx; }
+function makingNow() { const m = dismissed().making || {}, out = {}; for (const k in m) if (m[k]) { const i = k.lastIndexOf("|"), r = makeRecipes().find((x) => x.key === k.slice(i + 1)); if (r) (out[k.slice(0, i)] = out[k.slice(0, i)] || []).push(r); } return out; }
+const makingPart = (making, acct, id) => (making[acct] || []).find((r) => r.ins.some((p) => String(p.id) === String(id))) || null;
+async function makeSkills() {
+  if (MAKE.at > Date.now() - 1800e3) return; MAKE.at = Date.now();
+  try { MAKE.skills = (await get(BT + "cache/hiscores.json")).accounts || null; renderMake(); } catch (e) { MAKE.at = Date.now() - 1740e3; }
+}
+function renderMake() {
+  if ($("viewMake").hidden) return;
+  const body = $("mkBody"), note = $("mkNote"); if (WORLD !== "hc") { note.textContent = "Combining is worked out for the Hardcore worlds only."; body.textContent = ""; return; }
+  if (!D.map || !D.hour.size) { note.textContent = "Loading prices…"; return; } makeSkills();
+  const accts = (RT.accounts && RT.accounts.length ? RT.accounts : Trades.TRACKED), making = makingNow(), blocks = [...D.hour.entries()].sort((a, b) => b[0] - a[0]).slice(0, 24).map((x) => x[1]);
+  note.textContent = "Buy the parts, put them together, sell the result. Middle prices of the last 24 hours; the big number is a typical profit. Tap an account once it's making one, and its parts are left alone on the board.";
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, sg = (v) => (v > 0 ? "+" : "") + gp(v);
+  const rows = makeRecipes().map((r) => { const p = Combine.price(r, blocks, D.latest); return p && Object.assign(p, { who: r.lvl && !MAKE.skills ? { can: [], best: null, wait: true } : Combine.whoCan(r, accts, MAKE.skills) }); }).filter(Boolean);
+  // best first: a typical profit on a quarter of the day's trade, with at most an hour's making
+  const worth = (p) => p.typical * Math.min(Math.max(1, p.perDay * 0.25), p.r.rate || Infinity);
+  const groups = [["Any account", (p) => !p.r.lvl], ["Needs a skill you have", (p) => p.r.lvl && (p.who.can.length || p.who.wait)], ["Not yet", (p) => p.r.lvl && !p.who.can.length && !p.who.wait]];
+  body.textContent = "";
+  for (const [title, f] of groups) { const l = rows.filter(f).sort((a, b) => worth(b) - worth(a)); if (!l.length) continue;
+    body.appendChild(el("h3", "mkh", title)); const grid = body.appendChild(el("div", "mkgrid"));
+    for (const p of l) { const r = p.r, on = accts.filter((a) => (making[a] || []).includes(r)), unit = p.cost < 100000 ? Math.max(1, Math.min(Math.floor(p.perDay / 4) || 1, Math.pow(10, Math.max(0, Math.floor(Math.log10(500000 / p.cost)))))) : 1, n = MAKE.n[r.key] || unit;
+      const c = grid.appendChild(el("div", "mk" + (on.length ? " on" : "") + (title === "Not yet" ? " no" : ""))), top = c.appendChild(el("div", "top"));
+      top.append(picName({ id: r.outId, name: r.out }), el("span", "pf " + (p.typical > 0 ? "pos" : "neg"), sg(p.typical * n) + " (" + pct(p.typical / p.cost, 1) + ")"));
+      const line = (pt, txt, cls) => { const x = c.appendChild(el("div", "ln" + (cls || ""))); x.append(pt, actText(el("span", "q"), txt)); return x; };
+      for (const x of p.parts) line(picName({ id: x.id, name: x.name }), "Buy " + QP(x.q * n, x.r.lo));
+      line(el("span", "", "Then sell"), QP(r.n * n, p.out.hi), " sell");
+      c.appendChild(el("p", "note", "Costs " + gp(p.cost * n) + ". At exactly these prices: " + sg(p.patient * n) + ". " + (p.old ? "Hardly trades: prices may be old. " : "Enough parts trade for about " + p.perDay.toLocaleString("en-GB") + " a day. ") + (r.note || "")));
+      if (r.lvl) { const nm_ = r.lvl[0][0].toUpperCase() + r.lvl[0].slice(1), b = p.who.best; c.appendChild(el("p", "note", "Needs " + nm_ + " " + r.lvl[1] + (p.who.wait ? "" : b && b.level ? ": " + b.acct + " has " + b.level : ""))); }
+      for (const a of on) { const h = (RT.heldParts || {})[a] || {}, st = r.ins.map((x) => { const have = h[x.id] || 0, bid = (RT.open || []).filter((o) => o.buy && (o.acct || accts[0]) === a && String(o.id) === String(x.id)).reduce((t, o) => t + Math.max(0, (o.asked || 0) - (o.qty || 0)), 0); return { x, have, bid }; });
+        const ready = Math.min(...st.map((z) => Math.floor(z.have / z.x.q))), q = el("p", "note"); q.append(acctBadge(a) || a, " " + (ready > 0 ? "Ready to make " + ready.toLocaleString("en-GB") + ". " : "") + "Has " + st.map((z) => z.x.name + " " + z.have.toLocaleString("en-GB") + (z.bid ? " (+" + z.bid.toLocaleString("en-GB") + " on offer)" : "")).join(", ")); c.appendChild(q); }
+      const ft = c.appendChild(el("div", "ft")), bt = (t, lab, fn, pr) => { const b = el("button", "lockbtn"); b.type = "button"; if (typeof t === "string") b.textContent = t; else b.appendChild(t); b.setAttribute("aria-label", lab); if (pr != null) b.setAttribute("aria-pressed", String(pr)); b.addEventListener("click", fn); ft.appendChild(b); return b; };
+      bt("−", "Fewer " + r.out, () => { MAKE.n[r.key] = Math.max(unit, n - unit); renderMake(); }); ft.appendChild(el("span", "", "Make " + (r.n * n).toLocaleString("en-GB"))); bt("+", "More " + r.out, () => { MAKE.n[r.key] = n + unit; renderMake(); });
+      if (p.who.can.length && rtKey()) { ft.appendChild(el("span", "note", "Making on")); for (const a of accts.filter((x) => p.who.can.includes(x))) { const is = on.includes(a); bt(acctBadge(a) || a, (is ? "Stop making " : "Making ") + r.out + " on " + a, () => { const d = dismissed(); d.making = Object.assign({}, d.making, { [a + "|" + r.key]: is ? 0 : Math.round(Date.now() / 1000) }); setDismissed(d); renderPicks(); renderOffers(); renderMake(); }, is); } }
+    } }
+}
 // ---- Itemdex (Dec 25, Sam: "a pokedex page with a big grid of all the items (just their pictures) with indications of where
 // we have owned the item or not ... as well as a way to see new items added recently"): every tradeable item in the game's
 // own order; New lists the last 14 days' first-time items by day ----
@@ -1576,7 +1634,7 @@ function dexDress(b, x, now) {
 async function renderDex() {
   if ($("viewDex").hidden) return;
   if (!D.map) { $("dexOf").textContent = "loading the items…"; try { await loadMapping(); } catch (e) { $("dexOf").textContent = "couldn't load the item list, try again in a minute"; return; } }
-  const now = Date.now() / 1000, home = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], own = DEX.own = Trades.ownedOf(RT.offers || [], home);
+  const now = Date.now() / 1000, home = (RT.accounts && RT.accounts[0]) || Trades.TRACKED[0], own = DEX.own = Trades.ownedOf(RT.plain || RT.offers || [], home);
   // the most traded first (gp over the last 24 hours); worked out when the tab opens or a filter is tapped, not each
   // minute, so the pictures don't move about while he looks. In item order until the prices are in
   if (E && !DEX.order) { const v = DEX.val = Trades.tradedValue(D.hour.values()); DEX.order = Object.keys(D.map).sort((a, b) => (v[b] || 0) - (v[a] || 0) || a - b); DEX.rank = new Map(DEX.order.map((id, i) => [id, i + 1])); }
@@ -1926,9 +1984,9 @@ function renderOffers() {
       + RT.open.filter((o) => !o.buy && acctOf(o) === a && String(o.id) === r.out).reduce((t, o) => t + Math.max(0, o.asked - o.qty), 0);
     if (made) for (const id of r.ins) if (heldBy[a][id]) heldBy[a][id] = Math.max(0, heldBy[a][id] - made); }
   RT.heldParts = heldBy;
-  const trainAny = trainingNow(RT.open, heldBy, acctOf, true);
+  const making = makingNow(), trainAny = trainingNow(RT.open, heldBy, acctOf, true);
   const train = trainingNow(RT.open, heldBy, acctOf), trainOf = (acct, id) => train[acct] && train[acct].recipe.ins.includes(String(id)) ? train[acct] : null;
-  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id));
+  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id) && !makingPart(making, x.acct, x.id));
   const nm = (id, n) => (D.map && D.map[id] && D.map[id].n) || n || "Item " + id;
   const ago = (t) => t ? hrs((now - t) / 3600) : "–";
   // Dec 17 (Sam): estimated fill from the market's trades since each account's last sync (Trades.estFill)
@@ -1947,7 +2005,7 @@ function renderOffers() {
     // Dec 17 (Sam): with each account's own plan, a switch takes that account's next pick (planned with the cash the
     // switch frees); a cancel with a pick left becomes a switch to it
     const ef = isDisO(o) ? null : estOf(o), done = Trades.estDone(o, ef), eo = Trades.asFilled(o, ef), blue = eo.qty - (o.qty || 0);
-    const q = queue && queue[acctOf(o)], cand = queue ? (o.buy && !done && q && q.length ? q[0] : null) : done ? null : free[fi] || null;
+    const q = queue && queue[acctOf(o)], cand = o.buy && makingPart(making, acctOf(o), o.id) ? null : queue ? (o.buy && !done && q && q.length ? q[0] : null) : done ? null : free[fi] || null;
     let adv = isDisO(o) ? { act: "keep", text: "Dismissed as not for flipping" } : done ? { act: "keep", text: "" } : Trades.adviseOffer(eo, E.all[o.id] || null, now, cand, (p, id) => net(p, id), Trades.ruleFor(WORLD));
     // Dec 17 (Sam): a probably-finished offer says what's next: list what was bought (at the screenshot's list price), or
     // buy the account's next pick with what was sold
@@ -1990,8 +2048,12 @@ function renderOffers() {
       label = gap > 0 ? "Crafting " + r.name + ": buy " + gap.toLocaleString("en-GB") + " more " + nm(o.id) + " to match" : "Crafting " + r.name;
       cls = gap > 0 ? "adj" : "train"; newP = null; alt = null;
     }
+    // Dec 26: a part of something the account is making (Combine tab): kept, whatever the flip advice
+    const mkr = o.buy && !tr && !isDisO(o) ? makingPart(making, acctOf(o), o.id) : null;
+    if (mkr) { trWhy = "For making " + mkr.out + " (Combine tab): " + mkr.ins.map((p) => p.name).join(" + ") + ". Kept until you turn that off there."; adv = { act: "keep", text: "" }; alt = null; newP = null;
+      label = done ? "Probably bought: keep for " + mkr.out : "For " + mkr.out; short = done ? "Bought? Keep for " + mkr.out : "For " + mkr.out; cls = done ? "ok" : "train"; }
     const shotWhy = o.fromShot ? "From your screenshot at " + new Date(o.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (o.approx ? " (price read as shown in the game, e.g. 464.3K)" : "") + ". " : "";
-    offs.push({ o, eo, blue, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, why: shotWhy + (tr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, canTrain: !tr && o.buy && !!trainAny[acctOf(o)] && trainAny[acctOf(o)].recipe.ins.includes(String(o.id)), small,
+    offs.push({ o, eo, blue, acct: acctOf(o), name: nm(o.id, o.name), label, short, cls, price: newP, alt, ef, act: adv.act, done, listAt, make: mkr ? mkr.out : null, why: shotWhy + (tr || mkr ? trWhy : efWhy + adv.text), dis: isDisO(o) && !tr, train: !!tr, canTrain: !tr && o.buy && !!trainAny[acctOf(o)] && trainAny[acctOf(o)].recipe.ins.includes(String(o.id)), small,
       when: o.buy ? "bid " + ago(o.start) + " ago" : "listed " + ago(o.start) + " ago" + (o.heldSince ? ", held " + ago(o.heldSince) : ""),
       undo: (d) => { const k = Trades.offerKey(o); delete d.offers[o.uuid]; for (const u of Object.keys(d.offers)) if (k && (u === k || Trades.offerKey(u) === k)) delete d.offers[u]; },
       set: (d) => { d.offers[o.uuid] = Math.floor(now); const k = Trades.offerKey(o); if (k) d.offers[k] = Math.floor(now); } });
@@ -2487,7 +2549,9 @@ function doneOf(x, si, acct) {
   // Dec 24: the blue part counts as filled here too (x.eo), except when the whole offer is done, where all the rest is added
   const o = x.done ? x.o : x.eo || x.o, blue = x.done ? 0 : x.blue || 0, left = Math.max(0, (o.asked || 0) - (o.qty || 0)), n = (v) => v.toLocaleString("en-GB");
   if (x.cls === "dis" || x.train) return null;   // Dec 21: parts bought for Crafting have no flip step to mark done
+  if (x.make && !x.done) return null;
   if (x.done) {
+    if (x.make) return { label: "Done: collected, kept for " + x.make, slot: null, msg: "bought " + x.name + " for " + x.make, cash: 0 };
     if (o.buy) return x.listAt ? { label: "Done: listed " + QP(o.asked, x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "listed " + x.name + " · " + QP(o.asked, x.listAt), cash: 0 } : null;
     // Dec 19 (Sam: "assume that all confirmed partial sells have been collected and partial buys items too and are
     // inventory. General rule"): what had sold when last seen is already in the coin stack, so only the rest is added
@@ -2564,7 +2628,8 @@ function rtCombine() {
   const a = Trades.allTrades(RT.base || [], RT.vanished || [], Trades.buyersFromHours(RT.gapSeries, gapMemo(), Date.now() / 1000), rtEditLines()); gapMemoSave();
   RT.ended = a.ended; RT.hiddenOffers = a.hiddenOffers; RT.assumed = a.assumed; RT.added = a.added;
   RT.endedParts = Trades.applyEdits(rtEditLines()).ended;   // part-filled offers a History row showed to have stopped there
-  return Trades.dropShotDupes(a.offers, RT.endedParts);
+  // Dec 26: something made from parts and sold (Combine) has its parts' cost as its buy
+  const plain = RT.plain = Trades.dropShotDupes(a.offers, RT.endedParts); try { return Combine.withMade(plain, RT.open, makeRecipes(), Trades.flipsOf); } catch (e) { return plain; }
 }
 function rtEdit(op, fields) {
   const key = rtKey(), demo = location.hash === "#trades-demo";   // the demo's edits stay on this page
@@ -2630,11 +2695,11 @@ function rtTape() {
     el.appendChild(row);
     if (RT.tapeOpen !== o.uuid) continue;
     const m = mk("div", "tmore"), when = (v) => dayOf(v) + " " + hm(v);
-    m.appendChild(mk("span", "", "Bought " + x.buys.map((b) => QP(b.qty, b.price) + " (" + when(b.at) + ")").join(", ") + ". Sold for " + gp(x.qty * o.price) + " in all."
+    m.appendChild(mk("span", "", "Bought " + x.buys.map((b) => { const m0 = byId.get(b.uuid); return QP(b.qty, b.price) + (m0 && m0.made ? " (made from " + m0.from.join(" + ") + ", at what they cost)" : " (" + when(b.at) + ")"); }).join(", ") + ". Sold for " + gp(x.qty * o.price) + " in all."
       + (x.rest ? " " + x.rest.toLocaleString("en-GB") + " more in this sale had no buy tracked, so they aren't counted here." : "")
       + (o.done ? " Logged when Done was pressed" + (o.who && o.who !== "page" ? " by " + o.who : "") + "." : o.manual ? " Sale added" + (o.who ? " by " + o.who : "") + "." : o.assumed ? (o.confirmed ? " The sale wasn't recorded; you said it sold." : " The sale wasn't recorded, but buyers paid this price while the listing went, so it's counted as sold.") : "")));
     m.appendChild(btn(o.assumed ? "It didn't sell" : o.manual ? "Remove sale" : "Hide sale", () => rtEdit(...undoOf(o))));
-    for (const id of new Set(x.buys.map((b) => b.uuid))) { const b = byId.get(id); if (b) m.appendChild(btn((b.manual ? "Remove buy" : "Hide buy") + (x.buys.length > 1 ? " (" + QP(b.qty, b.price) + ")" : ""), () => rtEdit(...undoOf(b)))); }
+    for (const id of new Set(x.buys.map((b) => b.uuid))) { const b = byId.get(id); if (b && !b.made) m.appendChild(btn((b.manual ? "Remove buy" : "Hide buy") + (x.buys.length > 1 ? " (" + QP(b.qty, b.price) + ")" : ""), () => rtEdit(...undoOf(b)))); }
     el.appendChild(m);
   }
   // trades hidden as wrong, behind one line, so a hide can be undone
@@ -2776,7 +2841,7 @@ function rtDemo() {
   RT.offers = rtCombine(); RT.at = Date.now(); $("rtKeyBox").hidden = true; $("rtNote").textContent = "Demo: made-up trades.";
   $("tabScreener").setAttribute("aria-selected", "false"); $("tabTrades").setAttribute("aria-selected", "true"); $("viewScreener").hidden = true; $("viewTrades").hidden = false; rtRender();
 }
-if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#dex") showView("dex"); else if (location.hash === "#trades-demo") rtDemo();
+if (location.hash === "#trades") showView("trades"); else if (location.hash === "#more") showView("more"); else if (location.hash === "#dex") showView("dex"); else if (location.hash === "#combine") showView("make"); else if (location.hash === "#trades-demo") rtDemo();
 setInterval(() => { if (!document.hidden && rtKey()) rtLoad(true); }, 60000);
 setInterval(() => { if (!document.hidden) rtDinkCheck(); }, 15000);   // Dec 12: Dink's messages, within seconds   // Dec 8: every minute (was 5, Trades tab only), for the 1-minute RuneLite sync and Edd's offers
 // Dec 17 (Sam): the last saved offers first (estimated fills are worked out afresh from the latest prices), then the real load

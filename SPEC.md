@@ -1327,3 +1327,9 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   and coins are read in several cuts of their colour, by vote (238 read as 236, 1488K as 1438K, 5628K as 5623K). A
   part-filled buy takes the exact amount from the bag's stack of about that size (GEShot.bagStacks); the bar's ends count.
 - Dec 26: Done pressed twice on one offer (RuneLite put it back) counts once (settleDone).
+- Dec 26 (Sam: "is there good money to be made in combining items ... which I have skills for" · "yeh" to adding them):
+  the Combine tab (tools/combine.js, #combine): 11 things made from bought parts, priced on the last 24 hourly blocks (typical =
+  middle prices both ways; patient = parts at the low side, sale at the high side; perDay = the scarcest item's trade), grouped
+  by whether an account has the skill (cache/hiscores.json). dismissed().making { "account|key": when or 0 } marks an account as
+  making one: its parts get no cancel/switch/list advice and stay out of flip picks. A made item sold or listed with no buy
+  takes its parts' cost (Combine.withMade), so the log has the profit of the whole thing, within one account as always.
