@@ -388,6 +388,14 @@ function engine(S, O) {
         const Q2 = sizeQ(P.buy); if (Q2 !== Q) { Q = Q2; P = prices(Q); }
         Q = Math.max(0, Math.min(Q, Math.floor(budget / P.buy)));
       }
+      // Dec 27 (Sam: "got caught out by a red chinchompa pump", 3,413 bought at 1,001, usually ~870): the bid against the
+      // item's usual price, the middle of its hourly sellers' prices from 24h to 4h ago. At 8%+ above it a pick is as good on
+      // average but loses over 5% four times as often (17% v 4%; a third of them past 20%), so it's bought at half size.
+      // Hardcore only (settings pumpHalf: the share above, 0 off)
+      const PH = O.pumpHalf !== undefined ? O.pumpHalf : isMain() ? 0 : 0.08, usualP = [];
+      if (PH) for (const [t, b] of hoursE) { const x = t <= C.lastFive - 5 * 3600 ? b[id] : null; if (x && x.avgLowPrice && x.lowPriceVolume !== 0) usualP.push(x.avgLowPrice); }
+      const usual = usualP.length >= 5 ? median(usualP) : null, pump = usual && P.buy > usual * (1 + PH) && P.buy - usual >= 5 ? P.buy / usual - 1 : 0;
+      if (pump && !forceQ && Q > 1) { Q = Math.floor(Q / 2); P = prices(Q); }
       const { wb, ws, ibuy, isell, buy, sell } = P;
       const anchored = wb < nowLo || ws > nowHi;
       const conv = fee(id, ref), margin = net(sell, id) - conv - buy, roi = (net(isell, id) - conv - ibuy) / ibuy;
@@ -421,7 +429,8 @@ function engine(S, O) {
         // factor 11 uses hours in which both sides traded, and needs 8 of them (spec change 8)
         trend: mids2.length >= 8 ? (mean(mids2.slice(-4)) - mean(mids2.slice(0, 4))) / mean(mids2.slice(0, 4)) : null,
         bal: VH / VL, liq: Math.min(VL, VH) * ref, nowMargin: net(curHi, id) - conv - curLo, nowRoi: (net(curHi, id) - conv - curLo) / curLo, taxEach: tax(sell, id), conv, curHi, curLo, lastHi: L.high, lastHiAt: L.highTime, jump, jumpDown: !!jump && (curHi + curLo) / 2 < (medHi4 + medLo4) / 2, medHi4, medLo4, hHi, hLo, crash, swing, p4h: fillQ * evMargin, cost: Q * buy, vol, sigma, msig: adjMargin / sigma, slope, slope6, slopeWin, drift6, holdH, drift, adjMargin, sellH, pSell, exitIfNot, unwind, evMargin, entry: (ibuy - L.low) / sigma, margin24, cons: margin24 != null && margin > 0 ? Math.min(2, Math.max(-1, margin24 / margin)) : null,
-        z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, chips: [] };
+        z: s24 && m24 ? (ref - m24) / s24 : null, zBasis: "24h", gap: mainRef && !isMain() ? ref / mainRef - 1 : null, mainRef, hist: mids, age, usual, pump, chips: [] };
+      if (pump) r.chips.push([pump > 0.2 ? "bad" : "warn", Math.round(100 * pump) + "% above its usual price: half size"]);
       if (sdHi && medHi && (isell - medHi) / sdHi > 2) { r.spike = 1; r.chips.push(["bad", "sell spike"]); }
       if (jump) r.chips.push(["bad", (curHi + curLo) / 2 > (medHi4 + medLo4) / 2 ? "jumped up in the last hour" : "dropped in the last hour"]);
       else if (L.high - isell > 2 * sigma && now - L.highTime < 1800) r.chips.push(["warn", "latest sell above range"]);

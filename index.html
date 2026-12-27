@@ -78,6 +78,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .tabs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 2px; }
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
 @media (max-width: 480px) { .tabs button { font-size: .82rem; padding: 0 2px; } }
+.geslot .gpump { font-size: .72rem; color: #ffb35c; line-height: 1.2; }
 /* Combine (Dec 26) */
 .mkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; } .mkh { margin: 6px 0 0; font: 600 1.05rem var(--body); }
 .mk { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; } .mk.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .mk.no { opacity: .72; }
@@ -469,7 +470,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261227a"></script>
+<script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261226b"></script>
 <script src="tools/trades.js?v=20261226g"></script>
@@ -2106,6 +2107,7 @@ function renderOffers() {
         const n = nexts.shift();
         b.classList.add("st-empty");
         if (n) { b.appendChild(mk("span", "gside", "Empty: buy")); b.appendChild(itemPic(n.id, "gpic")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(actText(mk("span", "gact gnext"), QP(n.q, n.buy))); b._next = n;
+          const pu = E.all[n.id] && E.all[n.id].pump; if (pu) b.appendChild(mk("span", "gpump", "Pumped: " + Math.round(100 * pu) + "% above usual"));   // Dec 27
           b.setAttribute("aria-label", "Empty slot. Next: buy " + n.name + ", quantity " + n.q + ", price " + n.buy + " each"); }
         else if (accts.length > 1 && acctCash()[a] == null) { b.appendChild(mk("span", "gempty", "Enter " + a + "'s cash above for a pick")); b.setAttribute("aria-label", "Empty slot: enter this account's cash for a pick"); }
         else { b.appendChild(mk("span", "gempty", "Empty: no good pick for the cash now")); b.setAttribute("aria-label", "Empty slot: no good pick for the cash now"); }

@@ -278,3 +278,11 @@ test("Dec 27: a short dip doesn't hold the list price under what buyers have pai
   const F = market({ 1: { low: 12600, high: 12900, blockHigh: (k) => k < 7 ? 12900 : 13400, vol: 100, limit: 2000 } });   // falling: as before
   const f = (o) => { const E = Core.engine(F, Object.assign({}, SETTINGS, o)); E.analyse(); return E.all[1].sell; }; assert.equal(f({}), f({ recentHi: 0 }));
 });
+
+test("Dec 27: an item well above its usual price is bought at half size (Red chinchompa)", () => {
+  const S = market({ 1: { low: 1000, high: 1080, vol: 2000, limit: 7000, hourLow: (k) => k < 4 ? 1000 : 870, hourHigh: (k) => k < 4 ? 1080 : 895 } });
+  const r = (o) => { const E = Core.engine(S, Object.assign({}, SETTINGS, { cash: 20e6 }, o)); E.analyse(); return E.all[1]; };
+  const off = r({ pumpHalf: 0 }), on = r({}); assert.equal(off.pump, 0); assert.ok(Math.abs(on.pump - 0.15) < 0.01); assert.equal(on.Q, Math.floor(off.Q / 2));
+  assert.ok(on.chips.some((c) => /15% above its usual price/.test(c[1])));
+  const N = market({ 1: { low: 1000, high: 1080, vol: 2000, limit: 7000 } }), n = Core.engine(N, Object.assign({}, SETTINGS, { cash: 20e6 })); n.analyse(); assert.equal(n.all[1].pump, 0);
+});

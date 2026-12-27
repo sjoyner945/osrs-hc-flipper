@@ -1339,3 +1339,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Hourly, 21-27 Dec, stock listed for 2h, all trades at the price: better in 3,241 of 3,577 raised cases, worse in 140, +4.7 to
   +6.2% a listing (75% sold in 2h, was 80%). Lowering the same way: -4%, not used. Whole game, 21 one-day starts, 2 accounts:
   10m each 3.75m -> 3.82m, 20m each 4.36m -> 4.48m a day (at half the trades 2.10 -> 2.13, 2.34 -> 2.34).
+- Dec 27 (Sam: "Got caught out by a red chinchompa pump": 3,413 at 1,001 with the usual ~870, dumped to 859 at 10:30): core.js
+  pumpHalf: a bid 8%+ above the item's usual price (middle of the hourly sellers' prices 24h to 4h ago) is sized at half, with a
+  chip and "Pumped" on the board. 21-27 Dec, top-60 picks held up to 4h: lost over 5%: 4% of those under 8% up, 17-20% at 8-20%,
+  ~30% past 20%; average return much the same. Whole game, 22 one-day starts, 2 accounts, none -> half: 10m 3.81 -> 4.00, at half
+  the trades 2.13 -> 2.31; 20m 4.46 -> 4.49, 2.33 -> 2.41; worst day better in all four. Skipping them or a third size: mixed.
