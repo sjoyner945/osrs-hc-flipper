@@ -251,7 +251,7 @@ function engine(S, O) {
       for (const [t, b] of C.fiveE) { const x = b[id]; if (!x) continue;
         const vl = (x.lowPriceVolume || 0) * wL(t), vh = (x.highPriceVolume || 0) * wH(t);
         if (x.avgLowPrice && vl > 0) { lo.push([x.avgLowPrice, vl]); VL += vl; loT.push([t, x.avgLowPrice]); }
-        if (x.avgHighPrice && vh > 0) { hi.push([x.avgHighPrice, vh]); VH += vh; hiT.push([t, x.avgHighPrice]); } }
+        if (x.avgHighPrice && vh > 0) { hi.push([x.avgHighPrice, vh]); VH += vh; hiT.push([t, x.avgHighPrice, vh]); } }
       loT.sort((a, b) => a[0] - b[0]); hiT.sort((a, b) => a[0] - b[0]);
       if (!lo.length || !hi.length) return null;
       const mids = [], mids2 = [], highs = [], hHi = [], hLo = []; let sh = 0, sv = 0, lh = 0, lv = 0;
@@ -299,6 +299,12 @@ function engine(S, O) {
       const flat = (arr) => { const xs = arr.slice(-3); if (xs.length < 3 || xs[0][0] < C.lastFive - 2700) return null;
         const ps = xs.map((x) => x[1]), lo_ = Math.min(...ps), hi_ = Math.max(...ps); return hi_ - lo_ <= Math.max(1, 0.002 * hi_) ? median(ps) : null; };
       if (O.flipLevel) { const fl = flat(loT), fh = flat(hiT); if (fl != null) mkt = fl; if (fh != null) mktHi = fh; }
+      // Dec 27 (Sam, Prayer potion(4): "This list price looks clearly wrong", list 13,021 under a 13,167 bid: ten minutes at
+      // 12,508 held the past hour's average down after buyers had paid 13,300-13,405 for half an hour): when the middle of
+      // the last 30 minutes' buyers' prices (3+ windows, 15%+ of the hour's volume) is over 0.3% above the hour's average, it
+      // is the buyers' market. Only upward: downward sold for less (SPEC Dec 27). Hardcore only (settings recentHi: 0 off)
+      const RH = O.recentHi !== undefined ? O.recentHi : isMain() ? 0 : 0.003, rec30 = RH ? hiT.filter((x) => x[0] > C.lastFive - 1800) : [];
+      if (rec30.length >= 3 && rec30.reduce((q, x) => q + x[2], 0) >= 0.15 * rhv) { const m30 = median(rec30.map((x) => x[1])); if (m30 > mktHi * (1 + RH)) mktHi = m30; }
       // test (settings decay, Dec 16, Sam: "assume buy and sell prices converge to a mid point over a four hour period"):
       // a side that hasn't traded lately is pulled toward the middle of the two latest prices, all the way after 4 hours
       if (O.decay) { const lastL = loT.length ? loT[loT.length - 1] : null, lastH = hiT.length ? hiT[hiT.length - 1] : null;

@@ -270,3 +270,11 @@ test("Dec 23: accounts with 12m or more use their own weights at checks of 2 hou
   assert.ok(Array.isArray(E.makePlan({ cash: 1e6, slots: 2, capBase: 1e6, items: true, weights: Core.bankWeights("hc", 1, 20e6) }).picks));
   for (const r of rows) { const s = Core.scoreWith(r, w); assert.ok(s >= 0 && s <= 100); }
 });
+
+test("Dec 27: a short dip doesn't hold the list price under what buyers have paid for the last half hour (Prayer potion(4))", () => {
+  const hi = (k) => k < 7 ? 13400 : k < 10 ? 12508 : 13000, S = market({ 1: { low: 12600, high: 13400, blockHigh: hi, vol: 100, limit: 2000 } });
+  const sell = (o) => { const E = Core.engine(S, Object.assign({}, SETTINGS, o)); E.analyse(); return E.all[1].sell; };
+  assert.ok(sell({ recentHi: 0 }) < 13200); assert.ok(sell({}) > sell({ recentHi: 0 }) + 100);
+  const F = market({ 1: { low: 12600, high: 12900, blockHigh: (k) => k < 7 ? 12900 : 13400, vol: 100, limit: 2000 } });   // falling: as before
+  const f = (o) => { const E = Core.engine(F, Object.assign({}, SETTINGS, o)); E.analyse(); return E.all[1].sell; }; assert.equal(f({}), f({ recentHi: 0 }));
+});

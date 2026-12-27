@@ -1334,3 +1334,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   making one: its parts get no cancel/switch/list advice and stay out of flip picks. A made item sold or listed with no buy
   takes its parts' cost (Combine.withMade), so the log has the profit of the whole thing, within one account as always.
 - Dec 26 (21:32 screenshots): a History row cut by the bottom edge is left out a little sooner (Coal read as 1 for 1,738,840); white coins on a light background (6286K read as 6206K).
+- Dec 27 (Sam: "This list price looks clearly wrong", Prayer potion(4) list 13,021 under a 13,167 bid): core.js recentHi: when
+  buyers have paid over 0.3% more in the last 30 minutes than the past hour's average, that middle price is the buyers' market.
+  Hourly, 21-27 Dec, stock listed for 2h, all trades at the price: better in 3,241 of 3,577 raised cases, worse in 140, +4.7 to
+  +6.2% a listing (75% sold in 2h, was 80%). Lowering the same way: -4%, not used. Whole game, 21 one-day starts, 2 accounts:
+  10m each 3.75m -> 3.82m, 20m each 4.36m -> 4.48m a day (at half the trades 2.10 -> 2.13, 2.34 -> 2.34).
