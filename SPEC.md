@@ -1354,3 +1354,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (Oak plank 1,990, Prayer potion 75): a day at most now; (3) Black mask (10) and Black mask are one item (SAME_ITEM); (4) movedPairs:
   bought on one account, sold on another (Coconut 150): left out of both lists; (5) two devices saving at once put each other's accounts
   back: slots and cash now carry a time per account (_t, mixAccounts/stampAccounts); (6) the slot panel closes after Done / Fully bought.
+- Dec 27 (Sam: "Didn't read sale progress right"): Obsidian platelegs and Belle's folly at 1 of 3 were read right but saved as 0: saveSlots kept
+  the known fill when within 1. Now within 2% of the offer, and never 0 when the bar shows some (Trades.sameFill). Reader: 589 on the
+  lime Papaya read as 588: a yellow cut without lime (nolime), used when it matches the font better.

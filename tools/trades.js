@@ -1000,6 +1000,10 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+// is the amount filled read off a screenshot's bar the one already known, give or take the bar's precision (2% of the offer)?
+// Dec 27 (Sam: "Didn't read sale progress right"): 1 of 3 Belle's follies was kept at 0, as a difference of 1 always counted
+// as the same; and a bar with something in it is never 0
+const sameFill = (read, known, asked) => read === known || (known > 0 && Math.abs(read - known) <= 0.02 * asked);
+const API = { sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

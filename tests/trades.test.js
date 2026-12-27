@@ -819,3 +819,8 @@ test("Dec 27: two devices saving different accounts keep each other's changes", 
   assert.deepEqual([mix.A, mix.B], ["2", "3"]);
   const gone = T.stampAccounts({ B: "3" }, mix, 40); assert.equal("A" in T.mixAccounts([{ value: gone, t: 40 }, { value: one, t: 20 }]), false);
 });
+
+test("Dec 27: a small offer's progress on a screenshot isn't taken for the bar's imprecision", () => {
+  assert.equal(T.sameFill(1, 0, 3), false); assert.equal(T.sameFill(2, 1, 3), false); assert.equal(T.sameFill(5, 0, 600), false); assert.equal(T.sameFill(2, 2, 7), true);
+  assert.equal(T.sameFill(325, 320, 600), true); assert.equal(T.sameFill(340, 320, 600), false);
+});

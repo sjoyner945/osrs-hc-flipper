@@ -27,6 +27,8 @@
     // Dec 26 (Sam: 1488K coins read as 1438K, 5628K as 5623K, 238 Super restores as 236): other cuts of the same colours, for a
     // vote: white mixed with the gold behind it by the phone's blur is less grey; a softer pure yellow keeps an 8's faint side
     soft: (r, g, b) => clamp((Math.min(r, g) - b - 20) / 120) * clamp((g / Math.max(r, 1) - 0.92) / 0.03),
+    // Dec 27 (Sam: 589 Papaya fruit read as 588): yellow without a lime picture under it (red under 90% of green)
+    nolime: (r, g, b) => INK.yellow(r, g, b) * clamp((r / Math.max(g, 1) - 0.92) / 0.03),
     white1: (r, g, b) => clamp((Math.min(r, g, b) - 90) / 60) * clamp((90 - (Math.max(r, g, b) - Math.min(r, g, b))) / 40),
     white2: (r, g, b) => clamp((Math.min(r, g, b) - 80) / 60) * clamp((110 - (Math.max(r, g, b) - Math.min(r, g, b))) / 40),
     white3: (r, g, b) => clamp((Math.min(r, g, b) - 70) / 80) * clamp((130 - (Math.max(r, g, b) - Math.min(r, g, b))) / 50)
@@ -177,6 +179,8 @@
     // read again in pure yellow only, which leaves out a gold picture beside or behind it; the closer match is kept
     if (qtyG.words.length && worst(qtyG.words[0], T.stack) > 2.5) { const gp = glyphs(inkBox(px, w, h, qBox, "pure"), 0.11 * L);
       if (gp.words.length && QTY_OK.test(readWord(gp.words[0], T.stack)) && worst(gp.words[0], T.stack) < worst(qtyG.words[0], T.stack)) qtyG = gp; }
+    if (qtyG.words.length) { const gl = glyphs(inkBox(px, w, h, qBox, "nolime"), 0.11 * L), t = gl.words.length ? readWord(gl.words[0], T.stack) : "", t0 = readWord(qtyG.words[0], T.stack);
+      if (QTY_OK.test(t) && t !== t0 && t.length === t0.length && worst(gl.words[0], T.stack) < worst(qtyG.words[0], T.stack)) return gl; }
     // Dec 26: when two other cuts of the yellow agree on another number of the same length, that's the number
     if (qtyG.words.length) { const t0 = readWord(qtyG.words[0], T.stack), o = ["soft", "pure"].map((k) => glyphs(inkBox(px, w, h, qBox, k), 0.11 * L)), t = o.map((g) => g.words.length ? cleanQty(readWord(g.words[0], T.stack)) : "");
       if (/^\d+$/.test(t[0]) && t[0] === t[1] && t[0] !== t0 && t[0].length === t0.length) qtyG = o[1]; }

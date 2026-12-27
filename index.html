@@ -472,8 +472,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261226b"></script>
-<script src="tools/trades.js?v=20261227b"></script>
+<script src="ge-shot.js?v=20261227a"></script>
+<script src="tools/trades.js?v=20261227c"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
@@ -2489,7 +2489,7 @@ function saveSlots(acct, at, slots, coins, shot) {
     // the amount filled is read off the bar on a screenshot: within 2% of the amount already known, keep the known one
     // (Dec 25: not over an exact number from the chat)
     const exact = x.exact; x = Object.assign({}, x); delete x.exact;
-    if (shot && !exact && o.qty != null && Math.abs((+x.qty || 0) - (+o.qty || 0)) <= Math.max(1, 0.02 * (+x.asked || 0))) x = Object.assign({}, x, { qty: +o.qty || 0 });
+    if (shot && !exact && o.qty != null && Trades.sameFill(+x.qty || 0, +o.qty || 0, +x.asked || 0)) x = Object.assign({}, x, { qty: +o.qty || 0 });
     const keep = (+o.qty || 0) === (+x.qty || 0);
     if (x.approx && !o.approx && o.price) x = Object.assign({}, x, { price: o.price, approx: false });
     return Object.assign({}, x, { since: o.start || at, last: keep ? (o.at || o.start || at) : at, seen: shot ? at : keep ? (o.seen || synced || at) : at }); });
