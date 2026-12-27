@@ -1344,3 +1344,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   chip and "Pumped" on the board. 21-27 Dec, top-60 picks held up to 4h: lost over 5%: 4% of those under 8% up, 17-20% at 8-20%,
   ~30% past 20%; average return much the same. Whole game, 22 one-day starts, 2 accounts, none -> half: 10m 3.81 -> 4.00, at half
   the trades 2.13 -> 2.31; 20m 4.46 -> 4.49, 2.33 -> 2.41; worst day better in all four. Skipping them or a third size: mixed.
+- Dec 27 (Sam: "a button also to say an item has been fully bought or sold rather than having to edit all slots"): fullOf in
+  index.html. Tap a slot: "Fully sold" (slot empties, uncounted coins added to the account's cash), or "Fully bought, listed at P"
+  (same slot, new listing) / "Fully bought, not listed yet" (slot free). The whole offer is logged at its price; Undo Done reverses it.

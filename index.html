@@ -307,7 +307,7 @@ tr.ok td { background: var(--good-soft); } tr.adj td { background: var(--warn-so
 .gedetail { margin-top: 8px; padding: 8px 10px; background: #2a241b; border: 1px solid #1a150e; border-radius: 4px; color: #e9dcc0; font-size: .85rem; display: grid; gap: 6px; }
 .gedetail[hidden] { display: none; }
 td.why { font-size: .8rem; color: #c9bfae; min-width: 9em; }
-.gdbtns { display: flex; flex-wrap: wrap; gap: 6px; } .gdbtns .donebtn { background: #2e6b2e; color: #fff; border-color: #1d4a1d; }
+.gdbtns { display: flex; flex-wrap: wrap; gap: 6px; } .gdbtns .donebtn { background: #2e6b2e; color: #fff; border-color: #1d4a1d; } .gdbtns .fullbtn { border-color: #2e6b2e; font-weight: 600; }
 .gedetail .tname { color: #ff981f; } .gdact { color: #fff; font-weight: 600; } .gdwhy { margin: 0; color: #d8c8a8; }
 .gedetail .linkbtn { color: #9fd3ff; }
 #offList[hidden] { display: none; }
@@ -2129,6 +2129,8 @@ function renderOffers() {
           const btns = mk("div", "gdbtns");
           const dn = doneOf(x, i, a); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
             nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra, doneLog(x))); btns.appendChild(nb); }
+          for (const fl of fullOf(x, dn)) { const fb = mk("button", "lockbtn fullbtn", fl.label); fb.type = "button";
+            fb.addEventListener("click", () => setSlot(a, i, fl.slot, fl.msg, fl.cash, null, x.dis ? null : doneLog(x, true))); btns.appendChild(fb); }
           const eb2 = mk("button", "lockbtn", "Edit"); eb2.type = "button"; eb2.addEventListener("click", () => editSlots(a)); btns.appendChild(eb2);
           if (x.train || x.canTrain) { const cb = mk("button", "lockbtn", x.train ? "Not for crafting" : "For crafting"); cb.type = "button";
             cb.addEventListener("click", () => { const d = dismissed(), c = Object.assign({}, d.craftOff); if (x.train) c[a] = Math.round(Date.now() / 1000); else delete c[a]; d.craftOff = c; setDismissed(d); renderPicks(); renderOffers(); }); btns.appendChild(cb); }
@@ -2542,9 +2544,21 @@ function undoDone(a) {
 }
 // Dec 26 (Sam): what Done adds to the log: what the offer had filled when it ended (all of it when it's probably done, else
 // the green and blue parts), at its price. Trades.settleDone takes it out again when RuneLite or a screenshot has the trade
-function doneLog(x) {
-  const o = x.o, q = x.done ? o.asked : (x.eo || o).qty; if (!(q > 0) || !(o.price > 0)) return null;
-  return { mid: "done" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), trade: { id: String(o.id), buy: !!o.buy, qty: q, price: o.price, done: true, asked: o.asked, start: o.start || undefined, est: !x.done || !!(x.ef && x.ef.est === "maybe") } };
+function doneLog(x, full) {
+  const o = x.o, q = full || x.done ? o.asked : (x.eo || o).qty; if (!(q > 0) || !(o.price > 0)) return null;
+  return { mid: "done" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), trade: { id: String(o.id), buy: !!o.buy, qty: q, price: o.price, done: true, asked: o.asked, start: o.start || undefined, est: !full && (!x.done || !!(x.ef && x.ef.est === "maybe")) } };
+}
+// Dec 27 (Sam: "a button also to say an item has been fully bought or sold rather than having to edit all slots"): on any
+// open offer, whatever its advice. Sold: the slot empties and the coins not yet counted come in. Bought: either already
+// listed at the list price in the same slot, or not listed yet (slot free, the item shows under Bought, not listed).
+// All of it goes in the log at the offer's price (not for an item marked Not for flipping). dn: the slot's Done, not repeated
+function fullOf(x, dn) {
+  const o = x.o, left = Math.max(0, (o.asked || 0) - (o.qty || 0)); if (!(o.price > 0) || !(o.asked > 0)) return [];
+  if (!o.buy) return x.done && dn && !dn.slot ? [] : [{ label: "Fully sold", slot: null, msg: "sold all " + QP(o.asked, o.price) + " " + x.name, cash: left * net(o.price, o.id) }];
+  const keep = x.train || x.dis || x.make, out = [];
+  if (!keep && !x.done && x.listAt) out.push({ label: "Fully bought, listed at " + full(x.listAt), slot: { buy: false, qty: 0, asked: o.asked, price: x.listAt, approx: false }, msg: "bought and listed " + x.name + " · " + QP(o.asked, x.listAt), cash: 0 });
+  if (!(x.done && dn && !dn.slot)) out.push({ label: keep ? "Fully bought" : "Fully bought, not listed yet", slot: null, msg: "bought all " + QP(o.asked, o.price) + " " + x.name, cash: 0 });
+  return out;
 }
 // what "Done" means for a slot's advice: the slot after it, and the change in cash
 function doneOf(x, si, acct) {
