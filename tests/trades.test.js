@@ -785,3 +785,13 @@ test("Dec 26: Done twice on one offer counts once (Coal, 5,996 at 276)", () => {
   const row = { v: 1, type: "manual", op: "add", mid: "shotq-1-a", t: 12500e3, trade: { id: "453", buy: true, qty: 5996, price: 276, t: 12500, acct: A, shot: true } };
   assert.equal(sum([d("a", 5996, 1000, 7000), d("b", 1206, 1000, 12000), row]), 5996);
 });
+
+test("Dec 27: a Done trade gives way to a History row at its price with another amount", () => {
+  const o = (x) => Object.assign({ id: "892", buy: true, price: 100, acct: "Flipping Hal", manual: true, closed: true }, x);
+  const done = o({ qty: 11000, asked: 11000, start: 1000, at: 8000, done: true, est: false }), row = o({ qty: 2003, asked: 2003, start: 18000, at: 18000, fromShot: true });
+  assert.deepEqual(T.settleDone([done, row]).map((x) => x.qty), [2003]);
+  assert.equal(T.settleDone([done, Object.assign({}, row, { price: 104 })]).length, 2);      // another price: another trade
+  assert.equal(T.settleDone([done, Object.assign({}, row, { at: 200, start: 200 })]).length, 2);   // from before the offer
+  const d2 = o({ qty: 500, asked: 500, start: 8100, at: 9000, done: true, est: false }), r2 = Object.assign({}, row, { qty: 500, asked: 500 });
+  assert.deepEqual(T.settleDone([done, d2, r2]).map((x) => x.qty).sort(), [11000, 500]);      // the row goes to the one it matches exactly
+});

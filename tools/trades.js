@@ -817,6 +817,13 @@ function settleDone(offers) {
     if (own) used.add(own); if (row) used.add(row);
     if (row || (own && (own.closed || own.qty >= d.qty))) cut.set(d, 0); else if (own) cut.set(d, d.qty - own.qty);
   }
+  // Dec 27 (Sam's "Check all correct": Rune arrow 11,000 logged by Done, 2,003 in the History; Belle's folly 3 v 2; Grapes 250 v
+  // 1,250): what Done logged is the screener's word for how much filled, the History is the game's. So one still not settled
+  // gives way to a History row of the same item, side, account and price from its time, whatever the amount
+  for (const d of logs) { if (cut.has(d)) continue;
+    const row = list.filter((r) => !r.done && r.manual && r.fromShot && !used.has(r) && r.qty > 0 && String(r.id) === String(d.id) && r.buy === d.buy && (!r.acct || !d.acct || r.acct === d.acct)
+      && Math.abs(r.price - d.price) <= 1 && tOf(r) >= d.start - 600 && tOf(r) <= tOf(d) + DAY).sort((a, b) => Math.abs(tOf(a) - tOf(d)) - Math.abs(tOf(b) - tOf(d)))[0];
+    if (row) { used.add(row); cut.set(d, 0); } }
   return list.filter((o) => cut.get(o) !== 0).map((o) => cut.has(o) ? Object.assign({}, o, { qty: cut.get(o), shotPart: o.qty - cut.get(o) }) : o);
 }
 // Dec 18 (Sam): a trade read from a History screenshot is dropped once RuneLite has recorded the same trade on the same

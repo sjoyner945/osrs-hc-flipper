@@ -1347,3 +1347,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 27 (Sam: "a button also to say an item has been fully bought or sold rather than having to edit all slots"): fullOf in
   index.html. Tap a slot: "Fully sold" (slot empties, uncounted coins added to the account's cash), or "Fully bought, listed at P"
   (same slot, new listing) / "Fully bought, not listed yet" (slot free). The whole offer is logged at its price; Undo Done reverses it.
+- Dec 27 (Sam: "Check all correct", 15 screenshots, all read right): settleDone also drops a Done trade when a History row has the same item,
+  side, account and price (1 gp) from its time with another amount: Done logs an estimate (11,000 Rune arrows; the game says 2,003).
