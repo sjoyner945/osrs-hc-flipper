@@ -511,6 +511,33 @@ function adviseOffer(o, r, now, alt, net, rule) {
 // (first-in-first-out, as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
 // openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }]. ended (Dec 11): listings that went while
 // nothing was recording and aren't counted as sales (allTrades), which count as handled too.
+// Dec 27 (Sam: "Have a proper scan to make sure that the items unmatched are all correct"): a Black mask (10) uncharged and
+// sold as a Black mask is the same stock (three bought and sold that way on two accounts)
+const SAME_ITEM = { 8901: "8921" }, sameItem = (id) => SAME_ITEM[id] || String(id);
+// stock bought on one account and sold on another (150 Coconuts; 16 Mahogany planks): the same amount left over on one and
+// sold with no buy on the other, after it was bought. Neither is waiting for anything. Returns [[listing, sale], ...]
+function movedPairs(toList, sold) {
+  const used = new Set(), out = [];
+  for (const x of toList || []) { const y = (sold || []).find((s) => !used.has(s) && x.qty > 1 && s.qty === x.qty && String(s.id) === String(x.id) && s.acct !== x.acct && s.at >= x.at); if (y) { used.add(y); out.push([x, y]); } }
+  return out;
+}
+// the shared per-account stores (slots, cash): each account's entry goes by its own time (value._t: { account: ms }), so a
+// device saving one account can't put another account back to an older copy (Dec 27: Flipping Hal's slots went back four
+// times in two minutes). sources: [{ value, t }]; copies from before _t count whole, the newest one only
+function mixAccounts(sources) {
+  const list = (sources || []).filter((s) => s && s.value && typeof s.value === "object"), old = list.filter((s) => !s.value._t).sort((a, b) => b.t - a.t)[0], out = {}, T = {};
+  for (const s of list) { const m = s.value._t; if (!m && s !== old) continue;
+    for (const k of new Set(Object.keys(s.value).concat(Object.keys(m || {})))) { if (k === "_t") continue;
+      const v = s.value[k], t = m ? m[k] || 0 : v && v.at > 0 ? v.at * 1000 : s.t; if (k in T && T[k] >= t) continue;
+      T[k] = t; if (v === undefined) delete out[k]; else out[k] = v; } }
+  return Object.assign(out, { _t: T });
+}
+// value: the store as it should be now; cur: as it was (from mixAccounts). Entries that changed or went get the time t
+function stampAccounts(value, cur, t) {
+  const v = Object.assign({}, value), T = Object.assign({}, cur && cur._t); delete v._t;
+  for (const k of new Set(Object.keys(v).concat(Object.keys(cur || {})))) if (k !== "_t" && JSON.stringify(v[k]) !== JSON.stringify((cur || {})[k])) T[k] = t;
+  return Object.assign(v, { _t: T });
+}
 function unlistedOf(offers, open, now, hours, ended) {
   // per item: completed buys as lots; each sale (and each open listing's unsold part, and each listing that ended
   // unrecorded) comes off the most recent lot that started before it ended. Dec 12 (Edd's Mystic robe top): oldest-
@@ -521,21 +548,26 @@ function unlistedOf(offers, open, now, hours, ended) {
   // Dec 19 (Sam: "Bought, not listed looks wrong": 638 Magic logs whose sale RuneLite recorded at 11:13, but whose buy
   // was added from a screenshot at 14:52): a screenshot trade happened at or before the screenshot, at a time we don't
   // know, so a screenshot buy counts as starting before any sale
-  for (const o of offers) if (o.buy && o.closed && o.qty > 0) push(lots, o.id, { qty: o.qty, price: o.price, at: o.at, start: o.fromShot ? 0 : (o.start || o.at), name: o.name });
-  for (const o of offers) if (!o.buy && o.qty > 0) push(outs, o.id, { qty: o.qty, at: o.at || o.start });
-  for (const o of open || []) if (!o.buy && o.asked - o.qty > 0) push(outs, o.id, { qty: o.asked - o.qty, at: now });   // listed now counts as handled
-  for (const v of ended || []) push(outs, v.id, { qty: v.left, at: v.gone });
+  for (const o of offers) if (o.buy && o.closed && o.qty > 0) push(lots, sameItem(o.id), { id: o.id, shot: !!o.fromShot, qty: o.qty, price: o.price, at: o.at, start: o.fromShot ? 0 : (o.start || o.at), name: o.name });
+  for (const o of offers) if (!o.buy && o.qty > 0) push(outs, sameItem(o.id), { qty: o.qty, at: o.at || o.start });
+  // listed now counts as handled. Dec 27 (58 Ranarr seeds shown as not listed, 55 of them sold): what a listing known from a
+  // screenshot has sold is in no record yet, so all of it counts, less what RuneLite recorded of the same listing
+  for (const o of open || []) if (!o.buy && o.asked - o.qty > 0) {
+    const rec = !o.fromShot ? o.qty : offers.filter((x) => !x.buy && String(x.id) === String(o.id) && x.asked === o.asked && Math.abs(x.price - o.price) <= 1 && (x.at || x.start) >= (o.start || 0) - 600).reduce((a, x) => a + x.qty, 0);
+    if (o.asked > rec) push(outs, sameItem(o.id), { qty: o.asked - rec, at: now }); }
+  for (const v of ended || []) push(outs, sameItem(v.id), { qty: v.left, at: v.gone });
   const out = [];
-  for (const [id, q] of lots) {
-    const sales = (outs.get(id) || []).sort((a, b) => a.at - b.at);
+  for (const [k, q] of lots) {
+    const id_ = k, sales = (outs.get(id_) || []).sort((a, b) => a.at - b.at);
     for (const s of sales) {
       let rest = s.qty;
-      const elig = q.filter((l) => l.qty > 0 && l.start <= s.at).sort((a, b) => b.start - a.start);
+      // (Dec 27: a screenshot's buys by when it was taken, the ones before the sale first)
+      const when = (l) => l.shot ? l.at : l.start, elig = q.filter((l) => l.qty > 0 && l.start <= s.at).sort((a, b) => (when(b) <= s.at) - (when(a) <= s.at) || (when(a) <= s.at ? when(b) - when(a) : when(a) - when(b)));
       for (const lot of elig) { if (rest <= 0) break; const n = Math.min(rest, lot.qty); lot.qty -= n; rest -= n; }
     }
     const keep = q.filter((l) => l.qty > 0 && l.at >= from); if (!keep.length) continue;
     const qty = keep.reduce((a, l) => a + l.qty, 0);
-    out.push({ id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });
+    out.push({ id: keep[0].id, name: keep[0].name || null, qty, cost: keep.reduce((a, l) => a + l.qty * l.price, 0) / qty, at: Math.max(...keep.map((l) => l.at)) });
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -564,15 +596,16 @@ function flipsOf(offers, net) {
   // bought before tracking (flips.unmatched units).
   // Dec 19 (Sam: Flipping Hal's Burnt page flip, bought 2 at 2,756 and sold at 2,755, showed -1,568): each account's
   // sales come off that account's own buys only (it had taken Hal Raiser's older Burnt pages at 3,539)
-  const lots = new Map(), wait = new Map(), flips = [], SLOP = 600, key = (o) => (o.acct || "") + "|" + o.id;
+  const lots = new Map(), wait = new Map(), flips = [], SLOP = 600, DAY = 86400, key = (o) => (o.acct || "") + "|" + sameItem(o.id);
   const ev = offers.map((o) => ({ o, t: o.buy ? (o.start || o.at) : (o.at || o.start) })).sort((a, b) => a.t - b.t || (a.o.buy ? -1 : 1));
   const flip = (sale, lot, n) => flips.push({ id: sale.id, qty: n, buy: lot.price, sell: sale.price, bought: lot.start, sold: sale.at, buyUuid: lot.uuid, saleUuid: sale.uuid, profit: n * (net(sale.price, sale.id) - lot.price) });
   for (const { o, t } of ev) {
     if (o.buy) {
       const lot = { qty: o.qty, price: o.price, start: o.start, uuid: o.uuid }, w = wait.get(key(o)) || [];
       // a screenshot buy (its real time unknown, at or before the screenshot) takes any waiting sale; others only one
-      // up to 10 minutes before them. Sales too old for one buy stay waiting for a screenshot buy.
-      for (let k = 0; k < w.length && lot.qty > 0;) { const s0 = w[k]; if (!o.fromShot && t - s0.t > SLOP) { k++; continue; }
+      // up to 10 minutes before them. Dec 27: from the day before it at most (2,361 Oak planks bought today went to 1,990
+      // sold four days earlier with no buy, so today's sale had none)
+      for (let k = 0; k < w.length && lot.qty > 0;) { const s0 = w[k]; if (t - s0.t > (o.fromShot ? DAY : SLOP)) { k++; continue; }
         const n = Math.min(lot.qty, s0.left); flip(s0.o, lot, n); lot.qty -= n; s0.left -= n; if (!s0.left) w.splice(k, 1); else k++; }
       if (lot.qty > 0) (lots.get(key(o)) || lots.set(key(o), []).get(key(o))).push(lot);
       continue;
@@ -967,6 +1000,6 @@ function asFilled(o, ef) {
 }
 
 // works in Node (backtest, tests) and in the page (Real trades tab), where it becomes window.Trades
-const API = { itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

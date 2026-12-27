@@ -1349,3 +1349,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   (same slot, new listing) / "Fully bought, not listed yet" (slot free). The whole offer is logged at its price; Undo Done reverses it.
 - Dec 27 (Sam: "Check all correct", 15 screenshots, all read right): settleDone also drops a Done trade when a History row has the same item,
   side, account and price (1 gp) from its time with another amount: Done logs an estimate (11,000 Rune arrows; the game says 2,003).
+- Dec 27 (Sam: "Have a proper scan to make sure that the items unmatched are all correct"). Faults found and fixed: (1) unlistedOf counted
+  what a screenshot listing had sold as still in stock (Ranarr seed 58); (2) flipsOf let a screenshot buy fill sales from days before
+  (Oak plank 1,990, Prayer potion 75): a day at most now; (3) Black mask (10) and Black mask are one item (SAME_ITEM); (4) movedPairs:
+  bought on one account, sold on another (Coconut 150): left out of both lists; (5) two devices saving at once put each other's accounts
+  back: slots and cash now carry a time per account (_t, mixAccounts/stampAccounts); (6) the slot panel closes after Done / Fully bought.

@@ -795,3 +795,27 @@ test("Dec 27: a Done trade gives way to a History row at its price with another 
   const d2 = o({ qty: 500, asked: 500, start: 8100, at: 9000, done: true, est: false }), r2 = Object.assign({}, row, { qty: 500, asked: 500 });
   assert.deepEqual(T.settleDone([done, d2, r2]).map((x) => x.qty).sort(), [11000, 500]);      // the row goes to the one it matches exactly
 });
+
+test("Dec 27: unmatched items: part-sold listings, old sales, black masks, moved stock", () => {
+  const D = 86400, now = 20 * D, A = "Flipping Hal", o = (x) => Object.assign({ uuid: "u" + Math.random(), id: "5", acct: A, closed: true, asked: x.qty, start: x.at }, x);
+  const buy = o({ buy: true, qty: 91, price: 67909, at: now - 9000 }), open = { id: "5", acct: A, buy: false, qty: 55, asked: 91, price: 68710, start: now - 8000, fromShot: true };
+  assert.deepEqual(T.unlistedOf([buy], [open], now, 48), []);
+  assert.deepEqual(T.unlistedOf([buy, o({ buy: false, qty: 20, asked: 91, price: 68710, at: now - 7000, closed: false })], [open], now, 48), []);
+  // a screenshot buy doesn't fill a sale from days before
+  const old = o({ buy: false, qty: 1990, price: 583, at: now - 4 * D }), b2 = o({ buy: true, qty: 2361, price: 703, at: now - 100, fromShot: true }), s2 = o({ buy: false, qty: 2361, price: 805, at: now - 98, fromShot: true });
+  assert.deepEqual(T.soldNoBuy([old, b2, s2], now, 48), []);
+  // the buys nearest before the sale go first, a screenshot's by its time
+  const l = T.unlistedOf([o({ buy: true, qty: 240, price: 2528, at: now - 60 * 3600, fromShot: true }), o({ buy: true, qty: 204, price: 2833, at: now - 9 * 3600, fromShot: true }), o({ buy: false, qty: 204, price: 3576, at: now - 6 * 3600 })], [], now, 72);
+  assert.deepEqual(l.map((x) => [x.qty, x.cost]), [[240, 2528]]);
+  const m = [o({ id: "8901", buy: true, qty: 2, price: 1391732, at: now - 9000 }), o({ id: "8921", buy: false, qty: 2, price: 1468904, at: now - 8000 })];
+  assert.deepEqual(T.unlistedOf(m, [], now, 48), []); assert.equal(T.matchedSales(m)[0].profit, 154344);
+  const c = { id: "5974", qty: 150, acct: A, at: 100 }, d = { id: "5974", qty: 150, acct: "Hal Raiser", at: 200 };
+  assert.equal(T.movedPairs([c], [d]).length, 1); assert.equal(T.movedPairs([c], [Object.assign({}, d, { qty: 149 })]).length, 0); assert.equal(T.movedPairs([Object.assign({}, c, { at: 300 })], [d]).length, 0);
+});
+
+test("Dec 27: two devices saving different accounts keep each other's changes", () => {
+  const base = T.mixAccounts([{ value: { A: "1", B: "1" }, t: 10 }, { value: { A: "0", B: "0", C: "9" }, t: 5 }]); assert.deepEqual([base.A, base.B, base.C], ["1", "1", undefined]);
+  const one = T.stampAccounts({ A: "2", B: "1" }, base, 20), two = T.stampAccounts({ A: "1", B: "3" }, base, 30), mix = T.mixAccounts([{ value: one, t: 20 }, { value: two, t: 30 }, { value: { A: "1", B: "1" }, t: 10 }]);
+  assert.deepEqual([mix.A, mix.B], ["2", "3"]);
+  const gone = T.stampAccounts({ B: "3" }, mix, 40); assert.equal("A" in T.mixAccounts([{ value: gone, t: 40 }, { value: one, t: 20 }]), false);
+});

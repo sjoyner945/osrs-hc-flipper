@@ -473,7 +473,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261226b"></script>
-<script src="tools/trades.js?v=20261227a"></script>
+<script src="tools/trades.js?v=20261227b"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
@@ -685,7 +685,21 @@ function sharedFile(store) {   // the newest copy in the edits file (and this pa
   for (const e of lines) if (e && e.op === "state" && e.store === store && e.value != null && (!best || e.t > best.t)) best = e;
   return best;
 }
+// Dec 27: slots and cash are joined account by account (Trades.mixAccounts), from this browser's copy and the file's
+const PER_ACCT = { acctCash: 1, mobileSlots: 1 };
+function sharedMix(store) {
+  let local = null, lines = []; const lt = sharedAt()[store] || 0, src = [];
+  try { local = JSON.parse(localStorage.getItem(SHARED[store]) || "null"); } catch (e) {}
+  if (local) src.push({ value: local, t: lt });
+  try { lines = rtEditLines(); } catch (e) { /* not loaded yet */ }
+  let top = lt; for (const e of lines) if (e && e.op === "state" && e.store === store && e.value != null) { src.push({ value: e.value, t: e.t }); top = Math.max(top, e.t); }
+  if (!src.length) return null;
+  const v = JSON.parse(JSON.stringify(Trades.mixAccounts(src))), s = JSON.stringify(v);
+  if (s !== JSON.stringify(local) || top !== lt) try { localStorage.setItem(SHARED[store], s); const a = sharedAt(); a[store] = top; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {}
+  return v;
+}
 function sharedGet(store, empty) {
+  if (PER_ACCT[store]) return sharedMix(store) || empty;
   let local = empty, lt = sharedAt()[store] || 0;
   try { const v = JSON.parse(localStorage.getItem(SHARED[store]) || "null"); if (v != null) local = v; } catch (e) {}
   const f = sharedFile(store);
@@ -728,7 +742,7 @@ async function outPump() {
   if (trades) setTimeout(() => rtLoad(true), 3000);
 }
 function sharedSet(store, value) {
-  const t = Date.now();
+  const t = Date.now(); if (PER_ACCT[store]) value = Trades.stampAccounts(value, sharedMix(store), t);
   try { localStorage.setItem(SHARED[store], JSON.stringify(value)); const a = sharedAt(); a[store] = t; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {}
   sharedPost(store, value, t);
 }
@@ -750,6 +764,7 @@ function sharedSync() {
     let local = null; try { local = JSON.parse(localStorage.getItem(SHARED[store]) || "null"); } catch (e) {}
     const has = local != null && (Array.isArray(local) ? local.length : Object.keys(local).some((k) => Object.keys(local[k] || {}).length));
     if (!f) { if (has) sharedSet(store, local); }
+    else if (PER_ACCT[store] && !(store in at)) { sharedMix(store); changed = true; }
     else if (!(store in at)) { if (has) sharedSet(store, sharedMerge(store, f.value, local)); else { try { localStorage.setItem(SHARED[store], JSON.stringify(f.value)); const a = sharedAt(); a[store] = f.t; localStorage.setItem("hcvalue.sharedAt", JSON.stringify(a)); } catch (e) {} } changed = true; }
     else if (f.t > lt) changed = true;
     else if (lt > f.t && Date.now() - lt > 120e3) sharedPost(store, local, lt);
@@ -1968,12 +1983,14 @@ function renderOffers() {
   // Dec 22 (Sam: "any unmatched items should be on the bit on the screener"): stock whose listing went with no sale recorded
   // stays here until a sale is seen or added (it used to be asked about in "listings to check"), and what was sold with
   // no buy tracked gets its own table below it
-  const allToList = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48).map((x) => Object.assign(x, { acct: a }))) : [];
+  const allToList0 = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48).map((x) => Object.assign(x, { acct: a }))) : [];
   const soldKey = (x) => "sold:" + x.acct + "|" + x.id, isDisS = (x) => dis.items[soldKey(x)] != null && x.at <= dis.items[soldKey(x)];
   // staffs made for Crafting (TRAINING) were never bought: left out when their parts were bought in the last two weeks
   const bought14 = new Set((RT.offers || []).concat(RT.open).filter((o) => o.buy && (o.at || o.start || 0) > now - 14 * 86400).map((o) => String(o.id)));
   const crafted = new Set(TRAINING.filter((r) => r.ins.every((id) => bought14.has(id))).map((r) => r.out));
-  const allSold = RT.offers ? Trades.soldNoBuy(RT.offers, now, 48).map((x) => Object.assign(x, { acct: x.acct || accts[0] })).filter((x) => !crafted.has(String(x.id))) : [];
+  const allSold0 = RT.offers ? Trades.soldNoBuy(RT.offers, now, 48).map((x) => Object.assign(x, { acct: x.acct || accts[0] })).filter((x) => !crafted.has(String(x.id))) : [];
+  // Dec 27: bought on one account and sold on another: neither waits for anything
+  const moved = Trades.movedPairs(allToList0, allSold0), allToList = allToList0.filter((x) => !moved.some((m) => m[0] === x)), allSold = allSold0.filter((x) => !moved.some((m) => m[1] === x));
   const soldList = allSold.filter((x) => (showDismissed || !isDisS(x)) && x.value >= 50000);
   const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length + allSold.filter(isDisS).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
@@ -1987,7 +2004,7 @@ function renderOffers() {
   RT.heldParts = heldBy;
   const making = makingNow(), trainAny = trainingNow(RT.open, heldBy, acctOf, true);
   const train = trainingNow(RT.open, heldBy, acctOf), trainOf = (acct, id) => train[acct] && train[acct].recipe.ins.includes(String(id)) ? train[acct] : null;
-  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && o.id === x.id) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id) && !makingPart(making, x.acct, x.id));
+  const toList = allToList.filter((x) => (showDismissed || !isDisH(x)) && !RT.open.some((o) => o.buy && String(o.id) === String(x.id) && acctOf(o) === x.acct) && x.qty * x.cost >= 50000 && !trainOf(x.acct, x.id) && !makingPart(making, x.acct, x.id));
   const nm = (id, n) => (D.map && D.map[id] && D.map[id].n) || n || "Item " + id;
   const ago = (t) => t ? hrs((now - t) / 3600) : "–";
   // Dec 17 (Sam): estimated fill from the market's trades since each account's last sync (Trades.estFill)
@@ -2193,9 +2210,9 @@ function renderOffers() {
     const cl = soldList.filter((x) => !isDisS(x)); clearAll(cl.length, (d) => { for (const x of cl) d.items[soldKey(x)] = x.at; }); }
   g.hidden = !rowsOut.length && !rowsSold.length && !nDis;
   const hidden = allToList.length - toList.length - (showDismissed ? 0 : allToList.filter(isDisH).length) + allSold.filter((x) => x.value < 50000 && !isDisS(x)).length;
-  if (nDis || hidden > 0) {
+  if (nDis || hidden > 0 || moved.length) {
     const f = document.createElement("p"); f.className = "note"; f.style.margin = "8px 12px 8px";
-    f.textContent = [nDis ? nDis + " not for flipping" : "", hidden > 0 ? hidden + " small or still-buying not shown" : ""].filter(Boolean).join(" · ") + " ";
+    f.textContent = [nDis ? nDis + " not for flipping" : "", hidden > 0 ? hidden + " small or still-buying not shown" : "", moved.length ? moved.length + " moved between accounts" : ""].filter(Boolean).join(" · ") + " ";
     if (nDis) { const b = document.createElement("button"); b.type = "button"; b.className = "linkbtn"; b.textContent = showDismissed ? "Hide" : "Show";
       b.addEventListener("click", () => { showDismissed = !showDismissed; renderOffers(); }); f.appendChild(b); }
     g.appendChild(f);
@@ -2203,7 +2220,7 @@ function renderOffers() {
 }
 // Dec 17: cash free per account (as typed, e.g. "10m"), shared between Sam's and Edd's browsers like Not for flipping.
 // With every account's cash set, Cash free becomes their total, so the picks are planned on all of it.
-function acctCashRaw() { const o = sharedGet("acctCash", {}); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; }
+function acctCashRaw() { const o = Object.assign({}, sharedGet("acctCash", {})); delete o._t; return o; }
 function acctCash() { const r = acctCashRaw(), out = {}; for (const k of Object.keys(r)) { const v = amount(r[k]); if (v > 0) out[k] = v; } return out; }
 // ---- Dec 17 (Sam): read an account's GE slots from a screenshot of the game (mobile app), in this browser ----
 // ge-shot.js finds the 8 slots by their progress bars and reads prices and quantities from the game's digits; the item
@@ -2504,6 +2521,9 @@ function editSlots(a) {
 // collected gives its takings after tax (only the part sold since it was last seen: part-fills already shown are taken
 // as collected, Dec 19). Cash only moves if the account's cash box has a number in it.
 function setSlot(a, i, fields, msg, cash, extra, log) {
+  // Dec 27 (a Done and, 2 seconds later, "Fully bought" on the bid it had just put there, twice): the panel closes, so a second
+  // tap in the same place can't press the next offer's button
+  RT.slotOpen = null;
   const sl = boardSlots(a), t = Math.floor(Date.now() / 1000);
   // Dec 18 (Sam: "accidentally said done ... how to undo?"): the slots and cash before this Done, for Undo (30 minutes)
   try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct: a, t, msg, slots: sl.filter((x) => x && x.id && x.asked > 0), cash: acctCashRaw()[a], main: $("cash").value, log: log && log.mid })); } catch (e) {}
