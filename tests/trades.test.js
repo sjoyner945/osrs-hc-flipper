@@ -848,3 +848,13 @@ test("Dec 28: a Done sale the History shows at another price, or in parts, gives
   const own = o({ id: "566", buy: false, qty: 100, price: 285, at: 3500, start: 3200, done: true });
   assert.deepEqual(T.dropUnseen([seen, soul, own, P[0]], h([R[0], [0, "566", 100, 285], R[3]])), [seen, own, P[0]]);
 });
+
+test("Dec 28: what the stock in a listing cost", () => {
+  const o = (x) => Object.assign({ id: "5", closed: true, asked: x.qty, start: x.at, uuid: "u" + Math.random() }, x), L = { id: "5", buy: false, qty: 30, asked: 100, price: 60, start: 500 };
+  const old = o({ buy: true, qty: 80, price: 10, at: 100 }), mid = o({ buy: true, qty: 50, price: 20, at: 200 }), sold = o({ buy: false, qty: 50, price: 25, at: 300 }), nw = o({ buy: true, qty: 100, price: 50, at: 400 });
+  assert.equal(T.listingCost([old, mid, sold, nw], L, 1000), 50);
+  assert.equal(T.listingCost([old, mid, sold, nw, o({ buy: false, qty: 30, asked: 100, price: 60, at: 600 })], L, 1000), 50);   // its own sales so far
+  assert.equal(T.listingCost([nw, o({ buy: false, qty: 100, price: 60, at: 450 })], L, 1000), null);                               // sold already
+  assert.equal(T.listingCost([o({ buy: true, qty: 40, price: 50, at: 400 })], L, 1000), null);
+  assert.equal(T.listingCost([o({ buy: true, qty: 60, price: 50, at: 400 }), old], L, 1000), 34);
+});

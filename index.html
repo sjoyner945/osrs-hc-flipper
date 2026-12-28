@@ -79,6 +79,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .tabs button { flex: 1; border: 0; border-radius: 0; min-height: 52px; font: 600 1.05rem var(--body); background: var(--panel); color: var(--muted); }
 @media (max-width: 480px) { .tabs button { font-size: .82rem; padding: 0 2px; } }
 .geslot .gpump { font-size: .72rem; color: #ffb35c; line-height: 1.2; }
+.geslot .gpl, .gdpl b { font-weight: 700; font-variant-numeric: tabular-nums; } .geslot .gpl { font-size: .78rem; line-height: 1.2; color: #d8c8a8; }
+.geslot .gpl.up { color: #4fdc6a; } .geslot .gpl.down { color: #ff7b6b; } .geslot .gpl i { font-style: normal; font-weight: 400; opacity: .8; }
 /* Combine (Dec 26) */
 .mkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; } .mkh { margin: 6px 0 0; font: 600 1.05rem var(--body); }
 .mk { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; align-content: start; min-width: 0; } .mk.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); } .mk.no { opacity: .72; }
@@ -473,7 +475,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261228a"></script>
-<script src="tools/trades.js?v=20261228c"></script>
+<script src="tools/trades.js?v=20261228d"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
@@ -2083,6 +2085,15 @@ function renderOffers() {
   // the board
   const board = $("geBoard"); board.innerHTML = "";
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // Dec 28 (Sam: "show a profit thing for what we will make at the sell price and also an estimate for items we see buying ... a
+  // simple green or red number"): a listing: all of it sold at its price, less what the stock cost (Trades.listingCost); a bid or
+  // a pick: all of it bought at its price and sold at the screener's list price now ("est"). Nothing when the cost isn't known,
+  // or the item is kept for training or a combination, or marked Not for flipping
+  const plOf = (x, a) => { const o = x.o; if (!(o.price > 0) || !(o.asked > 0) || x.train || x.make || x.dis) return null;
+    if (o.buy) return x.listAt ? { v: o.asked * (net(x.listAt, o.id) - o.price), est: true, buy: o.price, sell: x.listAt } : null;
+    const c = Trades.listingCost((RT.offers || []).filter((y) => acctOf(y) === a), o, now); return c == null ? null : { v: o.asked * (net(o.price, o.id) - c), est: false, buy: c, sell: o.price }; };
+  const plText = (v) => { const r = Math.round(v), n = Math.abs(r); return (r > 0 ? "+" : r < 0 ? "-" : "") + (n >= 1e6 ? (n / 1e6).toFixed(2) + "m" : n >= 1000 ? Math.round(n / 1000) + "k" : n); };
+  const plSpan = (p) => { const e = document.createElement("span"); e.className = "gpl" + (p.v >= 0.5 ? " up" : p.v <= -0.5 ? " down" : ""); e.textContent = plText(p.v); if (p.est) { const i = document.createElement("i"); i.textContent = " est"; e.appendChild(i); } return e; };
   for (const a of accts) {
     const mineA = offs.filter((x) => x.acct === a), pos = new Array(8).fill(null);
     for (const x of mineA) { const s = x.o.slot; if (s != null && s >= 0 && s < 8 && !pos[s]) pos[s] = x; }
@@ -2120,12 +2131,14 @@ function renderOffers() {
         const bar = mk("span", "gbar"), f1 = mk("i", "gfill"), f2 = mk("i", "gest"); f1.style.width = (100 * pf).toFixed(1) + "%"; f2.style.width = (100 * pe).toFixed(1) + "%"; bar.append(f1, f2); b.appendChild(bar);
         const gq = mk("span", "gqty", "qty " + (x.done ? "~" + o.asked.toLocaleString("en-GB") : x.blue > 0 ? "~" + x.eo.qty.toLocaleString("en-GB") : o.qty.toLocaleString("en-GB")) + "/"); gq.append(document.createElement("wbr"), o.asked.toLocaleString("en-GB")); b.appendChild(gq);
         b.appendChild(mk("span", "gprice", o.price ? full(o.price) + " ea" : "? ea"));
+        const pl = plOf(x, a); if (pl) b.appendChild(plSpan(pl)); b._pl = pl;
         if (x.short) b.appendChild(actText(mk("span", "gact"), x.short));
-        b.setAttribute("aria-label", (o.buy ? "Buy " : "Sell ") + x.name + ", " + o.qty + " of " + o.asked + ", " + x.label);
+        b.setAttribute("aria-label", (o.buy ? "Buy " : "Sell ") + x.name + ", " + o.qty + " of " + o.asked + ", " + x.label + (pl ? ", " + (pl.est ? "estimated " : "") + "profit " + plText(pl.v) : ""));
       } else {
         const n = nexts.shift();
         b.classList.add("st-empty");
         if (n) { b.appendChild(mk("span", "gside", "Empty: buy")); b.appendChild(itemPic(n.id, "gpic")); b.appendChild(mk("span", "gname", n.name)); b.appendChild(actText(mk("span", "gact gnext"), QP(n.q, n.buy))); b._next = n;
+          if (n.sell > 0 && n.buy > 0) b.appendChild(plSpan({ v: n.q * (net(n.sell, n.id) - n.buy), est: true }));
           const pu = E.all[n.id] && E.all[n.id].pump; if (pu) b.appendChild(mk("span", "gpump", "Pumped: " + Math.round(100 * pu) + "% above usual"));   // Dec 27
           b.setAttribute("aria-label", "Empty slot. Next: buy " + n.name + ", quantity " + n.q + ", price " + n.buy + " each"); }
         else if (accts.length > 1 && acctCash()[a] == null) { b.appendChild(mk("span", "gempty", "Enter " + a + "'s cash above for a pick")); b.setAttribute("aria-label", "Empty slot: enter this account's cash for a pick"); }
@@ -2145,6 +2158,7 @@ function renderOffers() {
           else if (x.price) act.append(" → " + full(x.price));
           detail.appendChild(act);
           const w = mk("p", "gdwhy", x.why); detail.appendChild(w);
+          if (b._pl) { const p = b._pl, pp = mk("p", "gdwhy gdpl"); pp.append(p.est ? "If it all buys and then sells at " + full(p.sell) + " each: " : "If it all sells at this price: ", mk("b", "", plText(p.v)), p.est ? "." : " (cost " + full(Math.round(p.buy)) + " each)."); detail.appendChild(pp); }
           const btns = mk("div", "gdbtns");
           const dn = doneOf(x, i, a); if (dn) { const nb = mk("button", "lockbtn donebtn", dn.label); nb.type = "button";
             nb.addEventListener("click", () => setSlot(a, i, dn.slot, dn.msg, dn.cash, dn.extra, doneLog(x))); btns.appendChild(nb); }

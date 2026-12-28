@@ -573,6 +573,19 @@ function unlistedOf(offers, open, now, hours, ended) {
   }
   return out.sort((a, b) => b.at - a.at);
 }
+// Dec 28 (Sam: "show a profit thing for what we will make at the sell price"): what the stock in an open listing cost, each:
+// the account's latest buys of the item that no other sale took, for as many as are listed. offers: the account's trades; o: the
+// listing. What's already recorded as sold from this same listing is part of it. null when under half of it has a known buy.
+function listingCost(offers, o, now) {
+  const k = sameItem(o.id), T = (x) => x.at || x.start || 0, mine = (offers || []).filter((x) => sameItem(x.id) === k && x.qty > 0);
+  const lots = mine.filter((x) => x.buy).map((x) => ({ qty: x.qty, price: x.price, start: x.fromShot ? 0 : x.start || T(x), when: x.fromShot ? T(x) : x.start || T(x) }));
+  const same = (x) => (x.uuid && x.uuid === o.uuid) || (x.asked === o.asked && x.asked > x.qty && Math.abs(x.price - o.price) <= 1 && T(x) >= (o.start || 0) - 600);
+  const take = (n, at) => { const got = []; for (const l of lots.filter((l) => l.qty > 0 && l.start <= at).sort((a, b) => (b.when <= at) - (a.when <= at) || (a.when <= at ? b.when - a.when : a.when - b.when))) {
+    if (n <= 0) break; const q = Math.min(n, l.qty); l.qty -= q; n -= q; got.push([q, l.price]); } return got; };
+  for (const x of mine.filter((x) => !x.buy && !same(x)).sort((a, b) => T(a) - T(b))) take(x.qty, T(x));
+  const got = take(o.asked, now), n = got.reduce((a, g) => a + g[0], 0);
+  return n > 0 && n >= o.asked / 2 ? got.reduce((a, g) => a + g[0] * g[1], 0) / n : null;
+}
 // when the stock behind each open listing was bought: the latest completed buy of the item before the listing started
 // (for the ladder in adviseOffer). offers: offersOf.
 function withHeldSince(open, offers) {
@@ -1028,6 +1041,6 @@ function asFilled(o, ef) {
 // Dec 27 (Sam: "Didn't read sale progress right"): 1 of 3 Belle's follies was kept at 0, as a difference of 1 always counted
 // as the same; and a bar with something in it is never 0
 const sameFill = (read, known, asked) => read === known || (known > 0 && Math.abs(read - known) <= 0.02 * asked);
-const API = { dropUnseen, sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { listingCost, dropUnseen, sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

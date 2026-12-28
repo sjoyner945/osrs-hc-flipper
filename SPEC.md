@@ -1363,3 +1363,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 28 (Sam: "New unmatched trades"): dropUnseen reached back only to trades saved from screenshots or RuneLite, so a morning logged by Done alone
   wasn't covered; Done trades with an exact row count now too. And a Done trade gives way to unclaimed rows of its item and side within
   10% of its price (Soul rune 441 at 291 v 279; Grimy snapdragon 320 v 261 + 59).
+- Dec 28 (Sam: "show a profit thing for what we will make at the sell price and also an estimate for items we see buying"): each slot shows a green or
+  red number: a listing's profit for the whole offer at its price against what that stock cost (Trades.listingCost, per account), and for bids and
+  next picks the same at the screener's list price now, marked "est". Blank without a known cost, for training or combination items.
