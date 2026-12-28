@@ -213,7 +213,7 @@ function engine(S, O) {
     // Dec 10 (Sam): the 25% limit is of everything Edd has: cash free plus what his open GE offers hold (capBase, from
     // the page). Without it, of cash (the backtest and tests).
     const capBase = Math.max(cash, +O.capBase || 0);
-    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100));
+    const share = Math.min(1, Math.max(0.01, (+O.share || 100) / 100));
     // Dec 16 (Sam): Hardcore needs only 3 sold and 3 bought in 4h (settings minVol can still ask for fewer)
     const minQty = Math.max(1, +O.minQty || 1), minVol = Math.max(0, S.world === "main" ? +O.minVol || 0 : Math.min(3, O.minVol != null && O.minVol !== "" ? +O.minVol : 3)), minGp = (+O.minGp || 0);
     const maxFill = +O.maxFill || 4, f2p = !!O.f2p;
@@ -723,7 +723,7 @@ function engine(S, O) {
   // ---- decanting ----
   function decant() {
     const cash = (+O.cash || 0), per = cash / (+O.slots || 4);
-    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100)), f2p = !!O.f2p;
+    const share = Math.min(1, Math.max(0.01, (+O.share || 100) / 100)), f2p = !!O.f2p;
     const groups = {};
     for (const id in all) { const r = all[id]; if (!r.dose || / mix/i.test(r.name)) continue;
       const m = r.name.match(/^(.*?)\s*\(([1-4])\)$/); if (!m) continue;
@@ -772,7 +772,7 @@ function engine(S, O) {
   function itemSets() {
     if (!S.sets) return [];
     const cash = (+O.cash || 0), slots = +O.slots || 4, per = cash / slots;
-    const share = Math.min(1, Math.max(0.01, (+O.share || 30) / 100)), f2p = !!O.f2p;
+    const share = Math.min(1, Math.max(0.01, (+O.share || 100) / 100)), f2p = !!O.f2p;
     if (!cache.byName) { cache.byName = {}; for (const id in S.map) cache.byName[S.map[id].n.toLowerCase()] = id; }
     const out = [];
     for (const name in S.sets) {

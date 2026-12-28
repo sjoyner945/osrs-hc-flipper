@@ -8,8 +8,8 @@ browser on live OSRS Wiki real-time prices (`https://prices.runescape.wiki/api/v
 
 - **Buy now:** one pick per buy slot with quantity, buy price and list price. Cash is split across slots, with
   anything an item can't use (buy limit, volume) rolled on to the others.
-- **Prices:** set from the last 4 hours of 5-minute trades at the volume needed to fill your target (your share of
-  volume, default 30%), anchored to the current market; buys meet a lower market halfway, listings move most of the
+- **Prices:** set from the last 4 hours of 5-minute trades at the volume needed to fill your target (all of the
+  trading at your price), anchored to the current market; buys meet a lower market halfway, listings move most of the
   way up to a higher one.
 - **Scoring:** profit per 4h, limit and current ROI, margin ÷ hourly std dev, entry below the buy price, 24h margin
   consistency, cheapness vs 7-day history and vs the main game, fill speed and buy/sell volume balance, with

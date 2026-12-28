@@ -21,7 +21,7 @@ Game mode: Hardcore (`/api/v2/osrs-hc/`, no tax) or main game (`/api/v2/osrs/`, 
 
 - **Instant-sell (low)** fills your buys; **instant-buy (high)** fills your listings. **VL / VH**: units of each over the 4h window.
 - **VWAP**: Σ(block price × volume) ÷ Σ volume for one side over a window.
-- **share**: fraction of volume you capture (default 30%). **budget**: cash for one slot. **Q**: quantity.
+- **share**: fraction of the trading at your price that you get: all of it (100%) in both modes since Dec 11. **budget**: cash for one slot. **Q**: quantity.
 - **ref** = (latest instant-buy + latest instant-sell) ÷ 2.
 - **σ** = std dev of hourly mid-prices over 24h; 0.5% of ref if there's no history.
 - **net(p)** = p − tax. Tax = 0 on Hardcore; main game floor(2% × p), max 5m, 0 for wiki tax-exempt items.
@@ -1373,3 +1373,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   Cash only when two cuts agree (22 of 28; else left). The bag's stacks and the chat's part-fills aren't read in small ones.
 - Dec 28 (Sam: "tie up loose ends so I can start a fresh chat"): HANDOVER.md added (state, decisions, open points, how to work on it); the pump and
   small-text scripts kept in tools/analysis/pump and tools/analysis/small-text. No change to the page.
+- Dec 28 (Sam: "Fix 30%"): the last leftovers of the old 30% share are gone. The Definitions line here and the README said "default 30%", and core.js
+  (three places), the backtest panel and the hidden share box fell back to 30 when given no share. All are 100 now, with a test. The page and the
+  background jobs already passed 100, so no picks or prices change.

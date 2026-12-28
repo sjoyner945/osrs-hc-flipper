@@ -286,3 +286,10 @@ test("Dec 27: an item well above its usual price is bought at half size (Red chi
   assert.ok(on.chips.some((c) => /15% above its usual price/.test(c[1])));
   const N = market({ 1: { low: 1000, high: 1080, vol: 2000, limit: 7000 } }), n = Core.engine(N, Object.assign({}, SETTINGS, { cash: 20e6 })); n.analyse(); assert.equal(n.all[1].pump, 0);
 });
+
+test("share: all the trading at our price unless told otherwise (never the old 30%)", () => {
+  const S = market({ 1: { low: 1000, high: 1080, vol: 2000, limit: 7000 } });
+  const at = (share) => { const E = Core.engine(S, Object.assign({}, SETTINGS, { cash: 20e6, share })); E.analyse(); const r = E.all[1]; return [r.Q, r.buy, r.sell, r.fill, r.p4h]; };
+  assert.deepEqual(at(undefined), at(100));
+  assert.notDeepEqual(at(undefined), at(30));
+});
