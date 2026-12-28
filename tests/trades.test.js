@@ -810,7 +810,7 @@ test("Dec 27: unmatched items: part-sold listings, old sales, black masks, moved
   const m = [o({ id: "8901", buy: true, qty: 2, price: 1391732, at: now - 9000 }), o({ id: "8921", buy: false, qty: 2, price: 1468904, at: now - 8000 })];
   assert.deepEqual(T.unlistedOf(m, [], now, 48), []); assert.equal(T.matchedSales(m)[0].profit, 154344);
   const c = { id: "5974", qty: 150, acct: A, at: 100 }, d = { id: "5974", qty: 150, acct: "Hal Raiser", at: 200 };
-  assert.equal(T.movedPairs([c], [d]).length, 1); assert.equal(T.movedPairs([c], [Object.assign({}, d, { qty: 149 })]).length, 0); assert.equal(T.movedPairs([Object.assign({}, c, { at: 300 })], [d]).length, 0);
+  assert.equal(T.movedPairs([c], [d]).length, 1); assert.equal(T.movedPairs([c], [Object.assign({}, d, { qty: 149 })]).length, 1); assert.equal(T.movedPairs([c], [Object.assign({}, d, { qty: 140 })]).length, 0); assert.equal(T.movedPairs([c], [Object.assign({}, d, { qty: 151 })]).length, 0); assert.equal(T.movedPairs([Object.assign({}, c, { at: 300 })], [d]).length, 0);
 });
 
 test("Dec 27: two devices saving different accounts keep each other's changes", () => {

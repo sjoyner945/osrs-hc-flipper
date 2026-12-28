@@ -517,9 +517,10 @@ function adviseOffer(o, r, now, alt, net, rule) {
 const SAME_ITEM = { 8901: "8921" }, sameItem = (id) => SAME_ITEM[id] || String(id);
 // stock bought on one account and sold on another (150 Coconuts; 16 Mahogany planks): the same amount left over on one and
 // sold with no buy on the other, after it was bought. Neither is waiting for anything. Returns [[listing, sale], ...]
+// (Dec 28: or up to 2% fewer sold: 567 of 568 Harralander potions, one matched to an older buy there)
 function movedPairs(toList, sold) {
   const used = new Set(), out = [];
-  for (const x of toList || []) { const y = (sold || []).find((s) => !used.has(s) && x.qty > 1 && s.qty === x.qty && String(s.id) === String(x.id) && s.acct !== x.acct && s.at >= x.at); if (y) { used.add(y); out.push([x, y]); } }
+  for (const x of toList || []) { const y = (sold || []).find((s) => !used.has(s) && x.qty > 1 && s.qty <= x.qty && s.qty >= 0.98 * x.qty && String(s.id) === String(x.id) && s.acct !== x.acct && s.at >= x.at); if (y) { used.add(y); out.push([x, y]); } }
   return out;
 }
 // the shared per-account stores (slots, cash): each account's entry goes by its own time (value._t: { account: ms }), so a
