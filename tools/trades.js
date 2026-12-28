@@ -898,10 +898,15 @@ function dropUnseen(offers, histories) {
   let list = offers || [];
   for (const h of histories || []) {
     const tOf = (o) => o.at || o.start || 0, like = (o, r) => !!r[0] === !!o.buy && String(r[1]) === String(o.id) && r[2] === o.qty + (o.shotPart || 0) && Math.abs(r[3] - o.price) <= priceTol(o.qty);
-    const mine = list.filter((o) => o.acct === h.acct && tOf(o) <= h.to && tOf(o) > h.to - 3 * 86400), known = mine.filter((o) => !o.done && o.closed), hit = known.filter((o) => h.rows.some((r) => like(o, r)));
+    const mine = list.filter((o) => o.acct === h.acct && tOf(o) <= h.to && tOf(o) > h.to - 3 * 86400), known = mine.filter((o) => !o.done && o.closed), hit = mine.filter((o) => (o.done || o.closed) && h.rows.some((r) => like(o, r)));
     if (!hit.length) continue; const from = Math.min(...hit.map(tOf)), shots = known.filter((o) => o.fromShot && tOf(o) > from), miss = shots.filter((o) => !hit.includes(o)).length;
     if (miss > 1 + 0.1 * shots.length) continue;
-    const gone = new Set(mine.filter((d) => d.done && !d.shotPart && d.start >= from && !h.rows.some((r) => like(d, r) || (!r[2] && !!r[0] === !!d.buy && (!r[1] || String(r[1]) === String(d.id))) || (!!r[0] === !!d.buy && String(r[1]) === String(d.id) && Math.abs(r[3] - d.price) <= 1))));
+    // Dec 28, later (Sam: "New unmatched trades": Soul rune 441 at 291 for the row's 279; Grimy snapdragon 320 for rows of 261 and 59):
+    // rows of the same item and side, near its price, that no other trade from before accounts for, are what really happened
+    const near = (d, r) => !!r[0] === !!d.buy && sameItem(r[1]) === sameItem(d.id);
+    const gone = new Set(mine.filter((d) => { if (!d.done || d.shotPart || tOf(d) < from || h.rows.some((r) => like(d, r) || (!r[2] && !!r[0] === !!d.buy && (!r[1] || near(d, r))))) return false;
+      if (h.rows.some((r) => near(d, r) && Math.abs(r[3] - d.price) <= 0.1 * d.price && !mine.some((o) => o !== d && like(o, r) && (o.done || tOf(o) < d.start)))) return true;
+      return d.start >= from && !h.rows.some((r) => near(d, r) && Math.abs(r[3] - d.price) <= 1); }));
     if (gone.size) list = list.filter((o) => !gone.has(o));
   }
   return list;

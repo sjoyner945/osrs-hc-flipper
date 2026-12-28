@@ -1360,3 +1360,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 28 (Sam: "Check all working", 17 screenshots): Oak plank x 6,163 read as 7 (the name's p touching the line below): the number on the item's
   picture is used when the text doesn't fit total and price. The lower half of a cut row at the list's top was read as a row: skipped.
   New edit "history" (all rows of a save) and Trades.dropUnseen: a Done trade not in the History screenshots saved after it isn't counted.
+- Dec 28 (Sam: "New unmatched trades"): dropUnseen reached back only to trades saved from screenshots or RuneLite, so a morning logged by Done alone
+  wasn't covered; Done trades with an exact row count now too. And a Done trade gives way to unclaimed rows of its item and side within
+  10% of its price (Soul rune 441 at 291 v 279; Grimy snapdragon 320 v 261 + 59).

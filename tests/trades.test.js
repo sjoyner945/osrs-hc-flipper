@@ -837,3 +837,14 @@ test("Dec 28: a Done trade missing from the History saved after it is dropped", 
   const more = [5, 6, 7].map((i) => o({ id: String(i), buy: true, qty: 1, price: 9, at: 1.03e6, ...P }));
   assert.equal(T.dropUnseen([old, yes, no, nw, ...more], h(R)).length, 7);                          // a page left out
 });
+
+test("Dec 28: a Done sale the History shows at another price, or in parts, gives way to it", () => {
+  const A = "Hals Angel", o = (x) => Object.assign({ acct: A, closed: true, manual: true, asked: x.qty, start: x.at }, x);
+  const seen = o({ id: "9", buy: false, qty: 403, price: 1872, at: 1000, start: 500, done: true }), soul = o({ id: "566", buy: false, qty: 441, price: 291, at: 3000, start: 2000, done: true }), snap = o({ id: "3051", buy: false, qty: 320, price: 12152, at: 3100, start: 400, done: true });
+  const p = (id, qty, price, i) => o({ id, buy: false, qty, price, at: 5000 - i, fromShot: true }), P = [p("566", 441, 279, 1), p("3051", 59, 12150, 2), p("3051", 261, 12183, 3)];
+  const h = (rows) => [{ acct: A, to: 5000, rows }], R = [[0, "566", 441, 279], [0, "3051", 59, 12150], [0, "3051", 261, 12183], [0, "9", 403, 1872]];
+  assert.deepEqual(T.dropUnseen([seen, soul, snap, ...P], h(R)), [seen, ...P]);
+  // a second sale of the item that has its own row stays, and one whose only row belongs to an earlier trade isn't taken for it
+  const own = o({ id: "566", buy: false, qty: 100, price: 285, at: 3500, start: 3200, done: true });
+  assert.deepEqual(T.dropUnseen([seen, soul, own, P[0]], h([R[0], [0, "566", 100, 285], R[3]])), [seen, own, P[0]]);
+});
