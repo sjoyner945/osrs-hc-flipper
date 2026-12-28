@@ -1,0 +1,5 @@
+const G=require('/home/claude/osrs-hc-flipper/ge-shot.js'),O=require('/tmp/prev.js'),T=require('/home/claude/osrs-hc-flipper/tools/trades.js'),fs=require('fs');let n=0;
+for(const d of ['/tmp/raw3/','/tmp/raw/'])for(const f of fs.readdirSync(d)){const [w,h]=f.match(/_(\d+)x(\d+)/).slice(1).map(Number),px=new Uint8ClampedArray(fs.readFileSync(d+f));if(G.kindOf(px,w,h).kind==='history'){const a=G.readHistory(px,w,h),b=O.readHistory(px,w,h),k=r=>r.rows.map(x=>[x.side,x.qty,x.each,!!x.check].join()).join('|');n++;if(k(a)!==k(b))console.log('HIST',f,k(b),'=>',k(a));continue}
+const a=G.read(px,w,h),b=O.read(px,w,h);n++;if((a.coins||{}).text!==(b.coins||{}).text)console.log(f.slice(0,8),'cash',b.coins&&b.coins.text,'=>',a.coins&&a.coins.text);a.slots.forEach((s,i)=>{const o=b.slots[i];if(s.asked!==o.asked||s.price!==o.price)console.log(f.slice(0,8),s.slot+1,o.asked,'=>',s.asked)});
+console.log(f.slice(0,8),'bag',a.bag.join(','),'fills',a.slots.filter(s=>s.fill>0&&s.fill<1).map(s=>s.side+' '+Math.round(b.slots.find(x=>x.slot===s.slot).fill*s.asked)+'=>'+T.fillOf({...s,name:'x',bag:a.bag},[])+'/'+s.asked).join('; '))}
+console.log(n);

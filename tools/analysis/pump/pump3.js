@@ -1,0 +1,17 @@
+const fs=require('fs'),zlib=require('zlib'),R='/home/claude/osrs-hc-flipper/';const S=require(R+'tools/sim.js'),T=require(R+'tools/trades.js'),C=require(R+'core.js'),KEYS=C.FACTORS.map(([k])=>k);
+const M=new Map();for(const d of ['21','24'])for(const l of zlib.gunzipSync(fs.readFileSync(`/tmp/vl-2026-12-${d}-med.gz`)).toString().split('\n'))if(l){const o=JSON.parse(l);M.set(o.t,o)}
+const five={};const A='/home/claude/bt/archive/';for(const d of [19,20,21,22,23,24,25,26,27])Object.assign(five,JSON.parse(zlib.gunzipSync(fs.readFileSync(A+`five-hc-2026-12-${d}.json.gz`))));
+const all=Object.keys(five).map(Number).sort((a,b)=>a-b).map(t=>({t,d:five[t]}));
+const H=new Map();for(const {t,d} of all){const h=t-t%3600;let m=H.get(h);if(!m)H.set(h,m=new Map());for(const id in d){const x=d[id];let a=m.get(id);if(!a)m.set(id,a=[0,0,0,0]);if(x[0]&&x[1]){a[0]+=x[0]*x[1];a[1]+=x[1]}if(x[2]&&x[3]){a[2]+=x[2]*x[3];a[3]+=x[3]}}}
+const med=a=>{a.sort((x,y)=>x-y);return a.length?a[a.length>>1]:null};
+// normal: median of hourly sellers' prices from 24h to 4h ago
+const cache=new Map();const norm=(id,t)=>{const k=id+t;if(cache.has(k))return cache.get(k);const v=[];for(let h=t-24*3600;h<=t-5*3600;h+=3600){const a=(H.get(h)||new Map()).get(id);if(a&&a[1])v.push(a[0]/a[1])}const r=v.length>=5?med(v):null;cache.set(k,r);return r};
+const w=C.bankWeights('hc',1,20e6),wv=KEYS.map(k=>w[k]||0),tot=wv.reduce((a,b)=>a+b,0),score=r=>{if(!r.f)return-1;let s=0;for(let i=0;i<wv.length;i++)if(wv[i])s+=wv[i]*(r.f[i]==null?.5:r.f[i]);return s/tot};
+const recs=(o,x,minP)=>{const m=new Map();for(const y of o.items){const n=x&&y[1]&&y[2]>=(minP||0)?norm(y[0],o.t):null,bad=n&&y[2]>n*(1+x);m.set(y[0],{ts:o.t,kind:'item',sample:y[1]&&!bad?'top':'excluded',ids:[y[0]],Q:y[4],buy:y[2],list:y[3],mkt:y[6],mktHi:y[7],p4h:y[5],failedChecks:y[8]||[],f:y[10]||null})}return{ts:o.t,recs:m}};
+
+const peak=(id,t)=>{let p=0;for(let k=1;k<=4;k++){const o=M.get(t-k*3600);if(!o)continue;if(!o._m)o._m=new Map(o.items.map(y=>[y[0],y]));const y=o._m.get(id);if(y&&y[7])p=Math.max(p,y[7])}return p};
+const flag=(y,t,x,f)=>{const n=norm(y[0],t);if(!n||y[2]<=n*(1+x))return false;const p=peak(y[0],t);return p>0&&y[7]<p*(1-f)};
+
+const V={none:null,'skip20':[9,1,.2],'half8':[.08,.5,9],'third8':[.08,.333,9],'third8+skip20':[.08,.333,.2],'quarter8+skip20':[.08,.25,.2],'skip8':[9,1,.08],'third10+skip20':[.1,.333,.2]};
+for(const cash of [10e6,20e6])for(const share of [1,.5]){const out=[];for(let d0=Date.UTC(2026,11,21)/1e3;d0<=Date.UTC(2026,11,26,6)/1e3;d0+=6*3600){const d1=d0+86400,d2=Math.min(d0+34*3600,Date.UTC(2026,11,27,10)/1e3),bl=all.filter(b=>b.t>=d0&&b.t<d2),row={};for(const v in V){const runs=[];for(let t=d0;t<d2;t+=3600)if(M.has(t)){const R0=recs(M.get(t),0);if(V[v])for(const y of M.get(t).items)if(y[1]){const n=norm(y[0],t);if(!n)continue;const g=y[2]/n-1,r=R0.recs.get(y[0]);if(g>V[v][2])r.sample='excluded';else if(g>V[v][0]){const q=Math.max(1,Math.floor(r.Q*V[v][1]));r.p4h*=q/r.Q;r.Q=q}}runs.push(R0)}row[v]=S.simulateAccounts(runs,bl,[0,1].map(()=>({cash,checkMin:60,dayStart:0,dayEnd:24,share,raiseRule:T.ruleFor('hc'),score,buyUntil:d1}))).reduce((a,x)=>a+x.endWorst,0)/1e6}out.push(row)}
+console.log(cash/1e6+'m share',share,Object.keys(V).map(v=>v+' '+(out.reduce((a,r)=>a+r[v],0)/out.length).toFixed(2)+(v==='none'?'':' ('+out.filter(r=>r[v]>r.none+1e-9).length+'/'+out.filter(r=>r[v]<r.none-1e-9).length+')')+' min '+Math.min(...out.map(r=>r[v])).toFixed(2)).join('  '))}

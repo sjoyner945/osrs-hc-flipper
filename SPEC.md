@@ -1371,3 +1371,5 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   shapes of small text, learnt from 149 full-size screenshots shrunk to that size (two ways each). Taught on half and tested on the other
   half: History rows 593 of 604 right, prices 190 and quantities 190 of 200, side 200 of 200. Wrong and not marked "check": 0 rows, 0 prices, 4 quantities.
   Cash only when two cuts agree (22 of 28; else left). The bag's stacks and the chat's part-fills aren't read in small ones.
+- Dec 28 (Sam: "tie up loose ends so I can start a fresh chat"): HANDOVER.md added (state, decisions, open points, how to work on it); the pump and
+  small-text scripts kept in tools/analysis/pump and tools/analysis/small-text. No change to the page.
