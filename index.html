@@ -1983,14 +1983,16 @@ function renderOffers() {
   // Dec 22 (Sam: "any unmatched items should be on the bit on the screener"): stock whose listing went with no sale recorded
   // stays here until a sale is seen or added (it used to be asked about in "listings to check"), and what was sold with
   // no buy tracked gets its own table below it
-  const allToList0 = RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, 48).map((x) => Object.assign(x, { acct: a }))) : [];
+  const leftOver = (h) => RT.offers ? accts.flatMap((a) => Trades.unlistedOf(RT.offers.filter((o) => acctOf(o) === a), RT.open.filter((o) => acctOf(o) === a), now, h).map((x) => Object.assign(x, { acct: a }))) : [];
+  const allToList0 = leftOver(48);
   const soldKey = (x) => "sold:" + x.acct + "|" + x.id, isDisS = (x) => dis.items[soldKey(x)] != null && x.at <= dis.items[soldKey(x)];
   // staffs made for Crafting (TRAINING) were never bought: left out when their parts were bought in the last two weeks
   const bought14 = new Set((RT.offers || []).concat(RT.open).filter((o) => o.buy && (o.at || o.start || 0) > now - 14 * 86400).map((o) => String(o.id)));
   const crafted = new Set(TRAINING.filter((r) => r.ins.every((id) => bought14.has(id))).map((r) => r.out));
   const allSold0 = RT.offers ? Trades.soldNoBuy(RT.offers, now, 48).map((x) => Object.assign(x, { acct: x.acct || accts[0] })).filter((x) => !crafted.has(String(x.id))) : [];
   // Dec 27: bought on one account and sold on another: neither waits for anything
-  const moved = Trades.movedPairs(allToList0, allSold0), allToList = allToList0.filter((x) => !moved.some((m) => m[0] === x)), allSold = allSold0.filter((x) => !moved.some((m) => m[1] === x));
+  // (Dec 28: the buy looked for over 5 days: 150 Coconuts came back when it was over 48 hours old and the sale wasn't)
+  const moved = Trades.movedPairs(leftOver(120), allSold0), allToList = allToList0.filter((x) => !moved.some(([m]) => m.id === x.id && m.acct === x.acct && m.qty === x.qty)), allSold = allSold0.filter((x) => !moved.some((m) => m[1] === x));
   const soldList = allSold.filter((x) => (showDismissed || !isDisS(x)) && x.value >= 50000);
   const nDis = RT.open.filter(isDisO).length + allToList.filter(isDisH).length + allSold.filter(isDisS).length;
   // to list: leaves out items still being bought and amounts under 50k gp at cost
