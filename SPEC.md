@@ -1366,3 +1366,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 28 (Sam: "show a profit thing for what we will make at the sell price and also an estimate for items we see buying"): each slot shows a green or
   red number: a listing's profit for the whole offer at its price against what that stock cost (Trades.listingCost, per account), and for bids and
   next picks the same at the screener's list price now, marked "est". Blank without a known cost, for training or combination items.
+- Dec 28 (Sam: "Can these screenshots work?": the game in one half of a split phone screen, window 583 px wide for the usual 1,020): they
+  do now. findWindow keeps to the GE window's shape (0.626) in a tall picture; GEShot.enlarge cuts the game out and scales it; GEShot.SMALL holds the
+  shapes of small text, learnt from 149 full-size screenshots shrunk to that size (two ways each). Taught on half and tested on the other
+  half: History rows 593 of 604 right, prices 190 and quantities 190 of 200, side 200 of 200. Wrong and not marked "check": 0 rows, 0 prices, 4 quantities.
+  Cash only when two cuts agree (22 of 28; else left). The bag's stacks and the chat's part-fills aren't read in small ones.

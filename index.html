@@ -474,7 +474,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261228a"></script>
+<script src="ge-shot.js?v=20261228b"></script>
 <script src="tools/trades.js?v=20261228d"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
@@ -2274,6 +2274,10 @@ async function shotLoad(file) {
   // Exchange Trade History" or "Grand Exchange"): the window last found is remembered for this screen size
   let hint = null; try { hint = JSON.parse(localStorage.getItem("hcvalue.geWin") || "null"); } catch (e) {}
   const k = GEShot.kindOf(px, w, h, hint);
+  // Dec 28 (Sam: "Can these screenshots work?": the game in half a split screen): a small window is cut out and made as big as usual,
+  // and read with the shapes of small text
+  const z = k && k.win ? GEShot.enlarge(px, w, h, k.win) : null;
+  if (z && z.win) return { px: z.px, w: z.w, h: z.h, k: { win: z.win, kind: k.kind }, hint: null, small: true, split: z.split };
   if (k && k.win && !k.win.fromHint) try { localStorage.setItem("hcvalue.geWin", JSON.stringify({ w, h, win: k.win })); } catch (e) {}
   return { px, w, h, k, hint };
 }
@@ -2281,18 +2285,18 @@ async function shotText(worker, canvas, mode) { await worker.setParameters({ tes
 // Dec 25 (Sam: a screenshot added to the wrong account): the character's name in the chat line says whose it is
 async function shotOwner(im, worker) {
   if (!im.k || !im.k.win || (RT.accounts || []).length < 2) return null;
-  try { return Trades.playerOf(await shotText(worker, shotNameCanvas(im.px, im.w, im.h, null, null, 1, GEShot.nameInk(im.px, im.w, im.h, im.k.win))), RT.accounts); } catch (e) { return null; }
+  try { return Trades.playerOf(await shotText(worker, shotNameCanvas(im.px, im.w, im.h, null, null, 1, GEShot.nameInk(im.px, im.w, im.h, im.k.win, im.split))), RT.accounts); } catch (e) { return null; }
 }
 const shotTime = (file) => Math.floor(Math.min(Date.now(), file.lastModified || Date.now()) / 1000);
 // the GE slots: { at, coins, slots }, or null when there are none in it
 async function shotSlots(im, acct, worker, at) {
-  const { px, w, h } = im, r = GEShot.read(px, w, h); if (!r.slots.length) return null;
-  const kn = shotKnown(acct), one = async (box, mode) => (await shotText(worker, shotNameCanvas(px, w, h, box), mode)).replace(/\s+/g, " ").trim();
+  const { px, w, h } = im, r = im.small ? GEShot.read(px, w, h, GEShot.SMALL, "warm") : GEShot.read(px, w, h), ink0 = im.small ? "warm" : "orange"; if (!r.slots.length) return null;
+  const kn = shotKnown(acct), one = async (box, mode) => (await shotText(worker, shotNameCanvas(px, w, h, box, ink0), mode)).replace(/\s+/g, " ").trim();
   for (const sl of r.slots) {
     // the name box read whole, and line by line (a name over two lines, "Amulet of / fire", reads better a line at a
     // time; lines that touch, "Moonlight moth mix (2)", read better whole): keep the better match
     const whole = await one(sl.nameBox, "6");
-    const ink = GEShot.inkBox(px, w, h, sl.nameBox, "orange"), minH = 0.06 * r.scale, bands = []; let st = -1;
+    const ink = GEShot.inkBox(px, w, h, sl.nameBox, ink0), minH = 0.06 * r.scale, bands = []; let st = -1;
     for (let y = 0; y <= ink.H; y++) { let on = false; if (y < ink.H) for (let x = 0; x < ink.W; x++) if (ink.v[y * ink.W + x] > 0.3) { on = true; break; }
       if (on && st < 0) st = y; if (!on && st >= 0) { if (y - st >= minH) bands.push([st, y - 1]); st = -1; } }
     let byLine = "";
@@ -2300,10 +2304,11 @@ async function shotSlots(im, acct, worker, at) {
     const mW = shotMatch(whole, sl.price, kn), mL = byLine ? shotMatch(byLine.trim(), sl.price, kn) : null, m = mL && (!mW || mL.sc > mW.sc) ? mL : mW;
     const text = m === mL ? byLine.trim() : whole;
     sl.nameText = text; sl.id = m ? m.id : ""; sl.name = m ? m.n : text; if (!m || !m.sure) sl.check = true;
+    if (im.small && m && sl.price) { const l = D.latest[m.id], p = l && (l.high || l.low); if (p && (sl.price > 2.5 * p || sl.price < p / 2.5)) sl.check = true; }   // (a letter or digit lost)
   }
   // Dec 25: part-filled amounts from the chat's own lines where they agree with the bar
   let lines = [];
-  if (im.k && im.k.win && r.slots.some((sl) => sl.colour !== "green")) try { const ink = GEShot.chatInk(px, w, h, im.k.win); if (ink.n > 200) lines = Trades.chatFills(await shotText(worker, shotNameCanvas(px, w, h, null, null, 1, ink), "6")); } catch (e) { /* the bars do */ }
+  if (im.k && im.k.win && !im.small && r.slots.some((sl) => sl.colour !== "green")) try { const ink = GEShot.chatInk(px, w, h, im.k.win); if (ink.n > 200) lines = Trades.chatFills(await shotText(worker, shotNameCanvas(px, w, h, null, null, 1, ink), "6")); } catch (e) { /* the bars do */ }
   for (const sl of r.slots) { sl.bag = r.bag; sl.got = sl.colour === "green" ? sl.asked : Trades.fillOf(sl, lines); }   // (Dec 26: and the bag's stacks)
   return { at, coins: r.coins ? r.coins.n : null, slots: r.slots.map((sl) => ({ slot: sl.slot, side: sl.side, id: sl.id, name: sl.name, nameText: sl.nameText,
     qty: sl.got, exact: sl.colour !== "green" && (lines.some((l) => l.qty === sl.got && l.side === sl.side) || (sl.side === "buy" && sl.got >= 20 && r.bag.includes(sl.got))), asked: sl.asked, price: sl.price, approx: sl.approx || sl.qtyApprox, check: sl.check, keep: true })) };
@@ -2312,7 +2317,7 @@ async function shotSlots(im, acct, worker, at) {
 // timed at the screenshot (the newest row last), after a check; rows already recorded are left unticked. extra: rows of
 // the screenshots read just before it (many at once). { at, rows, ends }, or null when it isn't a History tab
 async function shotRows(im, acct, worker, at, extra) {
-  const { px, w, h } = im, hr = GEShot.readHistory(px, w, h, null, im.hint); if (!hr || !hr.rows.length) return null;
+  const { px, w, h } = im, hr = im.small ? GEShot.readHistory(px, w, h, GEShot.SMALL, null, true, "warm") : GEShot.readHistory(px, w, h, null, im.hint); if (hr && im.small) hr.ink = "warm"; if (!hr || !hr.rows.length) return null;
   const known = shotKnown(acct);
   for (const row of hr.rows) {
     const text = (await shotText(worker, shotNameCanvas(px, w, h, row.nameBox, hr.ink, hr.zoom))).replace(/\s+/g, " ").trim(), m = shotMatch(text, row.each, known);

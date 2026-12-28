@@ -94,3 +94,17 @@ test("Dec 26: an 8 over a flask or the coins, and the bag's stacks", () => {
     assert.deepEqual(G.bagStacks(px, c.W, c.H, win, c.L, G.TEMPLATES), c.bag);
   }
 });
+
+test("Dec 28: the game in half of a split phone screen is found, made bigger and read", () => {
+  const raw = require("zlib").gunzipSync(require("fs").readFileSync(require("path").join(__dirname, "fixtures/ge-split-dec28.rgb.gz"))), cw = 875, ch = 562, w = 1080, h = 2340;
+  const page = (n) => { const px = new Uint8ClampedArray(w * h * 4).fill(120); let i = n * cw * ch * 3;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const o = ((1310 + y) * w + 90 + x) * 4; px[o] = raw[i++]; px[o + 1] = raw[i++]; px[o + 2] = raw[i++]; px[o + 3] = 255; } return px; };
+  const load = (n) => { const px = page(n), k = G.kindOf(px, w, h); return { k, z: G.enlarge(px, w, h, k.win) }; };
+  const a = load(0), r = G.read(a.z.px, a.z.w, a.z.h, G.SMALL, "warm"); assert.equal(a.k.kind, "offers");
+  assert.deepEqual(r.slots.filter((s) => s.slot !== 3).map((s) => [s.side, s.asked, s.price]), [["buy", 2575, 652], ["buy", 2, 790000], ["buy", 1, 1000000], ["sell", 783, 172], ["sell", 200, 4761], ["sell", 3000, 712], ["sell", 15000, 10]]);
+  assert.equal(r.slots[3].price, 14705); assert.equal(r.slots[3].check, true);      // its number is half hidden by the jar
+  assert.ok(Math.abs(r.slots[6].fill * 3000 - 94) < 20); assert.equal(r.coins.text, "1721K");
+  const b = load(1), H = G.readHistory(b.z.px, b.z.w, b.z.h, G.SMALL, null, true, "warm"); assert.equal(b.k.kind, "history");
+  assert.deepEqual(H.rows.map((x) => [x.side, x.qty, x.total, x.each]), [["buy", 783, 90828, 116], ["buy", 2932, 1938052, 661], ["sell", 1, 417163, 417163], ["buy", 68, 44472, 654], ["buy", 200, 814400, 4072]]);
+  assert.equal(G.enlarge(new Uint8ClampedArray(4), 1, 1, { W: 1020 }), null);
+});
