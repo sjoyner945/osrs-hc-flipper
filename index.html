@@ -472,8 +472,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261227b"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261227a"></script>
-<script src="tools/trades.js?v=20261227c"></script>
+<script src="ge-shot.js?v=20261228a"></script>
+<script src="tools/trades.js?v=20261228a"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
@@ -2342,13 +2342,14 @@ async function shotBatch(acct, files) {
     worker = await (await tesseract()).createWorker("eng");
     const list = files.map((file, i) => ({ file, i, at: shotTime(file) })).sort((a, b) => a.at - b.at || a.i - b.i), bad = [], noName = [], groups = {}, ends = new Set(); let old = 0;
     list.forEach((x, i) => { if (i && x.at <= list[i - 1].at) x.at = Math.min(Math.floor(Date.now() / 1000), list[i - 1].at + 1); });
-    const G = (a) => groups[a] || (groups[a] = { acct: a, rows: [], dups: 0, extra: [], slotFile: null, slots: null });
+    const G = (a) => groups[a] || (groups[a] = { acct: a, rows: [], dups: 0, seen: [], to: 0, extra: [], slotFile: null, slots: null });
     for (let i = 0; i < list.length; i++) { const x = list[i]; if (!live()) break; say("Reading screenshot " + (i + 1) + " of " + list.length + "…");
       try {
         const im = await shotLoad(x.file), who = await shotOwner(im, worker), a = who || acct; if (!who && (RT.accounts || []).length > 1) noName.push(x.file.name);
         if (!im.k || im.k.kind !== "history") { if (GEShot.read(im.px, im.w, im.h).slots.length) { const g = G(a); if (g.slotFile) old++; g.slotFile = x; continue; } }
         const hr = await shotRows(im, a, worker, x.at, G(a).extra); if (!hr) throw new Error(NOGE); const g = G(a);
         for (const u of hr.ends) ends.add(u);
+        g.seen.push(...hr.rows); g.to = Math.max(g.to, x.at);
         for (const r of hr.rows) { if (r.dup) g.dups++; else { g.rows.push(r);
           if (r.keep) g.extra.push({ uuid: "man-shot" + x.at.toString(36) + "-0", id: String(r.id), buy: r.side === "buy", qty: r.qty, asked: r.qty, price: r.each, start: r.t, at: r.t, closed: true, manual: true, fromShot: true, acct: a }); } }
       } catch (e) { bad.push(x.file.name); } }
@@ -2416,11 +2417,16 @@ function shotReviewBatch(sh, box, p, close) {
     for (const g of sh.groups) for (const x of g.rows) if (x.keep && x.id && x.qty > 0) { n++; const mid = "shot" + x.t.toString(36) + "-" + n + "-" + Math.random().toString(36).slice(2, 6); mids.push(mid);
       rtEdit("add", { mid, trade: { id: String(x.id), buy: x.side === "buy", qty: x.qty, price: x.each, t: x.t, acct: g.acct, shot: true } }); }
     try { localStorage.setItem("hcvalue.undo", JSON.stringify({ batch: true, accts: sh.groups.map((g) => g.acct), t: Math.floor(Date.now() / 1000), msg: s(sh.n, "screenshot"), mids, stores, cash })); } catch (e) {}
+    for (const g of sh.groups) historySeen(g.acct, g.seen, g.to);
     for (const g of sh.groups) if (g.slots) saveSlots(g.acct, g.slots.at, slotRows(g.slots.slots), g.slots.coins, true);
     try { document.activeElement.blur(); } catch (e) {} renderOffers(); toast("Saved " + s(n, "trade") + (Object.keys(stores).length ? " and the slots of " + Object.keys(stores).join(" and ") : ""));
   });
   if (fresh || sh.groups.some((g) => g.slots)) bs.append(save); else cancel.textContent = "Close";
   bs.append(cancel); box.appendChild(bs); return box;
+}
+// Dec 28: all the History rows of a save, for Trades.dropUnseen (a row still to be checked, or unticked as new, counts as not read)
+function historySeen(acct, rows, to) {
+  if (rows && rows.length) rtEdit("history", { acct, to, rows: rows.map((x) => { const ok = x.id && x.qty > 0 && (x.dup || x.keep); return [x.side === "buy" ? 1 : 0, x.id ? String(x.id) : 0, ok ? x.qty : 0, x.each || 0]; }) });
 }
 function shotReviewHistory(acct, box) {
   const sh = RT.shot, p = (t, cls) => { const e = document.createElement("p"); e.textContent = t; if (cls) e.className = cls; return e; };
@@ -2433,6 +2439,7 @@ function shotReviewHistory(acct, box) {
     for (const x of sh.rows) if (x.keep && x.id && x.qty > 0) { n++;
       const mid = "shot" + sh.at.toString(36) + "-" + n + "-" + Math.random().toString(36).slice(2, 6); mids.push(mid);
       rtEdit("add", { mid, trade: { id: String(x.id), buy: x.side === "buy", qty: x.qty, price: x.each, t: x.t, acct, shot: true } }); }
+    historySeen(acct, sh.rows, sh.at);
     // Dec 25: one tap takes a screenshot's trades back out (saved to the wrong account)
     if (n) try { localStorage.setItem("hcvalue.undo", JSON.stringify({ acct, t: Math.floor(Date.now() / 1000), msg: n + " trade" + (n === 1 ? "" : "s") + " from a screenshot", mids, prev: (undoOf(acct) || {}).mids ? undoOf(acct) : null })); } catch (e) {}
     RT.shot = null; try { document.activeElement.blur(); } catch (e) {} renderOffers(); toast("Saved " + n + " trade" + (n === 1 ? "" : "s") + " to " + acct);
@@ -2663,9 +2670,9 @@ async function rtGapSeries(list) {
 function rtCombine() {
   const a = Trades.allTrades(RT.base || [], RT.vanished || [], Trades.buyersFromHours(RT.gapSeries, gapMemo(), Date.now() / 1000), rtEditLines()); gapMemoSave();
   RT.ended = a.ended; RT.hiddenOffers = a.hiddenOffers; RT.assumed = a.assumed; RT.added = a.added;
-  RT.endedParts = Trades.applyEdits(rtEditLines()).ended;   // part-filled offers a History row showed to have stopped there
+  const ed = Trades.applyEdits(rtEditLines()); RT.endedParts = ed.ended;   // part-filled offers a History row showed to have stopped there
   // Dec 26: something made from parts and sold (Combine) has its parts' cost as its buy
-  const plain = RT.plain = Trades.dropShotDupes(a.offers, RT.endedParts); try { return Combine.withMade(plain, RT.open, makeRecipes(), Trades.flipsOf); } catch (e) { return plain; }
+  const plain = RT.plain = Trades.dropUnseen(Trades.dropShotDupes(a.offers, RT.endedParts), ed.histories); try { return Combine.withMade(plain, RT.open, makeRecipes(), Trades.flipsOf); } catch (e) { return plain; }
 }
 function rtEdit(op, fields) {
   const key = rtKey(), demo = location.hash === "#trades-demo";   // the demo's edits stay on this page

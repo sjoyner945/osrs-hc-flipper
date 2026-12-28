@@ -380,7 +380,9 @@
     // the shortest whole one)
     const sides0 = lines(sideBox, th), edge = 0.03 * win.H, atEdge = ([a, b]) => a <= edge || b >= sideBox.H - edge;
     const whole = sides0.filter((l) => !atEdge(l)).map(([a, b]) => b - a), hMin = whole.length ? Math.min(...whole) : 0;
-    const sides = sides0.filter((l) => !(atEdge(l) && l[1] - l[0] < 0.9 * hMin));
+    // Dec 28: the lower half of a "Bought:" at the top is as tall as a "Sold:"; a whole row's word starts well below the list's
+    // top (its picture is taller), so one starting right at the top is cut
+    const sides = sides0.filter((l) => sideBox.y0 + l[0] >= Y(0.15) && !(atEdge(l) && l[1] - l[0] < 0.9 * hMin));
     const rows = [];
     for (const [a, b] of sides) {
       const yc = sideBox.y0 + (a + b) / 2, rh = 0.075 * win.H;
@@ -413,6 +415,11 @@
       if (qty && total && each && !fitsQ(qty)) { const s = String(qty), c = new Set();
         for (let i = 0; i < s.length; i++) for (let d = i ? 0 : 1; d <= 9; d++) { const q = +(s.slice(0, i) + d + s.slice(i + 1)); if (q !== qty && fitsQ(q)) c.add(q); }
         if (c.size === 1) qty = [...c][0]; }
+      // Dec 28 (Sam: Oak plank x 6,163 read as 7): the name's p runs into the "x N" line there. The number on the item's picture
+      // says it too: used when what was read doesn't fit the total and the price each and that does
+      if (total && each && !(qty && fitsQ(qty))) for (const k of ["yellow", "pure", "soft"]) {
+        const g = glyphs(inkBox(px, w, h, [X(0.53), yc - 0.055 * win.H, X(0.61), yc - 0.005 * win.H], k), 0.0386 * win.H), t = g.words.length ? cleanQty(readWord(g.words[0], T.stack)) : "";
+        if (/^\d+$/.test(t) && fitsQ(+t)) { qty = +t; break; } }
       const known = !!qty;
       // the price each is rounded when it isn't whole (588,010 for 56 "= 10,500 each"): the nearest whole quantity
       if (!qty && total && each) { const q = Math.round(total / each); if (q > 0 && Math.abs(q * each - total) <= q) qty = q; }

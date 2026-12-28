@@ -1357,3 +1357,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 27 (Sam: "Didn't read sale progress right"): Obsidian platelegs and Belle's folly at 1 of 3 were read right but saved as 0: saveSlots kept
   the known fill when within 1. Now within 2% of the offer, and never 0 when the bar shows some (Trades.sameFill). Reader: 589 on the
   lime Papaya read as 588: a yellow cut without lime (nolime), used when it matches the font better.
+- Dec 28 (Sam: "Check all working", 17 screenshots): Oak plank x 6,163 read as 7 (the name's p touching the line below): the number on the item's
+  picture is used when the text doesn't fit total and price. The lower half of a cut row at the list's top was read as a row: skipped.
+  New edit "history" (all rows of a save) and Trades.dropUnseen: a Done trade not in the History screenshots saved after it isn't counted.

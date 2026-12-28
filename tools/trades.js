@@ -344,7 +344,7 @@ function gapSales(vanished, buyersAt, edits) {
 // Later edits win. Returns { added: [offers], hidden: Set, gap: { confirmed, denied } }.
 const MANUAL_FILE = "views-1970-01-01.jsonl";
 function applyEdits(lines) {
-  const adds = new Map(), hidden = new Set(), confirmed = new Set(), ended = new Set();
+  const adds = new Map(), hidden = new Set(), confirmed = new Set(), ended = new Set(), histories = [];
   for (const e of (lines || []).filter((x) => x && x.type === "manual").sort((a, b) => (a.t || 0) - (b.t || 0))) {
     if (e.op === "add" && e.mid && e.trade) { const x = e.trade, q = Math.floor(+x.qty), p = Math.round(+x.price), t = Math.floor(+x.t);
       if (x.id != null && q > 0 && p >= 0 && t > 0) adds.set(e.mid, { uuid: "man-" + e.mid, id: String(x.id), name: null, buy: !!x.buy, qty: q, asked: q, price: p, start: t, at: t,
@@ -355,10 +355,11 @@ function applyEdits(lines) {
     else if (e.op === "hide" && e.uuid) { hidden.add(String(e.uuid)); confirmed.delete(String(e.uuid)); }
     else if (e.op === "unhide" && e.uuid) hidden.delete(String(e.uuid));
     else if (e.op === "ended" && e.uuid) ended.add(String(e.uuid));
+    else if (e.op === "history" && e.acct && e.to > 0 && Array.isArray(e.rows)) histories.push({ acct: e.acct, to: e.to, rows: e.rows });
     else if (e.op === "sold" && e.uuid) { confirmed.add(String(e.uuid)); hidden.delete(String(e.uuid)); }
   }
   const gapHidden = new Set([...hidden].filter((u) => u.startsWith("gap-")));
-  return { added: [...adds.values()], hidden, ended, gap: { confirmed, denied: gapHidden } };
+  return { added: [...adds.values()], hidden, ended, histories, gap: { confirmed, denied: gapHidden } };
 }
 // every trade in one list: recorded offers (Flipping Utilities + slot history), sales assumed or confirmed for
 // vanished listings, and added ones, less the hidden; ended = vanished listings not counted as sales (handled for
@@ -888,6 +889,23 @@ function dropShotDupes(offers, ended) {
   }
   return settleDone(out);
 }
+// Dec 28 (Sam's "Check all working": Rosewood blowpipe 5 at 1,151,996 and Grapes 1,561 at 635 logged by Done, neither in the
+// game's History saved after): every row of the History screenshots saved together (edit "history": { acct, to: when taken,
+// rows: [[1 buy or 0 sell, id, qty, price each]] }; qty 0: not read) reaches back at least to the oldest trade in it that's known,
+// so a Done trade placed after that and logged before the screenshots, with no row for it, didn't happen. Not used when more than one or two
+// saved trades of that time are missing from the rows too (a page left out).
+function dropUnseen(offers, histories) {
+  let list = offers || [];
+  for (const h of histories || []) {
+    const tOf = (o) => o.at || o.start || 0, like = (o, r) => !!r[0] === !!o.buy && String(r[1]) === String(o.id) && r[2] === o.qty + (o.shotPart || 0) && Math.abs(r[3] - o.price) <= priceTol(o.qty);
+    const mine = list.filter((o) => o.acct === h.acct && tOf(o) <= h.to && tOf(o) > h.to - 3 * 86400), known = mine.filter((o) => !o.done && o.closed), hit = known.filter((o) => h.rows.some((r) => like(o, r)));
+    if (!hit.length) continue; const from = Math.min(...hit.map(tOf)), shots = known.filter((o) => o.fromShot && tOf(o) > from), miss = shots.filter((o) => !hit.includes(o)).length;
+    if (miss > 1 + 0.1 * shots.length) continue;
+    const gone = new Set(mine.filter((d) => d.done && !d.shotPart && d.start >= from && !h.rows.some((r) => like(d, r) || (!r[2] && !!r[0] === !!d.buy && (!r[1] || String(r[1]) === String(d.id))) || (!!r[0] === !!d.buy && String(r[1]) === String(d.id) && Math.abs(r[3] - d.price) <= 1))));
+    if (gone.size) list = list.filter((o) => !gone.has(o));
+  }
+  return list;
+}
 // Dec 17 (Sam): GE slots read from a screenshot of an account played on mobile (no RuneLite there). store: { account:
 // { at (unix s), slots: [{ slot, id, name, buy, qty, asked, price }] } }; syncBy: each account's last trade-file sync in ms.
 // When a screenshot is newer than the file and than every open offer known for the account, its open slots (qty < asked)
@@ -1004,6 +1022,6 @@ function asFilled(o, ef) {
 // Dec 27 (Sam: "Didn't read sale progress right"): 1 of 3 Belle's follies was kept at 0, as a difference of 1 always counted
 // as the same; and a bar with something in it is never 0
 const sameFill = (read, known, asked) => read === known || (known > 0 && Math.abs(read - known) <= 0.02 * asked);
-const API = { sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { dropUnseen, sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

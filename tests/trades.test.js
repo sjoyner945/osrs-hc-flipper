@@ -824,3 +824,16 @@ test("Dec 27: a small offer's progress on a screenshot isn't taken for the bar's
   assert.equal(T.sameFill(1, 0, 3), false); assert.equal(T.sameFill(2, 1, 3), false); assert.equal(T.sameFill(5, 0, 600), false); assert.equal(T.sameFill(2, 2, 7), true);
   assert.equal(T.sameFill(325, 320, 600), true); assert.equal(T.sameFill(340, 320, 600), false);
 });
+
+test("Dec 28: a Done trade missing from the History saved after it is dropped", () => {
+  const A = "Flipping Hal", o = (x) => Object.assign({ acct: A, closed: true, manual: true, asked: x.qty, start: x.at }, x), P = { fromShot: true };
+  const old = o({ id: "1", buy: true, qty: 10, price: 100, at: 1e6, ...P }), nw = o({ id: "2", buy: false, qty: 4, price: 50, at: 1.05e6, ...P });
+  const yes = o({ id: "3", buy: true, qty: 7, price: 60, at: 1.02e6, start: 1.01e6, done: true }), no = o({ id: "4", buy: true, qty: 1561, price: 635, at: 1.02e6, start: 1.01e6, done: true });
+  const h = (rows, x) => T.applyEdits([Object.assign({ type: "manual", op: "history", t: 1, acct: A, to: 1.05e6, rows }, x)]).histories, R = [[0, "2", 4, 50], [1, "3", 7, 60], [1, "1", 10, 100]], ids = (l) => l.map((x) => x.id).join("");
+  assert.equal(ids(T.dropUnseen([old, yes, no, nw], h(R))), "132");
+  assert.equal(ids(T.dropUnseen([old, yes, no, nw], h(R.concat([[1, "4", 0, 0]])))), "1342");    // a row of it that wasn't read
+  assert.equal(ids(T.dropUnseen([old, yes, Object.assign({}, no, { start: 0.9e6 }), nw], h(R))), "1342");   // placed before the oldest row
+  assert.equal(ids(T.dropUnseen([old, yes, no, nw], h(R, { acct: "Hals Angel" }))), "1342");
+  const more = [5, 6, 7].map((i) => o({ id: String(i), buy: true, qty: 1, price: 9, at: 1.03e6, ...P }));
+  assert.equal(T.dropUnseen([old, yes, no, nw, ...more], h(R)).length, 7);                          // a page left out
+});
