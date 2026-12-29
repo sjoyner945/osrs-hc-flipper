@@ -867,3 +867,15 @@ test("sideDoubt: a History row that is a known trade the other way round is mark
   assert.equal(T.sideDoubt(x, [x], [Object.assign({}, buy, { at: at - 4 * 86400 })], at), false);
   assert.equal(T.sideDoubt(x, [x, Object.assign({}, x, { side: "buy" })], [buy], at), false);   // the buy is in the screenshot too: really sold at cost
 });
+
+test("slotKnown: the board's own offer in a slot when side, size and shown price agree", () => {
+  const T = require("../tools/trades.js"), A = "Flipping Hal", open = [{ id: "11840", acct: A, slot: 3, buy: true, asked: 2, price: 1135821 }];
+  const sl = { slot: 3, side: "buy", asked: 2, price: 1100000, approx: true };
+  assert.equal(T.slotKnown(sl, open, A).id, "11840");
+  assert.equal(T.slotKnown(Object.assign({}, sl, { price: 1200000 }), open, A), null);
+  assert.equal(T.slotKnown(Object.assign({}, sl, { asked: 3 }), open, A), null);
+  assert.equal(T.slotKnown(Object.assign({}, sl, { side: "sell" }), open, A), null);
+  assert.equal(T.slotKnown(Object.assign({}, sl, { slot: 2 }), open, A), null);
+  assert.equal(T.slotKnown(sl, open, "Hals Angel"), null);
+  assert.equal(T.slotKnown({ slot: 3, side: "buy", asked: 2, price: 1135821, approx: false }, open, A).id, "11840");
+});

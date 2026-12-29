@@ -1383,3 +1383,8 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   at the end where the heading fits. Sam's 20 screenshots: 19 read right with no, the usual or the moved place remembered (the other was taken while
   the phone was turning). Also Trades.sideDoubt: a new History row that is exactly a trade known the other way round is yellow and unticked.
   Three false sales removed from the shared log (Snapdragon seed 105, Master wand 1, Amulet of water 2).
+- Dec 29 (Sam: "Reader seems to be struggling"): 2 Dragon boots at 1,135,821 were saved as an Afro at 1,100,000. The g of "Dragon" touches the b of "boots"
+  under it, so the two lines were read as one ("oats"). GEShot.nameLines cuts a slot's name into its lines at the usual spacing, also where they
+  touch, and the best match of the three readings counts. Trades.slotKnown: a name still not read clearly is the offer the board has in that slot
+  when side, size and shown price agree; one read clearly as something else is marked to check. The page's reader on seven of Sam's
+  screenshots of today and yesterday: 45 of 45 items right.

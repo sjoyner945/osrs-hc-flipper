@@ -439,6 +439,21 @@
         for (let k = 0; k < 4; k++) out[o + k] = (px[a + k] * (1 - fx) + px[b + k] * fx) * (1 - fy) + (px[c + k] * (1 - fx) + px[d + k] * fx) * fy; } }
     return { px: out, w: W, h: H };
   }
+  // Dec 29 (Sam: "Reader seems to be struggling": 2 Dragon boots read as an Afro): the lines of a slot's name, as boxes from the top. The
+  // tail of a g or p can touch the line below ("Dragon" on "boots"), and the text reader makes nonsense of the two together, so they
+  // are cut at the row with the least ink near where the next line should start (L: read's scale; lines are 0.0965 of it apart)
+  function nameLines(px, w, h, box, L, kind) {
+    const ink = inkBox(px, w, h, box, kind || "orange"), row = [];
+    for (let y = 0; y < ink.H; y++) { let c = 0; for (let x = 0; x < ink.W; x++) if (ink.v[y * ink.W + x] > 0.3) c++; row.push(c); }
+    const first = row.findIndex((c) => c > 0); if (first < 0) return [];
+    let last = row.length - 1; while (!row[last]) last--;
+    const pitch = 0.0965 * L, n = Math.max(1, Math.round((last - first + 1 + 0.02 * L) / pitch)), cuts = [first];
+    for (let i = 1; i < n; i++) { const mid = Math.round(first + i * pitch - 0.012 * L), r = Math.round(0.022 * L); let at = mid, least = Infinity;
+      for (let y = Math.max(0, mid - r); y <= Math.min(row.length - 1, mid + r); y++) if (row[y] < least || (row[y] === least && Math.abs(y - mid) < Math.abs(at - mid))) { least = row[y]; at = y; }
+      cuts.push(at); }
+    cuts.push(last + 1);
+    return cuts.slice(0, -1).map((c, i) => [box[0], ink.y0 + c - 2, box[2], ink.y0 + cuts[i + 1] + (i < n - 1 ? -1 : 3)]);
+  }
   function readHistory(px, w, h, templates, hint, asIs, ink) {
     const OR = ink || "orange";
     const T = templates || TEMPLATES, win = findWindow(px, w, h, hint); if (!win) return null;
@@ -542,5 +557,5 @@
       if (best > 0.2 * b.W) for (let x = 0; x < b.W; x++) b.v[y * b.W + x] = 0; }
     return b;
   }
-  return { SMALL, scaled, enlarge, coinPile, bagStacks, coinCell, chatInk, nameInk, read, readQty, readCoins, readHistory, kindOf, worst, findWindow, findBars, glyphs, inkBox, readWord, numberOf, fixPrice, cleanQty, classify, TEMPLATES };
+  return { nameLines, SMALL, scaled, enlarge, coinPile, bagStacks, coinCell, chatInk, nameInk, read, readQty, readCoins, readHistory, kindOf, worst, findWindow, findBars, glyphs, inkBox, readWord, numberOf, fixPrice, cleanQty, classify, TEMPLATES };
 });

@@ -121,3 +121,14 @@ test("Dec 29: a window that moved since the last screenshot is found again, not 
     assert.deepEqual(read(1, hint), [460, "sell 7431 723", "buy 7431 709"]);
   }
 });
+
+test("Dec 29: the lines of a slot's name are cut apart where they touch", () => {
+  // two real names, 170 x 90 each: "Dragon / boots" (the g touches the b) and "Adamantite / ore" (a gap between)
+  const raw = require("zlib").gunzipSync(require("fs").readFileSync(require("path").join(__dirname, "fixtures/ge-names-dec29.rgb.gz"))), w = 170, h = 90;
+  for (let k = 0; k < 2; k++) {
+    const px = new Uint8ClampedArray(w * h * 4).fill(255); for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) px[i * 4 + c] = raw[(k * w * h + i) * 3 + c];
+    const l = G.nameLines(px, w, h, [20, 2, 168, 88], 224);
+    assert.equal(l.length, 2); assert.ok(l[0][3] <= l[1][1] + 2 && l[1][1] - l[0][1] >= 17 && l[1][1] - l[0][1] <= 23, JSON.stringify(l));
+  }
+  assert.deepEqual(G.nameLines(new Uint8ClampedArray(40 * 40 * 4), 40, 40, [0, 0, 39, 39], 224), []);
+});
