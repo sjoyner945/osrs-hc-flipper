@@ -246,7 +246,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   hour. In `factors` and `nf` of every record. No ranking change; golden output unchanged.
 - Dec 7, 2026: Edd's real trades. His Flipping Utilities file reaches Sam's Drive through tools/trades-receiver.gs (a
   cron job on his PC posts it every 10 minutes when it changes). With the TRADES_URL secret set, each backtest run reads
-  it (tools/trades.js): offers at their latest state, sales matched first-in-first-out to earlier buys of the item, each
+  it (tools/trades.js): offers at their latest state, sales matched to earlier buys, newest first since Dec 29, of the item, each
   buy matched to the screener's last record for the item. Only an aggregate summary is written to the data branch
   (trades/summary-hc.json: flips, units, cost, profit, ROI, share winning, share of buys on ranked items and picks, the
   screener's predicted margin vs the realised one, Edd's buy price vs the screener's). Shown in the Backtest panel.
@@ -1391,3 +1391,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 29 (checking Sam's 14 evening screenshots): Hals Angel stood by a black part of the map, and the GE window's lower border ran on into the black at
   both ends, so findWindow found nothing unless it remembered the place. It now also takes the shorter line as the window when the other is
   at the height a GE window has (0.6255 of the width) and the heading is in the middle. All 14 read right, remembered or not.
+- Dec 29 (Sam: "Yes" to matching each sale to the most recent buy): Trades.flipsOf takes the newest earlier buy first (it was the oldest). Stock used up
+  or sold untracked stayed as old lots and became the cost of new sales. On his log that evening: today 2.93m to 2.14m, all time 41.97m to
+  40.56m, 235 sales changed; the units matched and the sales with no buy are the same. Only shown profit changes, no saved trade.

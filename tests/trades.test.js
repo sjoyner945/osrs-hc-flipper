@@ -12,7 +12,7 @@ test("offers: the latest update per offer, unfilled ones dropped", () => {
   const o = T.offersOf(file);
   assert.deepEqual(o.map((x) => [x.uuid, x.qty, x.state]), [["a", 10, "BOUGHT"], ["b", 6, "SELLING"]]);
 });
-test("flips: sales matched first-in-first-out against earlier buys", () => {
+test("flips: sales matched against earlier buys, the newest first", () => {
   const f = T.flipsOf(T.offersOf(file), (p) => p);
   assert.equal(f.length, 1); assert.equal(f[0].qty, 6); assert.equal(f[0].profit, 60);
 });
@@ -878,4 +878,16 @@ test("slotKnown: the board's own offer in a slot when side, size and shown price
   assert.equal(T.slotKnown(Object.assign({}, sl, { slot: 2 }), open, A), null);
   assert.equal(T.slotKnown(sl, open, "Hals Angel"), null);
   assert.equal(T.slotKnown({ slot: 3, side: "buy", asked: 2, price: 1135821, approx: false }, open, A).id, "11840");
+});
+
+test("Dec 29: a sale takes the most recent buy, not old stock never seen sold", () => {
+  const T = require("../tools/trades.js"), d = 86400, o = (uuid, buy, qty, price, t) => ({ uuid, id: "11840", acct: "A", buy, qty, asked: qty, price, start: t, at: t });
+  // the real Dragon boots: one of 23 December was never seen sold; 2 and 1 bought and 3 sold on the 29th
+  const all = [o("old", true, 1, 827465, 1 * d), o("b1", true, 1, 1090289, 7 * d), o("b2", true, 2, 1090482, 7 * d + 60), o("s", false, 3, 1129125, 7 * d + 120)];
+  const f = T.flipsOf(all, (p) => p);
+  assert.deepEqual(f.map((x) => x.buyUuid).sort(), ["b1", "b2"]);
+  assert.equal(f.reduce((s, x) => s + x.profit, 0), 116122);
+  // sold in parts, the newest goes first and the rest of it next
+  const g = T.flipsOf([o("a", true, 5, 100, 1), o("b", true, 5, 200, 2), o("s1", false, 3, 210, 3), o("s2", false, 4, 210, 4)], (p) => p);
+  assert.deepEqual(g.map((x) => [x.saleUuid, x.buyUuid, x.qty]), [["s1", "b", 3], ["s2", "b", 2], ["s2", "a", 2]]);
 });

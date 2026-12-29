@@ -1,7 +1,7 @@
 /* Edd's real trades (Dec 7). His Flipping Utilities file (one per account; Hardcore accounts sit in an "hc" folder) is
    posted by a cron job on his PC to tools/trades-receiver.gs, which keeps it in Sam's Drive. The backtest reads it back
    (TRADES_URL secret = the receiver's /exec URL with the read key) and turns it into flips: each sale is matched
-   first-in-first-out against earlier buys of the same item, and each buy is matched to the screener's latest record for
+   newest first against earlier buys of the same item, and each buy is matched to the screener's latest record for
    that item before the offer started. Only an aggregate summary is written to the public data branch, never the trades.
 
    Flipping Utilities offer fields (their short JSON names): b buy?, id item, cQIT quantity filled so far, tQIT quantity
@@ -509,7 +509,7 @@ function adviseOffer(o, r, now, alt, net, rule) {
 }
 
 // bought but not yet sold or listed (Dec 8, "To list"): completed buys of the last `hours` hours, less what has sold
-// (first-in-first-out, as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
+// (as flipsOf) and what is listed in open sell offers now. offers: offersOf (filled ones); open:
 // openOffersOf. Returns [{ id, name, qty, cost (average), at (latest buy) }]. ended (Dec 11): listings that went while
 // nothing was recording and aren't counted as sales (allTrades), which count as handled too.
 // Dec 27 (Sam: "Have a proper scan to make sure that the items unmatched are all correct"): a Black mask (10) uncharged and
@@ -603,7 +603,9 @@ function adviseListing(h, r, now, net) {
   return { act: "lower", price: r.sell, text: "Buyers pay ~" + r.sell.toLocaleString("en-GB") + ", below your average " + cost.toLocaleString("en-GB") + ": listing there loses ~" + Math.round(-per).toLocaleString("en-GB") + " each. List at " + r.sell.toLocaleString("en-GB") + " to get out, or higher and cut at each 2h check-in" };
 }
 
-// sales matched first-in-first-out against earlier buys of the same item; net(price, id) applies the GE tax
+// sales matched against earlier buys of the same item, the newest buy first; net(price, id) applies the GE tax
+// Dec 29 (Sam: "Yes" to matching the most recent buy): it was the oldest first, so old cheap stock that was used up or sold untracked
+// stood in as the cost of today's sales (3 Dragon boots bought at 1.09m and sold at 1.13m: 379k, not 116k)
 function flipsOf(offers, net) {
   // Dec 8: buys enter at the time they were placed, sales at their last fill, so a sale of stock collected while its buy
   // was still filling is matched (by last-update time the sale came first and went unmatched). Sales with no stock to
@@ -626,7 +628,7 @@ function flipsOf(offers, net) {
       continue;
     }
     let left = o.qty; const q = lots.get(key(o)) || [];
-    while (left > 0 && q.length) { const lot = q[0], n = Math.min(left, lot.qty); flip(o, lot, n); lot.qty -= n; left -= n; if (!lot.qty) q.shift(); }
+    while (left > 0 && q.length) { const lot = q[q.length - 1], n = Math.min(left, lot.qty); flip(o, lot, n); lot.qty -= n; left -= n; if (!lot.qty) q.pop(); }
     if (left > 0) (wait.get(key(o)) || wait.set(key(o), []).get(key(o))).push({ o, t, left });
   }
   flips.unmatched = [...wait.values()].reduce((s, w) => s + w.reduce((a, x) => a + x.left, 0), 0);
