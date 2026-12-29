@@ -1376,3 +1376,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 28 (Sam: "Fix 30%"): the last leftovers of the old 30% share are gone. The Definitions line here and the README said "default 30%", and core.js
   (three places), the backtest panel and the hidden share box fell back to 30 when given no share. All are 100 now, with a test. The page and the
   background jobs already passed 100, so no picks or prices change.
+- Dec 29 (Sam: "Why is it saying no buy tracked for hal's angel snapdragon seeds"): 105 bought at 70,601 had been saved from a 23:19 screenshot as
+  sold at 70,601, which used up the buy. The game's window was 70 px further left than on the screenshot before; findWindow took the remembered
+  place because the borders still covered over 70% of it, and the arrow was looked for in "Bought:". Now the heading must sit in the window's
+  middle (centred) for the remembered place to be used, and a window too wide for its height (borders running on into black at a side) is cut
+  at the end where the heading fits. Sam's 20 screenshots: 19 read right with no, the usual or the moved place remembered (the other was taken while
+  the phone was turning). Also Trades.sideDoubt: a new History row that is exactly a trade known the other way round is yellow and unticked.
+  Three false sales removed from the shared log (Snapdragon seed 105, Master wand 1, Amulet of water 2).

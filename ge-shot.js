@@ -375,7 +375,9 @@
     if (hint && hint.w === w && hint.h === h && hint.win) {
       const v = hint.win, onRow = (y) => { let n = 0; for (let x = v.x0; x <= v.x1; x++) if (dark((y * w + x) * 4)) n++; return n / (v.x1 - v.x0 + 1); };
       const near = (y) => Math.max(onRow(Math.max(0, y - 1)), onRow(y), onRow(Math.min(h - 1, y + 1)));
-      if (near(v.y0) > 0.7 && near(v.y1) > 0.7) return Object.assign({}, v, { fromHint: true });
+      // Dec 29 (Sam: 105 Snapdragon seeds bought, saved as sold): the game had moved 70 px left; the borders still covered most of
+      // the old place, and "Bought:" was looked at where the arrow should be. The heading must be in the window's middle too
+      if (near(v.y0) > 0.7 && near(v.y1) > 0.7 && centred(px, w, h, v)) return Object.assign({}, v, { fromHint: true });
     }
     for (let y = 0; y < h; y++) { let x = 0;
       while (x < w) { if (dark((y * w + x) * 4)) { const s0 = x; while (x < w && dark((y * w + x) * 4)) x++; if (x - s0 >= 0.3 * w) runs.push([y, s0, x - 1]); } else x++; } }
@@ -399,7 +401,21 @@
         && (!best || (both && !best.both) || (both === best.both && e - x0 > best.W))) best = { x0, x1: e, y0: y, y1: y2, W: e - x0, H: y2 - y, both };
     }
     if (best) delete best.both;
+    // Dec 29: too wide for its height (the borders ran on into something dark at one side): the end the heading fits is right
+    if (best && best.H / best.W < 0.606 && !centred(px, w, h, best)) { const W = Math.round(best.H / 0.6255);
+      for (const x0 of [best.x1 - W, best.x0]) { const v = { x0, x1: x0 + W, y0: best.y0, y1: best.y1, W, H: best.H }; if (centred(px, w, h, v)) return v; } }
     return best;
+  }
+  // the heading's orange ink in the title bar: { a, b } from the box's left edge, in pixels, and the box
+  function headingOf(px, w, h, win) {
+    const box = inkBox(px, w, h, [win.x0 + 0.2 * win.W, win.y0 + 0.02 * win.H, win.x0 + 0.88 * win.W, win.y0 + 0.09 * win.H], "orange");
+    let a = -1, b = -1; for (let x = 0; x < box.W; x++) { let on = 0; for (let y = 0; y < box.H; y++) if (box.v[y * box.W + x] > 0.3) on++; if (on >= 2) { if (a < 0) a = x; b = x; } }
+    return { a, b, box };
+  }
+  // is the heading ("Grand Exchange", "Grand Exchange Trade History") in the middle of the window, as it always is?
+  function centred(px, w, h, win) {
+    const { a, b, box } = headingOf(px, w, h, win);
+    return a >= 0 && Math.abs(box.x0 + (a + b) / 2 - (win.x0 + win.x1) / 2) <= 0.01 * win.W;
   }
   function lines(box, minH) { const { v, W, H } = box, rows = [];
     let st = -1; for (let y = 0; y <= H; y++) { let on = false; if (y < H) for (let x = 0; x < W; x++) if (v[y * W + x] > 0.3) { on = true; break; }
@@ -409,8 +425,7 @@
   // screen's ("Grand Exchange"); the heading's orange ink across the middle of the title bar, as a share of the width
   function kindOf(px, w, h, hint) {
     const win = findWindow(px, w, h, hint); if (!win) return null;
-    const box = inkBox(px, w, h, [win.x0 + 0.2 * win.W, win.y0 + 0.02 * win.H, win.x0 + 0.88 * win.W, win.y0 + 0.09 * win.H], "orange");
-    let a = -1, b = -1; for (let x = 0; x < box.W; x++) { let on = 0; for (let y = 0; y < box.H; y++) if (box.v[y * box.W + x] > 0.3) on++; if (on >= 2) { if (a < 0) a = x; b = x; } }
+    const { a, b } = headingOf(px, w, h, win);
     const span = a < 0 ? 0 : (b - a) / win.W;
     return { win, span, kind: span > 0.32 ? "history" : span > 0.1 ? "offers" : null };
   }

@@ -858,3 +858,12 @@ test("Dec 28: what the stock in a listing cost", () => {
   assert.equal(T.listingCost([o({ buy: true, qty: 40, price: 50, at: 400 })], L, 1000), null);
   assert.equal(T.listingCost([o({ buy: true, qty: 60, price: 50, at: 400 }), old], L, 1000), 34);
 });
+
+test("sideDoubt: a History row that is a known trade the other way round is marked to check", () => {
+  const T = require("../tools/trades.js"), at = 1798499948, buy = { id: "5300", buy: true, qty: 105, price: 70601, at: at - 300 }, x = { side: "sell", id: "5300", qty: 105, each: 70601 };
+  assert.equal(T.sideDoubt(x, [x], [buy], at), true);
+  assert.equal(T.sideDoubt(Object.assign({}, x, { each: 72108 }), [x], [buy], at), false);   // sold at another price
+  assert.equal(T.sideDoubt(Object.assign({}, x, { qty: 100 }), [], [buy], at), false);
+  assert.equal(T.sideDoubt(x, [x], [Object.assign({}, buy, { at: at - 4 * 86400 })], at), false);
+  assert.equal(T.sideDoubt(x, [x, Object.assign({}, x, { side: "buy" })], [buy], at), false);   // the buy is in the screenshot too: really sold at cost
+});

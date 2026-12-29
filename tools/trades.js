@@ -785,6 +785,14 @@ function matchRow(x, offers, at, ended, nth) {
   return { dup, ends: was && !(ended && ended.has(was.uuid)) ? was.uuid : null,
     part: dup ? null : got && (!part || got > part.qty) ? { qty: got } : part };
 }
+// Dec 29 (Sam: 105 Snapdragon seeds bought at 70,601, read as sold at 70,601): a new History row that is exactly a trade known the
+// other way round (item, amount and price each, same account, last 3 days) is more likely a misread side than stock sold for
+// what it cost: marked to check. Not when the screenshot has that other trade as well (rows: all of its rows)
+function sideDoubt(x, rows, offers, at) {
+  const buy = x.side === "buy"; if (!x.id || !(x.qty > 0) || !(x.each > 0)) return false;
+  if ((rows || []).some((y) => y !== x && y.side !== x.side && String(y.id) === String(x.id) && y.qty === x.qty && y.each === x.each)) return false;
+  return (offers || []).some((o) => String(o.id) === String(x.id) && !!o.buy !== buy && (o.qty + (o.shotPart || 0)) === x.qty && Math.abs((o.price || 0) - x.each) <= priceTol(x.qty) && at - (o.at || o.start || 0) < 3 * 86400);
+}
 // how much of a History row was already added by hand (list: near it in item, side, price and time), at most `room`
 function handPart(list, room) {
   let n = 0; for (const o of list) if (o.manual && !o.fromShot && !o.done && o.qty > 0 && n + o.qty <= room) n += o.qty; return n;
@@ -1041,6 +1049,6 @@ function asFilled(o, ef) {
 // Dec 27 (Sam: "Didn't read sale progress right"): 1 of 3 Belle's follies was kept at 0, as a difference of 1 always counted
 // as the same; and a bar with something in it is never 0
 const sameFill = (read, known, asked) => read === known || (known > 0 && Math.abs(read - known) <= 0.02 * asked);
-const API = { listingCost, dropUnseen, sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
+const API = { sideDoubt, listingCost, dropUnseen, sameFill, movedPairs, mixAccounts, stampAccounts, itemMatch, matchIndex, settleDone, mergeRepeats, seenKey, matchedSales, soldNoBuy, dropShotDupes, matchRow, outboxAfter, settledByAdds, liveOnScreens, applyMobileSlots, slotsBasis, offerKey, accountsOf, TRACKED, chatFills, fillOf, ownedOf, tradedValue, playerOf, estFill, estDone, asFilled, geValue, offersOf, openOffersOf, slotOffersOf, dinkOffers, applyDink, geSlotsOf, knownSlots, applySlots, reconcileSlots, tradesFromSlots, mergeSlotTrades, vanishedListings, buyersFromHours, buyersFromFive, gapSales, applyEdits, allTrades, MANUAL_FILE, adviseOffer, unlistedOf, adviseListing, withHeldSince, flipsOf, recordAt, runsIndex, viewsMatch, summarise, lastShownPick, CLOSED, RAISE_RULE, ruleFor };
 if (typeof module !== "undefined" && module.exports) module.exports = API; else window.Trades = API;
 })();

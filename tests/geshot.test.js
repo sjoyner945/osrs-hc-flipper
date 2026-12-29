@@ -108,3 +108,16 @@ test("Dec 28: the game in half of a split phone screen is found, made bigger and
   assert.deepEqual(H.rows.map((x) => [x.side, x.qty, x.total, x.each]), [["buy", 783, 90828, 116], ["buy", 2932, 1938052, 661], ["sell", 1, 417163, 417163], ["buy", 68, 44472, 654], ["buy", 200, 814400, 4072]]);
   assert.equal(G.enlarge(new Uint8ClampedArray(4), 1, 1, { W: 1020 }), null);
 });
+
+test("Dec 29: a window that moved since the last screenshot is found again, not read at the old place", () => {
+  // two real History screenshots, cut to 1120 x 650 from (380, 340), their first two rows; the rest of the screen is blank here
+  const raw = require("zlib").gunzipSync(require("fs").readFileSync(require("path").join(__dirname, "fixtures/ge-moved-dec29.rgb.gz"))), cw = 1120, ch = 650, w = 2340, h = 1080;
+  const shot = (k) => { const px = new Uint8ClampedArray(w * h * 4).fill(120); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) for (let c = 0; c < 3; c++) px[((y + 340) * w + x + 380) * 4 + c] = raw[(k * cw * ch + y * cw + x) * 3 + c]; return px; };
+  const usual = { w, h, win: { x0: 460, x1: 1480, y0: 346, y1: 984, W: 1020, H: 638 } }, left = { w, h, win: { x0: 390, x1: 1411, y0: 347, y1: 984, W: 1021, H: 637 } };
+  const read = (k, hint) => { const r = G.readHistory(shot(k), w, h, null, hint); return [Math.round(r.win.x0 / 10) * 10].concat(r.rows.slice(0, 2).map((x) => x.side + " " + x.qty + " " + x.each)); };
+  // the game 70 px further left (105 Snapdragon seeds bought, read as sold); then one whose borders run on into black at the left
+  for (const hint of [null, usual, left]) {
+    assert.deepEqual(read(0, hint), [390, "sell 2255 811", "buy 105 70601"]);
+    assert.deepEqual(read(1, hint), [460, "sell 7431 723", "buy 7431 709"]);
+  }
+});

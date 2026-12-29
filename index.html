@@ -474,8 +474,8 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
 <script src="core.js?v=20261228a"></script>
 <script src="history.js?v=20261206e"></script>
-<script src="ge-shot.js?v=20261228b"></script>
-<script src="tools/trades.js?v=20261228d"></script>
+<script src="ge-shot.js?v=20261229a"></script>
+<script src="tools/trades.js?v=20261229a"></script>
 <script src="tools/combine.js?v=20261226a"></script>
 <script>
 {
@@ -2335,7 +2335,8 @@ async function shotRows(im, acct, worker, at, extra) {
     // Dec 18: RuneLite saw only part of it (Cake sold 225 of 545): saved, and only the rest is counted (Trades.dropShotDupes)
     // (Dec 24: only this account's trades, one item's price to the gp: Trades.matchRow)
     const { dup, part, ends: e0 } = Trades.matchRow(x, seen, at, RT.endedParts, 1 + hr.rows.slice(0, i).filter((y) => String(y.id) === String(x.id) && y.side === x.side && y.qty === x.qty && y.each === x.each).length); if (e0 && !x.check) ends.add(e0);
-    return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; });
+    if (!dup && Trades.sideDoubt(x, hr.rows, seen, at)) { x.check = true; x.sideDoubt = true; }
+    return { side: x.side, id: x.id, name: x.name, qty: x.qty || 0, each: x.each || 0, total: x.total, check: x.check, sideDoubt: x.sideDoubt, dup, part: part ? part.qty : 0, keep: !dup && !!x.id && !x.check, t: at - i }; });
   return { at, rows, ends };
 }
 const NOGE = "couldn't find the GE slots or the History rows in it. Screenshot the Grand Exchange window or its History tab.";
@@ -2392,6 +2393,7 @@ function shotRowTable(rows) {
     it.addEventListener("change", () => { const v = it.value.replace(/ \((?:[\d,]+ )?recorded\)$/, "").trim(), id = Object.keys(D.map).find((k) => D.map[k].n.toLowerCase() === v.toLowerCase()), m = id ? { id, n: D.map[id].n } : matchItem(v);
       x.id = m ? m.id : ""; x.name = m ? m.n : v; it.value = x.name; tr.className = x.id ? "" : "chk"; });
     const side = td(document.createElement("select")); side.innerHTML = '<option value="buy">Bought</option><option value="sell">Sold</option>'; side.value = x.side; side.addEventListener("change", () => x.side = side.value);
+    if (x.sideDoubt) { const n = document.createElement("small"); n.style.display = "block"; n.textContent = "Bought or sold? You already have this trade the other way round. Untick it if it's the same one"; side.parentNode.appendChild(n); }
     const num = (k) => { const i = td(document.createElement("input")); i.inputMode = "numeric"; i.className = "num"; i.value = x[k] ? String(x[k]) : ""; i.addEventListener("input", () => { x[k] = amount(i.value) || 0; }); };
     num("qty"); num("each");
     tb.appendChild(tr);
