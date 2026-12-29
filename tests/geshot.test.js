@@ -132,3 +132,12 @@ test("Dec 29: the lines of a slot's name are cut apart where they touch", () => 
   }
   assert.deepEqual(G.nameLines(new Uint8ClampedArray(40 * 40 * 4), 40, 40, [0, 0, 39, 39], 224), []);
 });
+
+test("Dec 29: the window is found by a black part of the map (its lower border runs on into the black)", () => {
+  // a real History screenshot, cut to 1400 x 660 from (300, 340), its first two rows
+  const raw = require("zlib").gunzipSync(require("fs").readFileSync(require("path").join(__dirname, "fixtures/ge-black-dec29.rgb.gz"))), cw = 1400, ch = 660, w = 2340, h = 1080;
+  const px = new Uint8ClampedArray(w * h * 4).fill(120); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) for (let c = 0; c < 3; c++) px[((y + 340) * w + x + 300) * 4 + c] = raw[(y * cw + x) * 3 + c];
+  const left = { w, h, win: { x0: 390, x1: 1411, y0: 347, y1: 984, W: 1021, H: 637 } };
+  for (const hint of [null, left]) { const k = G.kindOf(px, w, h, hint); assert.equal(k && k.kind, "history"); assert.ok(Math.abs(k.win.x0 - 460) <= 4);
+    assert.deepEqual(G.readHistory(px, w, h, null, hint).rows.slice(0, 2).map((x) => x.side + " " + x.qty + " " + x.each), ["sell 1 2235506", "sell 6403 678"]); }
+});

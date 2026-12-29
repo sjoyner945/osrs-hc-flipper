@@ -57,7 +57,7 @@ Aim: the most profit for the time and coins they have. Live: https://sjoyner945.
 
 ## How to work on it
 - Files: core.js (ranking), tools/trades.js (matching, advice), ge-shot.js (screenshot reader), tools/combine.js (item combinations), tools/sim.js
-  (replays), index.html (the page). Tests: `npm test` (185 pass).
+  (replays), index.html (the page). Tests: `npm test` (186 pass).
 - Release: edit; raise the `?v=` tag of any changed script in index.html; `npm test`; if the ranking output changes on purpose, `node tests/golden.test.js
   --update` and say why in the commit; add a dated note to the end of SPEC.md; commit; `git pull --rebase`; push to main; wait 80 seconds; check
   the live page in Chrome (the cloud shell can't reach github.io).

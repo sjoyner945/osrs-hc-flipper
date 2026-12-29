@@ -1388,3 +1388,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   touch, and the best match of the three readings counts. Trades.slotKnown: a name still not read clearly is the offer the board has in that slot
   when side, size and shown price agree; one read clearly as something else is marked to check. The page's reader on seven of Sam's
   screenshots of today and yesterday: 45 of 45 items right.
+- Dec 29 (checking Sam's 14 evening screenshots): Hals Angel stood by a black part of the map, and the GE window's lower border ran on into the black at
+  both ends, so findWindow found nothing unless it remembered the place. It now also takes the shorter line as the window when the other is
+  at the height a GE window has (0.6255 of the width) and the heading is in the middle. All 14 read right, remembered or not.

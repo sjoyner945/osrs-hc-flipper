@@ -404,6 +404,13 @@
     // Dec 29: too wide for its height (the borders ran on into something dark at one side): the end the heading fits is right
     if (best && best.H / best.W < 0.606 && !centred(px, w, h, best)) { const W = Math.round(best.H / 0.6255);
       for (const x0 of [best.x1 - W, best.x0]) { const v = { x0, x1: x0 + W, y0: best.y0, y1: best.y1, W, H: best.H }; if (centred(px, w, h, v)) return v; } }
+    // Dec 29 (Hals Angel by a black part of the map): one border runs on into the black at both ends, so no end matches. Then the window is
+    // the shorter line, with the other at the height a GE window has (the nearest to it) and the heading in the middle
+    if (!best || !centred(px, w, h, best)) { const c = [];
+      for (const [y, s0, e0] of runs) for (const [y2, s2, e2] of runs) { const x0 = Math.max(s0, s2), x1 = Math.min(e0, e2), W = x1 - x0;
+        if (y2 <= y || W < 0.3 * w || !((x0 === s0 && x1 === e0) || (x0 === s2 && x1 === e2))) continue;
+        const off = Math.abs((y2 - y) / W - 0.6255); if (off < 0.01) c.push({ off, v: { x0, x1, y0: y, y1: y2, W, H: y2 - y } }); }
+      c.sort((p, q) => p.off - q.off); for (const { v } of c.slice(0, 40)) if (centred(px, w, h, v)) return v; }
     return best;
   }
   // the heading's orange ink in the title bar: { a, b } from the box's left edge, in pixels, and the box
