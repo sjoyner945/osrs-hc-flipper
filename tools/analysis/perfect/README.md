@@ -38,6 +38,7 @@ Private data goes in a work folder **outside the repo, never committed**: `raw/`
 `slots-<day>.jsonl`, and `views-1970-01-01.jsonl` saved as `edits.jsonl`; and `money.json`, `{ "from": "2026-12-07", "m": { "<account>": [millions per day, ...] } }`.
 
     node build.js <data> <work>          # compare its total with the page's all-time profit
+    node money.js <work> <first day> <last day>   # writes money.json from the screenshots (good from 28 Dec 2026)
     node --max-old-space-size=5000 prep.js <data> <work>
     node --max-old-space-size=5000 follow.js <data> <work>
     node --max-old-space-size=5000 mix.js <data> <work> 2026-12-30   # the frozen mix on fresh days
