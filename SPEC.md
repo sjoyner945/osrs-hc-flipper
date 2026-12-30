@@ -1394,3 +1394,7 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 29 (Sam: "Yes" to matching each sale to the most recent buy): Trades.flipsOf takes the newest earlier buy first (it was the oldest). Stock used up
   or sold untracked stayed as old lots and became the cost of new sales. On his log that evening: today 2.93m to 2.14m, all time 41.97m to
   40.56m, 235 sales changed; the units matched and the sales with no buy are the same. Only shown profit changes, no saved trade.
+- Dec 30 (Sam: "replaying my interactions across the accounts and buying and selling the items that produced most profit"): the perfect-play base case,
+  tools/analysis/perfect (README there). At the real check-ins and with the money the accounts had, 7-29 Dec: really made 41m, the screener to the letter
+  46m, the best items on its own list at its own prices 300m (190m with half the trading), any item 334m. New ranking ideas are measured by how much of
+  the gap from 46m to 300m they close. Sim.js gained two options used only there (mine, budAt). No change to the page, picks or weights.

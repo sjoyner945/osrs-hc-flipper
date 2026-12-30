@@ -73,8 +73,12 @@ function* game(runs, blocks, opts) {
   const act = (x) => { if (tr) acts.push(x); };
   const offersNow = () => st.offers.map((x) => ({ id: x.id, buy: x.buy, price: x.price, asked: x.asked, qty: x.qty, start: x.start }));
   const check = (run) => {
-    const now = run.ts, rec = (id) => run.recs.get(String(id)), day = daytime(now, o);
+    const now = run.ts, rec = (id) => run.recs.get(String(id)), day = o.mine ? true : daytime(now, o);
     st.counts.checks++;
+    // Dec 30 (perfect-play base case): o.budAt(t) = the money the account really had then; coins are topped up or taken out to match
+    if (o.budAt) { const held = (ls) => ls.reduce((y, l) => y + (l.qty - (l.sold || 0)) * l.price, 0);
+      const wealth = st.cash + st.offers.reduce((x, f) => x + (f.buy ? f.qty * f.price : held(f.lots)), 0) + [...st.holds.values()].reduce((x, ls) => x + held(ls), 0);
+      o.cash = o.budAt(now); st.cash = Math.max(0, st.cash + o.cash - wealth); }
     const before = tr ? offersNow() : null, flipsBefore = st.flips.length; acts.length = 0;
     // 1. finished offers: bought stock is collected, finished listings become flips
     st.offers = st.offers.filter((of) => {
@@ -183,7 +187,7 @@ function* game(runs, blocks, opts) {
     while (bi < blocks.length && blocks[bi].t < run.ts) fill(blocks[bi++]);
     if (bi >= blocks.length) break;
     lastRun = run;
-    if (daytime(run.ts, o) && run.ts - lastCheck >= o.checkMin * 60 - 120) { check(run); lastCheck = run.ts; }
+    if (o.mine ? o.mine(run) : daytime(run.ts, o) && run.ts - lastCheck >= o.checkMin * 60 - 120) { check(run); lastCheck = run.ts; }   // o.mine(run): checks at given runs only (real check-ins)
     yield;
   }
   while (bi < blocks.length) fill(blocks[bi++]);

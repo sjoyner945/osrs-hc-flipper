@@ -55,6 +55,9 @@ Aim: the most profit for the time and coins they have. Live: https://sjoyner945.
    An easy next step: when a quantity is unsure, use the one already known for the same item, side and price (Magpie jar 113 read as 13).
 6. **Pump guard** rests on one week (21 to 27 Dec); worth a second look with January's prices.
 
+7. **Better picks**: the base case is in tools/analysis/perfect (README there). Following the screener at the real check-ins made 46m on 7 to 29 Dec, perfect
+   picks from its own list 300m. Next: predict profit per hour in a slot (time of day, time until the next check, jumps in trading).
+
 ## How to work on it
 - Files: core.js (ranking), tools/trades.js (matching, advice), ge-shot.js (screenshot reader), tools/combine.js (item combinations), tools/sim.js
   (replays), index.html (the page). Tests: `npm test` (187 pass).
