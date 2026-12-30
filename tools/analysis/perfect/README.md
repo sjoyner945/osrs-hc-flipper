@@ -33,13 +33,16 @@ trading, slots filled in that order. No training. 9-29 Dec, average of eight rep
 half the trading; shares of 0.3 to 0.7 gave +8 to +12%; less lost on losing flips (6.1m against 7.6m). It needs the new order too: with today's order
 (most profit first within the top 30) the same mix did 8% worse. It was the best of nine rankings tried, so luck is part of it: judge it on days from 30 Dec only.
 
-## Third round, 30 Dec: raising a listing while it's selling
+## Third round, 30 Dec: raising a listing while it's selling (dropped the same day)
 
-**`raise.js`, frozen on 30 Dec:** if part of a listing has sold in the last hour and the screener's list price is now 2% or more above it, re-list the rest
-at the screener's price. The live rules leave a selling listing alone. 7-29 Dec, average of eight replays: 45.7m to 47.9m (+4.6%), ahead in 8 of 8 and on
-20 of 23 days; +9% with half the trading. Any threshold from "any rise" to 5% gave +3 to +5%. It turned up by accident among about 140 ideas and variations, so
-luck may be part of it: judge it on days from 30 Dec only. A similar rule (`sellUp`) made +1% on 8-11 Dec and was left off; it stays off, and
-nothing live uses this one.
+**`raise.js`, dropped, don't switch on or re-test in the replay.** The idea: if part of a listing has sold in the last hour and the screener's list price is now
+2% or more above it, re-list the rest at the screener's price. In the replay it made +4.6% on 7-29 Dec and was ahead on 20 of 23 days, but the gain isn't real.
+Sam spotted why: while our listing is up, a buyer paying more is matched to ours first, at our price, so that higher price would hardly ever show. The
+replay uses past prices, which don't react to our listings. Checked two ways: about 30% of part-sold listings in the replay saw trades 2%+ above them, against
+5 of 194 real ones; and without the raises that relied on such trades the gain is 0%. Fresh days can't settle it, as they run through the same replay.
+
+The same flaw may flatter anything that re-lists higher after the market rises, perfect play's 300m included (not measured). Before
+trusting a new listing rule, check that its signal could appear with our own listing in the market.
 
 ## Running it
 Private data goes in a work folder **outside the repo, never committed**: `raw/` with, from Sam's Drive, `<account>.json` for the three accounts,
@@ -50,6 +53,5 @@ Private data goes in a work folder **outside the repo, never committed**: `raw/`
     node --max-old-space-size=5000 prep.js <data> <work>
     node --max-old-space-size=5000 follow.js <data> <work>
     node --max-old-space-size=5000 mix.js <data> <work> 2026-12-30   # the frozen mix on fresh days
-    node --max-old-space-size=5000 raise.js <data> <work> 2026-12-30   # the frozen raise rule on fresh days
     python3 solve.py <work> C Cok ok=1   # needs g++, numpy, scipy; about 6 minutes
     python3 verify.py <work> Cok         # must say: broken rules {}

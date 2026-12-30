@@ -1,3 +1,4 @@
+// DROPPED 30 Dec 2026: its gain comes from a flaw in the replay, not the rule (see README.md, third round). Kept for the record only.
 // "Raise a listing while it's selling" (30 Dec 2026): if part of a listing has sold in the last hour and the screener's list price is now 2% or
 // more above it (and at least the usual smallest step), re-list the rest at the screener's price. The live rules leave a selling listing alone.
 // Frozen on 30 Dec: chosen on days to 29 Dec, so only days from 30 Dec are a fair test. Don't change UP or the rule; a new idea gets a new script.
