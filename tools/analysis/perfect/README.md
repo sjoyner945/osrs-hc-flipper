@@ -23,6 +23,16 @@ these days. Account money before 27 Dec is an estimate.
 Tried on the full replay and not switched on: how an item's flips went over the last 3 days mixed into the score (-1.5 to -4%); a pool of 60 instead of
 30 (-14%); a boosted-tree model trained on earlier days only (+3%, ahead on 10 of 18 days).
 
+## Second round, 30 Dec: signals the ranking doesn't see
+
+Models trained on earlier days only, on the live factors plus time of day, time until the next check, jumps in trading, or a recent-hours estimate: none
+clearly beat the live score on their own (-2 to +2% on the full replay); mixed half and half with it, +4 to +5%, not steady.
+
+**`mix.js`, frozen on 30 Dec:** half the live score's place, half the place by what this exact quote would have made per slot-hour at the last 24 hours'
+trading, slots filled in that order. No training. 9-29 Dec, average of eight replays: 43.8m to 49.2m (+12%), ahead in 8 of 8 and on 16 of 21 days; +22% with
+half the trading; shares of 0.3 to 0.7 gave +8 to +12%; less lost on losing flips (6.1m against 7.6m). It needs the new order too: with today's order
+(most profit first within the top 30) the same mix did 8% worse. It was the best of nine rankings tried, so luck is part of it: judge it on days from 30 Dec only.
+
 ## Running it
 Private data goes in a work folder **outside the repo, never committed**: `raw/` with, from Sam's Drive, `<account>.json` for the three accounts,
 `slots-<day>.jsonl`, and `views-1970-01-01.jsonl` saved as `edits.jsonl`; and `money.json`, `{ "from": "2026-12-07", "m": { "<account>": [millions per day, ...] } }`.
@@ -30,5 +40,6 @@ Private data goes in a work folder **outside the repo, never committed**: `raw/`
     node build.js <data> <work>          # compare its total with the page's all-time profit
     node --max-old-space-size=5000 prep.js <data> <work>
     node --max-old-space-size=5000 follow.js <data> <work>
+    node --max-old-space-size=5000 mix.js <data> <work> 2026-12-30   # the frozen mix on fresh days
     python3 solve.py <work> C Cok ok=1   # needs g++, numpy, scipy; about 6 minutes
     python3 verify.py <work> Cok         # must say: broken rules {}

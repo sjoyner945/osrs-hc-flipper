@@ -56,7 +56,8 @@ Aim: the most profit for the time and coins they have. Live: https://sjoyner945.
 6. **Pump guard** rests on one week (21 to 27 Dec); worth a second look with January's prices.
 
 7. **Better picks**: the base case is in tools/analysis/perfect (README there). Following the screener at the real check-ins made 46m on 7 to 29 Dec, perfect
-   picks from its own list 300m. Next: predict profit per hour in a slot (time of day, time until the next check, jumps in trading).
+   picks from its own list 300m. Time of day, time away and
+   trading jumps didn't help enough. One mix did (+12%, `mix.js`, frozen 30 Dec): not live; check it on fresh days from 30 Dec, about 10 of them, first.
 
 ## How to work on it
 - Files: core.js (ranking), tools/trades.js (matching, advice), ge-shot.js (screenshot reader), tools/combine.js (item combinations), tools/sim.js

@@ -1398,3 +1398,6 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
   tools/analysis/perfect (README there). At the real check-ins and with the money the accounts had, 7-29 Dec: really made 41m, the screener to the letter
   46m, the best items on its own list at its own prices 300m (190m with half the trading), any item 334m. New ranking ideas are measured by how much of
   the gap from 46m to 300m they close. Sim.js gained two options used only there (mine, budAt). No change to the page, picks or weights.
+- Dec 30 (Sam: "OK" to testing new signals): time of day, time until the next check and jumps in trading didn't clearly beat the live score at the real
+  check-ins. Half the score, half what the same quote would have made per slot-hour over the last 24 hours, with slots filled in that order, made 12% more on 9-29 Dec
+  (tools/analysis/perfect/mix.js, frozen). Best of nine tried, so not switched on: to be judged on days from 30 Dec. No change to the page.
