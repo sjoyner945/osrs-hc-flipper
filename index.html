@@ -339,7 +339,6 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
   <label for="cash">Cash free</label>
   <input id="cash" type="text" inputmode="decimal" value="100k" autocomplete="off" spellcheck="false">
   <label for="buySlots">Free slots</label><select id="buySlots"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select>
-  <label for="nextCheck">Next check in</label><select id="nextCheck"><option value="0.5" selected>30 min</option><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="10">Overnight (10h)</option></select>
   <span class="hint" id="slotHint"></span>
 </div>
 
@@ -372,7 +371,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
       <div class="field"><label for="minGp">Min gp traded (4h)</label><input id="minGp" type="text" inputmode="decimal" value="50k"><span class="hint">On the quieter side</span></div>
       <div class="field"><label for="members">Items</label><select id="members"><option value="all" selected>Members + F2P</option><option value="f2p">F2P only</option></select></div>
     </div>
-    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. Hardcore's weights change with "Next check in" unless you move a slider; Reset weights goes back to that. An account with 12m or more in cash and offers ranks with its own set at checks of 2 hours or less: no Profit per 4h cycle, Margin persistence 20. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
+    <p class="note"><b>Scoring weights.</b> Each factor is ranked across all candidates (0 = worst, 1 = best), then weighted. Every account uses the same weights, all day, unless you move a slider; Reset weights goes back to them. <button type="button" id="wReset" style="margin-left:6px">Reset weights</button></p>
     <div class="wgrid" id="wgrid"></div>
   </div>
 </details>
@@ -472,7 +471,7 @@ tr.why td { font-size: .8rem; color: var(--muted); white-space: normal; } .estf 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- bump ?v= when core.js or history.js change: GitHub Pages lets browsers cache them for 10 minutes -->
-<script src="core.js?v=20261228a"></script>
+<script src="core.js?v=20261231a"></script>
 <script src="history.js?v=20261206e"></script>
 <script src="ge-shot.js?v=20261229c"></script>
 <script src="tools/trades.js?v=20261229c"></script>
@@ -489,10 +488,10 @@ const itemUrl = (id) => "https://prices.runescape.wiki/" + (isMain() ? "osrs" : 
 // items on the wiki's "Items exempt from Grand Exchange tax" list. Hardcore worlds have no tax.
 const $ = (id) => document.getElementById(id) || ($.stub[id] = $.stub[id] || document.createElement("div"));   // removed sections (Dec 8 cleanup) get a detached stand-in
 $.stub = {};
-const INPUTS = ["cash", "buySlots", "nextCheck", "share", "minQty", "minVol", "minGp", "members"];
-// Dec 10 (Sam): plan to Edd's next check. Offers may take up to 4 hours to fill (buy limits reset every 4h), longer when
-// the next check is further off (overnight); listings are judged on selling before the next check.
-const nextH = () => +$("nextCheck").value || 0.5, fillHours = () => Math.max(4, nextH());
+const INPUTS = ["cash", "buySlots", "share", "minQty", "minVol", "minGp", "members"];
+// Dec 31 (Sam: "I'd prefer a single set of recommendations shaped to my usual check in times"): "Next check in" is gone. The page
+// always plans for a check in 30 minutes, about how often Sam and Edd look, with offers given up to 4 hours to fill.
+const NEXT_H = 0.5, nextH = () => NEXT_H, fillHours = () => Math.max(4, nextH());
 // Dec 10 (Sam): the 25% limit is of cash free plus what Edd's open offers hold ("Your offers", when his trades load)
 const inGe = () => { try { return RT.open ? Trades.geValue(RT.open) : 0; } catch (e) { return 0; } };   // RT is declared further down
 const offerIds = () => { try { return RT.open ? [...new Set(RT.open.map((o) => String(o.id)))] : []; } catch (e) { return []; } };
@@ -513,10 +512,12 @@ function makeEngine() {
       minVol: +$("minVol").value || 0, minGp: amount($("minGp").value), f2p: $("members").value === "f2p", weights: W, bumps: {} });
   return E;
 }
-// Dec 10 (Sam): each mode's weights are its defaults for the time to the next check (Core.defaultWeights: Hardcore has a
-// set per check gap), unless changed by hand on the sliders (WC, kept per mode until Reset weights). W is what's in use.
+// Dec 31 (Sam): one set of weights per mode, for every account and all day. Hardcore's is the set accounts of 12m or more had at short
+// checks (Core.bankWeights); the main game's is its table. Changed only by hand on the sliders (WC, kept per mode until Reset
+// weights). W is what's in use.
 const WC = { hc: null, main: null }, W = {};
-function syncW() { const w = WC[WORLD] || Core.defaultWeights(WORLD, nextH()); for (const k of Object.keys(W)) delete W[k]; Object.assign(W, w); }
+const oneSet = (world) => Core.bankWeights(world, NEXT_H, Core.BIG_BANK) || Core.defaultWeights(world, NEXT_H);
+function syncW() { const w = WC[WORLD] || oneSet(WORLD); for (const k of Object.keys(W)) delete W[k]; Object.assign(W, w); }
 const D = { map: null, latest: {}, five: new Map(), hour: new Map(), main24: {}, series: {}, seriesAt: 0, main24At: 0 };
 let setRows = [], ssort = { key: "p4h", dir: -1 }, rows = [], all = {}, plan = [], sort = { key: "score", dir: -1 }, dsort = { key: "p4h", dir: -1 }, decRows = [], busy = false;
 
@@ -542,12 +543,12 @@ try {
   // weights go; the main game's are kept if they differ from its defaults)
   if ((s.v || 0) < 8) { s.wb = { main: s.w || null }; delete s.w; }
   if ((s.v || 0) < 9) { const m = s.wb && s.wb.main, d = Core.defaultWeights("main"); s.wc = { hc: null, main: m && Object.keys(d).some((k) => m[k] != null && +m[k] !== d[k]) ? m : null }; delete s.wb; }
-  if ((s.v || 0) < 10) delete s.nextCheck;   // Dec 16 (Sam): "Next check in" defaults to 30 min, once, for everyone
+  if ((s.v || 0) < 11 && s.wc) s.wc.hc = null;   // Dec 31 (Sam): everyone starts on the one Hardcore set; sliders still work after
   INPUTS.forEach((k) => { if (s[k] != null) $(k).value = s[k]; });
-  for (const m of ["hc", "main"]) { const sw = s.wc && s.wc[m]; if (sw) { WC[m] = Core.defaultWeights(m); Object.keys(WC[m]).forEach((k) => { if (sw[k] != null) WC[m][k] = +sw[k]; }); } }
+  for (const m of ["hc", "main"]) { const sw = s.wc && s.wc[m]; if (sw) { WC[m] = oneSet(m); Object.keys(WC[m]).forEach((k) => { if (sw[k] != null) WC[m][k] = +sw[k]; }); } }
 } catch (e) {}
 syncW();
-function save() { try { const o = { v: 10, wc: WC }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
+function save() { try { const o = { v: 11, wc: WC }; INPUTS.forEach((k) => o[k] = $(k).value); localStorage.setItem("hcvalue.settings", JSON.stringify(o)); } catch (e) {} }
 
 // ---- formatting ----
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1400); }
@@ -881,7 +882,7 @@ function renderPicks() {
       const isTrainP = (o) => o.buy && ((trainP[acctOf(o)] && trainP[acctOf(o)].recipe.ins.includes(String(o.id))) || !!makingPart(makeP, acctOf(o), o.id));
       const empty = {}; for (const a of accts) empty[a] = Math.max(0, 8 - RT.open.filter((o) => acctOf(o) === a).length);
       const totalEmpty = accts.reduce((s, a) => s + empty[a], 0);
-      RT.planBy = {}; const all = [], banks = [];
+      RT.planBy = {}; const all = [];
       // Dec 17 (Sam): a bid the board says to switch or cancel gives back its unfilled cash, and its slot (a cancel with
       // nothing bought, or a switch): those go into that account's plan, so the replacement is sized with that cash
       const dis = dismissed(), disO = (dis && dis.offers) || {}, nowS = Date.now() / 1000;
@@ -909,10 +910,8 @@ function renderPicks() {
         // Dec 17 (Sam: Belle's folly on Hal Raiser): with two accounts, an account plans only on the cash in its own box
         // (no box: no picks, its empty slots ask for it); with one account, Cash free as before
         const own = cashBy[a] != null ? cashBy[a] : accts.length > 1 ? 0 : cashVal(), ge = Trades.geValue(RT.open.filter((o) => acctOf(o) === a));
-        // Dec 23: a big account ranks with its own weights (Core.bankWeights), unless the weights were changed by hand
-        const bw = WC[WORLD] ? null : Core.bankWeights(WORLD, nextH(), own + ge); if (cashBy[a] != null || accts.length === 1) banks.push(bw);
         const planNow = () => { const cash = own + freedCash[a], slots = empty[a] + freedSlots[a];
-          return slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken], items: true, weights: bw }).picks : []; };
+          return slots && cash >= 1 ? makePlan({ cash, slots, capBase: own + ge, locks: [...taken], items: true }).picks : []; };
         // Dec 22 (Sam: "missing recommendation": Uncut ruby was switched on the board, against this account's own picks, but
         // not freed here, where it was judged against another pick, so 4 slots shared 3 picks): run the board's own steps
         // with this plan, free any bid it would cancel or switch that isn't freed yet, and plan again until they agree
@@ -936,7 +935,7 @@ function renderPicks() {
         for (const x of p) { if (!x.kind) taken.add(String(x.id)); x.acct = a; }
         RT.planBy[a] = p; all.push(...p);
       }
-      plan = all; if (banks.length && banks.every(Boolean)) RT.listW = banks[0];   // the list below follows when every account with cash is big
+      plan = all;
     }
   } catch (e) { RT.planBy = null; }
   // Dec 18 (Sam: "the rankings should just show the best items to buy at any time, and why"; he fills slots from the
@@ -1432,7 +1431,7 @@ showWorld();
 $("wHc").addEventListener("click", () => setWorld("hc"));
 $("wMain").addEventListener("click", () => setWorld("main"));
 $("wReset").addEventListener("click", () => { WC[WORLD] = null; syncW(); save(); buildWeights(); renderAll(); });
-INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); if (k === "nextCheck" && !WC[WORLD]) { syncW(); buildWeights(); } renderAll(); }));
+INPUTS.forEach((k) => $(k).addEventListener("input", () => { save(); renderAll(); }));
 $("search").addEventListener("input", renderTable);
 $("lookup").addEventListener("input", renderLookup);
 

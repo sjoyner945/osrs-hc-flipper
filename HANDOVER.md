@@ -18,8 +18,8 @@ Aim: the most profit for the time and coins they have. Live: https://sjoyner945.
 
 ## How it works now
 - **Prices**: OSRS Wiki, every 5 minutes. Checks throw out bad items; the rest are ranked by weighted factors (definitions: SPEC steps 1 to 4, and
-  the log for later ones). Weights differ by "Next check in" (30m to 2h share one set; 4h; 8h and 10h), and an account with 12m or more uses its own
-  set at checks of 2 hours or less (core.js: WORLD_W, bankWeights).
+  the log for later ones). Since 31 Dec one set of weights for every account, all day, planned for a check in 30 minutes
+  (index.html: oneSet, NEXT_H); "Next check in" is gone. core.js still holds the older per-gap sets, which the tests use, until the 9 Jan mix check has run.
 - **Slots board**: 8 slots an account, each with advice (keep, raise, relist, cancel, what to buy next). Blue = estimated since it was last seen.
   Buttons: Done, Fully bought, Fully sold, Edit, Undo Done. The panel closes after a tap, so a double tap can't press the next offer.
 - **Profit on each slot**: listings at their own price against what the stock cost; bids and suggestions "est".
@@ -44,7 +44,10 @@ Aim: the most profit for the time and coins they have. Live: https://sjoyner945.
 - **Don't guard bids** against dumped low trades: Sam wants to catch flash sales. No changes sent to the Flipping Utilities developers.
 
 ## Open
-1. **Weights: the main question.** The weight lab has 4 fresh days (23 to 26 Dec), too few to switch. One change stands out in both the old and the
+1. **31 Dec, read first: tune one set, not six.** Sam wants a single set shaped to his real check-ins. At those, across three accounts, "Limit ROI" at 20 (below)
+   lost 2% and combo 079 did no better than 0 to 3% with one fixed setting, so neither is worth switching on. Next, after the 9 Jan mix check: one search
+   for the best single set, scored at the real check-ins, checked on days it hasn't seen, with the order slots are filled in tested too.
+   Older notes: **Weights: the main question.** The weight lab has 4 fresh days (23 to 26 Dec), too few to switch. One change stands out in both the old and the
    fresh days: **"Limit ROI" at 20 (now 0)**. 30 min: +2.9% (12 of 13 old days) and +3.9% (4 of 4 fresh); 1 hour: +1.7% (11 of 13) and +3.6% (4 of 4).
    Look again at about 10 fresh days (from 3 Jan): `node tools/analysis/weight-lab.js report <weight-lab branch>/results`. Expect some
    winners by luck: about 280 mixes are tested. Combinations that shone on 4 fresh days (019, 185, 181) need the same patience.

@@ -1401,3 +1401,10 @@ ratio by price band. Fill times come from the history of Edd's GE slots: the rec
 - Dec 30 (Sam: "OK" to testing new signals): time of day, time until the next check and jumps in trading didn't clearly beat the live score at the real
   check-ins. Half the score, half what the same quote would have made per slot-hour over the last 24 hours, with slots filled in that order, made 12% more on 9-29 Dec
   (tools/analysis/perfect/mix.js, frozen). Best of nine tried, so not switched on: to be judged on days from 30 Dec. No change to the page.
+- Dec 31 (Sam: "I'd prefer a single set of recommendations shaped to my usual check in times and game play"): **"Next check in" is gone and every account uses one set of
+  weights, all day.** The page plans for a check in 30 minutes, with the set accounts of 12m or more had at checks of 2 hours or less (no Profit per 4h cycle,
+  Margin persistence 20). Replayed at the real check-ins, three accounts, 7-29 Dec, average of eight replays: 46.5m, against 45.7m with the setting changed
+  perfectly at every check. The same set at 1 hour made 45.4m, 2 hours 46.0m, 4 hours 46.1m, 8 hours 40.4m, so 30 minutes to 4 hours is close to a tie; 30 minutes
+  is nearest the real gaps and held up best with half the trading. The smaller-account set for everyone (at 1 hour) made 14% less. Hand-moved Hardcore sliders reset once (saved
+  settings v11). core.js is unchanged on purpose: the 9 Jan check of mix.js reads its weights by gap. So the nightly comparison and the weight lab still
+  score the old per-gap sets as "live".
