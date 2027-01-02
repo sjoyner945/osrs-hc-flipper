@@ -51,6 +51,7 @@ Private data goes in a work folder **outside the repo, never committed**: `raw/`
     node build.js <data> <work>          # compare its total with the page's all-time profit
     node money.js <work> <first day> <last day>   # writes money.json from the screenshots (good from 28 Dec 2026)
     node --max-old-space-size=5000 prep.js <data> <work>
+    ONE=1 FROM=2026-12-30 node --max-old-space-size=5000 prep.js <data> <work2>   # the page since 31 Dec (one set); <work2> = a copy of <work>
     node --max-old-space-size=5000 follow.js <data> <work>
     node --max-old-space-size=5000 mix.js <data> <work> 2026-12-30   # the frozen mix on fresh days
     python3 solve.py <work> C Cok ok=1   # needs g++, numpy, scipy; about 6 minutes
